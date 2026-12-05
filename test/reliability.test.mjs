@@ -60,6 +60,10 @@ test("headless CLI runs end to end against an OpenAI-compatible stream", async (
       ARGUS_API_KEY: "",
       ARGUS_MODEL: "mock",
       ARGUS_MAX_RETRIES: "0",
+      // Pin the protocol knobs so a developer's exported environment cannot
+      // reroute this scripted chat-completions mock.
+      ARGUS_API_STYLE: "chat",
+      ARGUS_REASONING_EFFORT: "",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

@@ -9,7 +9,7 @@ import { getConfig, validateConfig, argusHome, loadHomeEnv } from "../src/config
 // Every test file runs in its own process under `node --test`, but keep the
 // shared environment tidy anyway.
 const SAVED = new Map();
-for (const key of ["ARGUS_HOME", "ARGUS_MODEL", "ARGUS_API_KEY", "ARGUS_BASE_URL", "ARGUS_SYSTEM_PROMPT"]) {
+for (const key of ["ARGUS_HOME", "ARGUS_MODEL", "ARGUS_API_KEY", "ARGUS_BASE_URL", "ARGUS_SYSTEM_PROMPT", "ARGUS_REASONING_EFFORT", "ARGUS_API_STYLE"]) {
   SAVED.set(key, process.env[key]);
 }
 function restoreEnv() {
@@ -98,6 +98,38 @@ test("ARGUS_MAX_REQUEST_CHARS sets the request payload cap; small or bad values 
   } finally {
     if (saved === undefined) delete process.env.ARGUS_MAX_REQUEST_CHARS;
     else process.env.ARGUS_MAX_REQUEST_CHARS = saved;
+  }
+});
+
+test("ARGUS_REASONING_EFFORT accepts documented values and ignores anything else", () => {
+  try {
+    delete process.env.ARGUS_REASONING_EFFORT;
+    assert.equal(getConfig().reasoningEffort, null, "unset omits the field");
+    process.env.ARGUS_REASONING_EFFORT = "xhigh";
+    assert.equal(getConfig().reasoningEffort, "xhigh");
+    process.env.ARGUS_REASONING_EFFORT = " HIGH ";
+    assert.equal(getConfig().reasoningEffort, "high", "trimmed and case-insensitive");
+    process.env.ARGUS_REASONING_EFFORT = "extra high";
+    assert.equal(getConfig().reasoningEffort, null, "UI labels are not wire values");
+    process.env.ARGUS_REASONING_EFFORT = "bogus";
+    assert.equal(getConfig().reasoningEffort, null);
+  } finally {
+    restoreEnv();
+  }
+});
+
+test("ARGUS_API_STYLE selects the Responses protocol and defaults to chat", () => {
+  try {
+    delete process.env.ARGUS_API_STYLE;
+    assert.equal(getConfig().apiStyle, "chat");
+    process.env.ARGUS_API_STYLE = "responses";
+    assert.equal(getConfig().apiStyle, "responses");
+    process.env.ARGUS_API_STYLE = " RESPONSES ";
+    assert.equal(getConfig().apiStyle, "responses", "trimmed and case-insensitive");
+    process.env.ARGUS_API_STYLE = "bogus";
+    assert.equal(getConfig().apiStyle, "chat", "unknown styles fall back to chat");
+  } finally {
+    restoreEnv();
   }
 });
 

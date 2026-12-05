@@ -1,13 +1,24 @@
-import { abortableDelay, buildBody, streamChat } from "../llm.mjs";
+import { abortableDelay, buildBody, streamChat, streamResponses } from "../llm.mjs";
+import { buildResponsesBody } from "../responses.mjs";
 
-/** Build the chat request body once per step (measured and sent, never twice). */
+/** Build the request body once per step (measured and sent, never twice). */
 export function buildRequestBody(config, messages, toolList) {
+  if (config.apiStyle === "responses") {
+    return buildResponsesBody({
+      model: config.model,
+      systemPrompt: config.systemPrompt,
+      messages,
+      tools: toolList,
+      reasoningEffort: config.reasoningEffort,
+    });
+  }
   return buildBody({
     model: config.model,
     systemPrompt: config.systemPrompt,
     messages,
     tools: toolList,
     contextCache: config.contextCache,
+    reasoningEffort: config.reasoningEffort,
   });
 }
 
@@ -57,17 +68,30 @@ export async function runModelStep(config, outgoingMessages, toolList, { body, o
  */
 async function streamAssistant(config, messages, toolList, onEvent, signal, body = null) {
   onEvent({ type: "assistant_start" });
-  const stream = streamChat({
-    ...config,
-    messages,
-    tools: toolList,
-    signal,
-    streamIdleTimeoutMs: config.streamIdleTimeoutMs,
-    // Surface retry backoffs (notably the long quota waits) through the same
-    // event channel as everything else.
-    onEvent,
-    ...(body ? { requestBody: body } : {}),
-  });
+  const stream =
+    config.apiStyle === "responses"
+      ? streamResponses({
+          ...config,
+          messages,
+          tools: toolList,
+          signal,
+          streamIdleTimeoutMs: config.streamIdleTimeoutMs,
+          // Surface retry backoffs (notably the long quota waits) through the
+          // same event channel as everything else.
+          onEvent,
+          ...(body ? { requestBody: body } : {}),
+        })
+      : streamChat({
+          ...config,
+          messages,
+          tools: toolList,
+          signal,
+          streamIdleTimeoutMs: config.streamIdleTimeoutMs,
+          // Surface retry backoffs (notably the long quota waits) through the
+          // same event channel as everything else.
+          onEvent,
+          ...(body ? { requestBody: body } : {}),
+        });
   let message = null;
   let finishReason = null;
   let usage = null;

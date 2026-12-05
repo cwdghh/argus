@@ -15,12 +15,17 @@
  * (e.g. a 429 quota error), return a raw response object instead of an array:
  *
  *   createMockServer(() => ({ status: 429, body: { error: { code: "insufficientquota", message: "exceeded quota" } } }))
+ *
+ * Pass `{ protocol: "responses" }` to script the OpenAI Responses API instead:
+ * each script result is then an array of raw SSE event objects, written as
+ * `data: <json>` frames exactly as given (including the terminal
+ * `response.completed`), with no chat-completions envelope.
  */
 import http from "node:http";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function createMockServer(script) {
+export async function createMockServer(script, { protocol = "chat" } = {}) {
   let calls = 0;
   const srv = http.createServer((req, res) => {
     let body = "";
@@ -50,6 +55,17 @@ export async function createMockServer(script) {
           return;
         }
         res.writeHead(200, { "content-type": "text/event-stream" });
+        if (protocol === "responses") {
+          for (const event of deltas ?? []) {
+            if (event && event.delay) {
+              await sleep(event.delay);
+              continue;
+            }
+            res.write(`data: ${JSON.stringify(event ?? {})}\n\n`);
+          }
+          res.end();
+          return;
+        }
         let finishReason = "stop";
         for (const d of deltas ?? []) {
           if (d && d.delay) {

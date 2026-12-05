@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runTurn } from "../src/agent.mjs";
+import { buildRequestBody } from "../src/agent/model-step.mjs";
 import { accumulateUsage } from "../src/agent/usage.mjs";
 import { buildBody } from "../src/llm.mjs";
 import { runHeadless } from "../src/headless.mjs";
@@ -22,6 +23,19 @@ test("buildBody adds cache markers only when contextCache is on", () => {
   const cached = buildBody({ model: "mock", systemPrompt: "s", messages: [{ role: "user", content: "hi" }], tools: [], contextCache: true });
   assert.deepEqual(cached.messages[0], { role: "system", content: [{ type: "text", text: "s", cache_control: { type: "ephemeral" } }] });
   assert.deepEqual(cached.messages[1], { role: "user", content: [{ type: "text", text: "hi", cache_control: { type: "ephemeral" } }] });
+});
+
+test("buildBody sends reasoning_effort only when configured", () => {
+  const plain = buildBody({ model: "mock", systemPrompt: "s", messages: [], tools: [] });
+  assert.equal("reasoning_effort" in plain, false);
+  const high = buildBody({ model: "mock", systemPrompt: "s", messages: [], tools: [], reasoningEffort: "xhigh" });
+  assert.equal(high.reasoning_effort, "xhigh");
+});
+
+test("buildRequestBody forwards the configured reasoning effort", () => {
+  const base = { model: "mock", systemPrompt: "s" };
+  assert.equal("reasoning_effort" in buildRequestBody({ ...base, reasoningEffort: null }, [], []), false);
+  assert.equal(buildRequestBody({ ...base, reasoningEffort: "high" }, [], []).reasoning_effort, "high");
 });
 
 test("buildBody omits local partial and truncation metadata from provider messages", () => {

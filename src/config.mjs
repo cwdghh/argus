@@ -47,6 +47,15 @@ function envIsOn(value) {
   return /^(1|true|on|yes)$/i.test(String(value ?? "").trim());
 }
 
+// Documented Chat Completions `reasoning_effort` values; support is
+// model-dependent, so an unknown value is ignored rather than sent.
+const REASONING_EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
+
+function reasoningEffort(value) {
+  const v = String(value ?? "").trim().toLowerCase();
+  return REASONING_EFFORTS.has(v) ? v : null;
+}
+
 export function getConfig() {
   const baseUrl = (process.env.ARGUS_BASE_URL ?? "https://dashscope.aliyuncs.com/compatible-mode/v1").replace(/\/+$/, "");
   let hostname = "";
@@ -66,6 +75,10 @@ export function getConfig() {
       "",
     // Model identifier understood by the endpoint.
     model: process.env.ARGUS_MODEL ?? "deepseek-v4-flash-0731",
+    // Wire protocol: OpenAI-compatible chat completions (default) or the
+    // OpenAI Responses API. Some reasoning models only accept function tools
+    // through Responses; see GAPS.md §6.
+    apiStyle: String(process.env.ARGUS_API_STYLE ?? "").trim().toLowerCase() === "responses" ? "responses" : "chat",
     // Bound network stalls and runaway tool-call loops. Reasoning models can
     // think for a long time before the first byte arrives and between chunks,
     // so both defaults are deliberately generous; tune down for local models.
@@ -79,6 +92,9 @@ export function getConfig() {
     // content-block message shapes and model-side support (Aliyun Model Studio
     // "explicit cache"), so plain OpenAI-compatible servers keep the old shape.
     contextCache: envIsOn(process.env.ARGUS_CONTEXT_CACHE),
+    // Reasoning effort sent as Chat Completions `reasoning_effort`; null omits
+    // the field so plain OpenAI-compatible servers keep the old request shape.
+    reasoningEffort: reasoningEffort(process.env.ARGUS_REASONING_EFFORT),
     // Dedicated retry budget for HTTP 429 "insufficient quota" errors. A quota
     // reset is slower than a rate-limit burst, so these retries use their own
     // longer backoff (ARGUS_QUOTA_RETRY_DELAY_MS, doubling) instead of the

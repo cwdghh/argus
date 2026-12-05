@@ -19,8 +19,11 @@ test("headless SIGTERM cancels an active shell and exits 143 with a saved outcom
   t.after(() => srv.close());
   const child = spawn(process.execPath, ["src/main.mjs", "wait", "--session", "sigterm-child"], {
     cwd: new URL("..", import.meta.url).pathname,
+    // cwd is the checkout, so the child would also load a developer's .env;
+    // pin the protocol/reasoning knobs so a local OpenAI setup cannot reroute
+    // this scripted chat-completions mock.
     env: { ...process.env, ARGUS_BASE_URL: srv.url, ARGUS_API_KEY: "", ARGUS_MODEL: "mock",
-      ARGUS_MAX_RETRIES: "0" },
+      ARGUS_MAX_RETRIES: "0", ARGUS_API_STYLE: "chat", ARGUS_REASONING_EFFORT: "" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   t.after(() => { if (child.exitCode == null) child.kill("SIGKILL"); });
