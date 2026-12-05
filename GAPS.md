@@ -31,10 +31,14 @@ only with measured latency evidence and an explicit cwd/freshness/order contract
 Bounded deterministic revisions with source hashes and private retrieval
 artifacts are implemented between runs. Repeated-reduction decision retention,
 superseded-constraint retrieval, and missing-artifact reporting now have
-offline tests (PROGRESS.md), and a one-sample live A/B answered correctly from
-both the compacted projection (via artifact retrieval) and full context, with
-retrieval costing more on a small history. Open: larger-scale outcome/usage
-comparisons, semantic preservation measured against the coding suite, mid-run
+offline tests (PROGRESS.md). A larger live A/B (60–100 synthetic turns with a
+keyword buried beyond the digest prefix) answered 12/12 correctly from both
+projections; the compacted arm retrieved the keyword through the source
+artifact every time but used 9,674–31,357 prompt tokens across its requests
+versus 5,689–8,889 for full context. Those histories are far below the 200k
+default budget, so retrieval correctness is established, not budget relief.
+Open: comparisons near the budget, a retrieval strategy that avoids repeated
+paging, semantic preservation measured against the coding suite, mid-run
 reduction, and a better response when pinned current material alone exceeds
 the request cap. A digest can still omit an
 important constraint; the indexed source is the recovery path. See

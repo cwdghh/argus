@@ -25,9 +25,10 @@ work IDs, dependencies, and reusable session requests live in
    claim (PROGRESS.md). Add live coding-suite misleading-completion trials and
    concurrent-edit observations.
 4. **Continue C1:** offline retention across repeated revisions, superseded
-   decisions, and missing artifacts is covered, and a one-sample live A/B
-   answered correctly from both projections (PROGRESS.md). Compare at larger
-   scale before considering semantic or mid-run reduction.
+   decisions, and missing artifacts is covered; a larger live A/B (12/12
+   correct, 60–100 turns) again found retrieval more expensive than full
+   context at that scale (PROGRESS.md). Compare near the compaction budget and
+   evaluate cheaper retrieval before considering semantic or mid-run reduction.
 5. **Revisit P1 only if needed:** admit one bounded compatible-model fallback
    after observed failures show benefit over ordinary retry.
 

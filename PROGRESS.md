@@ -8,6 +8,32 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-05 — larger live context-retention A/B
+
+Added the opt-in `eval/context.mjs` runner (committed as `17bcf12`) with
+deterministic 60/80/100-turn histories and a release keyword buried beyond the
+digest's 160-character user prefix. Each scenario runs a compacted arm (forced
+trigger, eight kept turns, source artifact published through the real Session
+API) against a full-context arm: `gpt-6.2-sol` at `xhigh` over Responses, two
+trials per arm.
+
+- All 12/12 trials answered the exact keyword; early, middle, and late secret
+  placements survived compaction. The compacted arm retrieved the keyword
+  through the source artifact in every trial (two to four `read`/`bash` calls).
+  The offline digest check confirms the secret is absent before retrieval.
+- At this scale the compacted arm still cost more: 9,674–31,357 prompt tokens
+  summed across each run's requests versus 5,689–8,889 for full context, with
+  one four-tool paging outlier. The full history here is roughly 6–11k tokens,
+  far below the 200k default compaction budget, so this run establishes
+  retrieval correctness rather than a realistic budget saving.
+- Reported usage across the 12 runs: 128,115 prompt / 1,615 completion / 222
+  reasoning tokens (per-request sums; billing not inspected), well under the
+  $1 cap.
+
+**Verified in this session:** `npm run verify` checked 97 modules and 19 live
+documents; 402/402 offline tests pass on macOS / Node v24.22.1. The live trials
+above used the paid provider.
+
 #### 2026-12-05 — live Chat Completions continuation matrix
 
 Qualified interrupted-run continuation on the other wire protocol:
