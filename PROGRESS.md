@@ -8,6 +8,17 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-05 — I1 abort during partial tool arguments
+
+An abort while a tool call's arguments are still streaming ends the turn as
+`interrupted` and never executes the incomplete call: no filesystem effect and
+no tool message are recorded. This closes the partial-JSON interruption point
+that earlier truncation tests did not cover.
+
+**Verified in this session:** `npm run verify` checked 94 modules and 19 live
+documents; 393/393 offline tests pass on macOS / Node v24.22.1. Offline only;
+no provider turn was added.
+
 #### 2026-12-05 — V1/C1 qualification: evidence independence and context retention
 
 - V1 offline additions: a failing designated check stays failed beside

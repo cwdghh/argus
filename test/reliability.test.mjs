@@ -262,6 +262,24 @@ test("an abort during a quota retry delay stops without another request", async 
   assert.equal(srv.calls(), 1, "no further request after aborting the retry wait");
 });
 
+test("an abort during partial tool arguments never executes the call", async (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "argus-partial-args-abort-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const srv = await createMockServer(() => [
+    { tool_calls: [{ index: 0, id: "c1", function: { name: "write", arguments: '{"path":"effect.txt","content":"x"' } }] },
+    { delay: 5_000 },
+  ]);
+  t.after(() => srv.close());
+  const controller = new AbortController();
+  const running = runTurn(config(srv), [], "write it", () => {}, { cwd, signal: controller.signal });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  controller.abort();
+  const result = await running;
+  assert.equal(result.outcome, "interrupted");
+  assert.equal(existsSync(join(cwd, "effect.txt")), false, "incomplete arguments are never executed");
+  assert.equal(result.messages.some((message) => message.role === "tool"), false);
+});
+
 test("a mid-stream idle timeout retries the step before any text is shown", async (t) => {
   // First attempt: the SSE body opens (a flush-only keepalive comment, so the
   // response headers arrive) and then goes quiet past the idle timeout — a
