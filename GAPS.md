@@ -52,7 +52,14 @@ reads each candidate file even though it avoids retaining turns. See
 OpenAI-compatible chat completions is the implemented protocol. Open: whether a
 native provider adapter adds enough value to justify another message/tool/usage
 mapping. Mid-turn fallback among compatible model names is a separate proposal.
-See [P1](docs/design/providers.md).
+See [P1](docs/design/providers.md). Observed 2026-12-05: OpenAI reasoning models
+(GPT-5.5, GPT-5.6 Sol, GPT-6.2 Sol) reject function tools combined with a
+non-`none` `reasoning_effort` on Chat Completions (HTTP 400, directing clients
+to `/v1/responses`); tool use there requires reasoning disabled. A stateless
+Responses adapter (`ARGUS_API_STYLE=responses`; `store: false`, encrypted
+reasoning replay) is now implemented. Open: live continuation/recovery
+qualification on Responses sessions, cross-protocol session resume, and
+provider variation beyond OpenAI's implementation.
 
 ## 7. Robustness and outcomes
 

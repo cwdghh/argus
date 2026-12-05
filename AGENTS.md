@@ -1,5 +1,11 @@
 # AGENTS.md — working with argus
 
+Workspace home: `/Users/chenwei/Documents/Workspace`.
+This project lives at `/Users/chenwei/Documents/Workspace/projects/argus`.
+Work in this checkout; use the workspace home only for shared guidance, the wiki, and the library.
+
+Read the [workspace guidance](../../AGENTS.md) for shared working agreements and [workspace conventions](../../CONVENTIONS.md) when needed. This file and `docs/` remain the authority for argus's own engineering guidance.
+
 This file is for humans **and** for agents (like argus itself) that maintain this
 repo. It is intentionally short; details live in `docs/`.
 
@@ -15,8 +21,9 @@ model. The default tool set is deliberately tiny: `read`, `write`, `edit`, `bash
 | `src/main.mjs` | Entry point / CLI |
 | `src/agent.mjs` | Turn coordinator (call model → run tools → repeat) |
 | `src/agent/` | `model-step.mjs` (stream retry), `tool-call.mjs` (dispatch), `tool-result.mjs` (bounds/spill), `turn-state.mjs` (protocol/loop guards), `usage.mjs` (accounting), `evidence.mjs` (task checks) |
-| `src/llm.mjs` | Streaming chat client: network, retries, timeouts |
-| `src/sse.mjs` | Pure SSE framing + chat-delta folding (protocol layer of `llm.mjs`) |
+| `src/llm.mjs` | Streaming model client (Chat Completions + Responses): network, retries, timeouts |
+| `src/sse.mjs` | Pure SSE framing + chat-delta folding (Chat protocol layer of `llm.mjs`) |
+| `src/responses.mjs` | Pure Responses API translation + event folding (stateless, encrypted reasoning replay) |
 | `src/tools.mjs` | Model-visible tool registry and file-tool adapters |
 | `src/tools/` | `bash.mjs` (shell policy), `shell-process.mjs` (supervised execution), `validate.mjs` (schema validation), `atomic-write.mjs` (file replacement) |
 | `src/edit-engine.mjs` | Pure exact/fuzzy/range text-edit engine |

@@ -28,8 +28,11 @@ Metadata may appear between run records. Journal sequences count only
 `run_start`, `checkpoint`, and `run_end`. Timing blocks may carry outcome,
 request usage, tool attempts, and designated verification evidence. Local
 `partial` and `truncated` message flags are removed from outgoing provider
-requests. Sessions are evidence of what Argus recorded, not byte-for-byte HTTP
-replays or proof that the requested coding task is correct.
+requests. Responses-mode assistant messages also store `response_items` (raw
+reasoning/function-call/message items); Responses requests replay them, and
+Chat Completions requests strip them. Sessions are evidence of what Argus
+recorded, not byte-for-byte HTTP replays or proof that the requested coding
+task is correct.
 
 ## Write ordering and ownership
 

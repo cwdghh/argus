@@ -8,6 +8,54 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-05 — Responses API adapter for reasoning-model tool loops
+
+- Added a stateless OpenAI Responses API client: `ARGUS_API_STYLE=responses`,
+  `src/responses.mjs` for request translation and event folding, and one shared
+  SSE pump in `src/llm.mjs` for both protocols. Requests send `store: false`,
+  internally tagged function tools (`strict: false`), the system prompt as
+  `instructions`, and `reasoning.effort` plus an automatic summary when
+  configured. Assistant replies record `response_items`; later steps replay
+  reasoning items with encrypted content, function calls, and messages, which
+  the API requires for tool loops on reasoning models. Chat Completions strips
+  that local metadata and keeps its previous request shape.
+- Live checks against GPT-6.2 Sol at `xhigh` (Extra High) through the Responses
+  API passed end to end: a text turn, a `read`-tool turn, and a named
+  two-turn session whose second turn recalled a value from the first.
+- Added offline tests (body translation, event folding, usage mapping, replay
+  shapes, and a scripted Responses tool loop) and extended the mock server to
+  script Responses SSE; configuration and protocol docs updated.
+
+**Verified in this session:** `npm run verify` checked 94 modules and 19 live
+documents; **381/381 offline tests pass** on macOS / Node v24.22.1. The paid
+live turns above used the OpenAI Responses API through a local proxy; no E0
+coding baseline or repeated trials were run.
+
+#### 2026-12-05 — reasoning-effort knob, live OpenAI check, README refresh
+
+- Added `ARGUS_REASONING_EFFORT` (validated against the documented values;
+  omitted when unset) and forward it as Chat Completions `reasoning_effort`.
+  Three new tests cover config parsing, body construction, and the
+  config → request path. `.env.example` documents the knob and the fact that
+  network-proxy settings must exist at process start, so they cannot be
+  supplied from `.env`.
+- Ran paid live OpenAI checks through a local HTTP proxy. GPT-6.2 Sol at
+  `xhigh` fails with HTTP 400: function tools combined with a non-`none`
+  `reasoning_effort` are unsupported on `/v1/chat/completions`; GPT-5.6 Sol
+  and GPT-5.5 fail the same way, and `none` is rejected by GPT-6.2 Sol.
+  GPT-5.6 Sol with `reasoning_effort: none` completed a text turn and a
+  `read`-tool turn end to end. Using GPT-6.2 Sol at Extra High with tools
+  would require a Responses API adapter, which is not implemented; GAPS §6
+  records the limit.
+- Restructured README into a concise user-facing quick reference (run,
+  features, TUI/headless essentials, configuration/proxy, limits, develop);
+  detailed contracts remain in `docs/`.
+
+**Verified in this session:** `npm run verify` checked 92 modules and 19 live
+documents; **373/373 offline tests pass** on macOS / Node v24.22.1. Two live
+provider turns are described above and cost API usage; no E0 baseline or
+repeated coding trials were run.
+
 #### 2026-09-29 — housekeeping approved for integration
 
 The owner authorized committing the housekeeping work, merging it into `main`,

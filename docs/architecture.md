@@ -30,7 +30,12 @@ correct. Operational endings return this result; unexpected programming errors
 still throw with completed turn state for the frontends to preserve.
 
 `src/llm.mjs` owns HTTP requests, timeout/retry behavior, provider cache markers,
-and streaming. `src/sse.mjs` owns pure SSE framing and delta assembly. A request
+and streaming for both wire protocols. `src/sse.mjs` owns pure Chat Completions
+SSE framing and delta assembly; `src/responses.mjs` owns Responses API request
+translation and event folding. Responses requests are stateless (`store: false`)
+and replay each assistant message's recorded `response_items`, including
+reasoning items with encrypted content, so reasoning-model tool loops keep
+their chain across steps. A request
 body is built once, measured before network I/O, then passed to the transport.
 POST retries and pre-content stream retries have separate ownership. Once visible
 text or reasoning has streamed, the step is not replayed automatically.
@@ -46,7 +51,8 @@ a follow-up model response; repeated unchanged calls and alternating no-progress
 cycles are bounded. Exact tool guarantees belong in [tools.md](tools.md).
 Observed partial text is retained once on interruption or stream failure;
 incomplete tool arguments are not executed. Local `partial`/`truncated` message
-metadata is removed from outgoing provider requests.
+metadata is removed from outgoing provider requests; `response_items` is
+replayed by Responses requests and stripped from Chat Completions requests.
 Persisted steering is consumed after a completed model response or tool result,
 before the next tool dispatch. Obsolete calls get local `not_executed` results;
 the accepted correction becomes a new user message in the linked run. A final
