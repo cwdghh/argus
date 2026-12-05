@@ -21,7 +21,7 @@ Working source in this checkout with offline tests and evaluation harnesses ([ev
 ## Decisions, open questions, and blockers
 
 - The default tool set stays at four tools and the runtime stays dependency-free; a fifth tool or dependency needs the admission case in [docs/tool-surface.md](docs/tool-surface.md).
-- Responses mode is stateless and replays reasoning items; open qualification includes Responses-session crash recovery, cross-protocol session resume, and provider variation ([GAPS.md](GAPS.md) §6).
+- Responses mode is stateless and replays reasoning items; open qualification includes Responses-session crash recovery, interrupted-run cross-protocol resume, and provider variation ([GAPS.md](GAPS.md) §6).
 - Small E0 samples are a local baseline, not a provider ranking; repeat trials after material changes.
 
 ## Next step

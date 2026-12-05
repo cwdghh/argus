@@ -57,9 +57,11 @@ See [P1](docs/design/providers.md). Observed 2026-12-05: OpenAI reasoning models
 non-`none` `reasoning_effort` on Chat Completions (HTTP 400, directing clients
 to `/v1/responses`); tool use there requires reasoning disabled. A stateless
 Responses adapter (`ARGUS_API_STYLE=responses`; `store: false`, encrypted
-reasoning replay) is now implemented. Open: live continuation/recovery
-qualification on Responses sessions, cross-protocol session resume, and
-provider variation beyond OpenAI's implementation.
+reasoning replay) is now implemented. A live cross-protocol resume check
+passed for ordinary chat history with one tool call (PROGRESS.md). Open: live
+continuation/recovery qualification on Responses sessions, interrupted-run and
+multi-step Chat-batch resume across protocols, and provider variation beyond
+OpenAI's implementation.
 
 ## 7. Robustness and outcomes
 

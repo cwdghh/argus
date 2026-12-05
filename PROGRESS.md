@@ -8,6 +8,18 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-05 — cross-protocol session resume check
+
+A named session started on Chat Completions (`gpt-5.6-sol`, reasoning off)
+resumed under the Responses client (`gpt-6.2-sol`, `xhigh`): the second turn
+recalled the package name from replayed chat history, which the translation
+layer sent as plain text plus `function_call` items without reasoning items.
+This covers an ordinary history with one tool call; interrupted-run
+continuation, multi-step Chat batches, and provider variation remain open.
+
+**Verified in this session:** the two live turns above. No code change; the
+existing fallback translation handled the cross-protocol replay.
+
 #### 2026-12-05 — E0 coding baseline measured on GPT-6.2 Sol
 
 Ran the six coding fixtures three times each against `gpt-6.2-sol` at `xhigh`
