@@ -12,7 +12,7 @@ Imported as a clone of `cwdghh/argus` at `main`; housekeeping is merged. The sta
 
 ## Latest evidence
 
-From 2026-12-05: `npm run verify` checked 94 modules and 19 live documents with 392/392 offline tests passing on macOS / Node v24.22.1. The E0 run (commit `859a168`, clean tree) completed all six fixtures three times each with `completed` outcomes and no infrastructure errors; usage was 381,616 input / 13,316 output (4,243 reasoning) tokens, roughly $0.4 at list prices. Qualification slices added assistant/context/steering write-failure and retry/publication interruption tests, live mid-tool SIGTERM/SIGKILL continuation on GPT-6.2 Sol over Responses, and evidence/context tests (prose-independent checks, truncated output, explicit attribution limits, superseded-decision retention, missing artifacts). Records are in PROGRESS.
+From 2026-12-05: `npm run verify` checked 94 modules and 19 live documents with 397/397 offline tests passing on macOS / Node v24.22.1. The E0 run (commit `859a168`, clean tree) completed all six fixtures three times each with `completed` outcomes and no infrastructure errors; usage was 381,616 input / 13,316 output (4,243 reasoning) tokens, roughly $0.4 at list prices. Qualification slices added write-failure and interruption tests, real permission failures at run-start/checkpoint/run-end/publication, live mid-tool SIGTERM/SIGKILL continuation on GPT-6.2 Sol over Responses, evidence/context tests (prose-independent checks, truncated output, explicit attribution limits, superseded-decision retention, missing artifacts), a live `not_run` check beside a requested success claim, and a one-sample live retention A/B where both projections answered correctly. Records are in PROGRESS.
 
 ## Current outputs
 

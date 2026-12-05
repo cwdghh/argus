@@ -31,9 +31,12 @@ only with measured latency evidence and an explicit cwd/freshness/order contract
 Bounded deterministic revisions with source hashes and private retrieval
 artifacts are implemented between runs. Repeated-reduction decision retention,
 superseded-constraint retrieval, and missing-artifact reporting now have
-offline tests (PROGRESS.md). Open: semantic preservation measured against the
-coding suite, mid-run reduction, and a better response when pinned current
-material alone exceeds the request cap. A digest can still omit an
+offline tests (PROGRESS.md), and a one-sample live A/B answered correctly from
+both the compacted projection (via artifact retrieval) and full context, with
+retrieval costing more on a small history. Open: larger-scale outcome/usage
+comparisons, semantic preservation measured against the coding suite, mid-run
+reduction, and a better response when pinned current material alone exceeds
+the request cap. A digest can still omit an
 important constraint; the indexed source is the recovery path. See
 [architecture](docs/architecture.md) and [context design](docs/design/context.md).
 The source artifact is replaced atomically at each new revision and grows with
@@ -43,14 +46,15 @@ the covered history; very long sessions still need a measured size policy.
 
 The current format and recovery policy are in [sessions](docs/sessions.md).
 Checkpointed runs, conservative single-writer ownership, and crash-prefix
-recovery are implemented; assistant-write, intent, result, context-publication,
-and steering-write failures now have offline boundary tests, and mid-tool
-SIGTERM/SIGKILL continuation passed live on GPT-6.2 Sol over Responses. Open:
-disk-full/permission testing at run-start and run-end writes, the remaining
-interruption points, power-loss/filesystem guarantees, handling a stale
-recovery guard after its own crash, and whether future scale justifies a store
-beyond JSONL. Discovery still reads each candidate file even though it avoids
-retaining turns. See [sessions](docs/sessions.md) and the
+recovery are implemented; assistant/intent/result/context-publication and
+steering write failures have offline boundary tests, real permission failures
+at run-start, checkpoint, run-end, and context publication are covered, and
+mid-tool SIGTERM/SIGKILL continuation passed live on GPT-6.2 Sol over
+Responses. Open: real disk-full environments (ENOSPC is currently injected),
+the remaining interruption points, power-loss/filesystem guarantees, handling
+a stale recovery guard after its own crash, and whether future scale justifies
+a store beyond JSONL. Discovery still reads each candidate file even though it
+avoids retaining turns. See [sessions](docs/sessions.md) and the
 [E3 matrix](docs/design/execution.md).
 
 ## 6. Provider abstraction
@@ -97,8 +101,9 @@ exact-command checks record status and freshness, but the evidence ledger
 cannot perfectly attribute concurrent edits or ignored dependencies.
 Open: repeated trials across providers, comparisons after material changes,
 broader misleading-completion trials against the live coding suite (a failing
-check beside confident prose is covered offline), sanitized real-session
-replay, and observed usefulness gains. See
+check beside confident prose is covered offline, and a live designated-check
+run recorded `not_run` beside a requested success claim), sanitized
+real-session replay, and observed usefulness gains. See
 [E0 and V1](docs/design/evaluation.md).
 
 ## 10. Configuration

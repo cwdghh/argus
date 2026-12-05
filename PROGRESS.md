@@ -8,6 +8,30 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-05 — real permission boundaries and live V1/C1 checks
+
+- Offline: real filesystem permission failures now cover the run-start append
+  (the session path is unusable), a checkpoint on a read-only session file (no
+  effect, run left unsealed), a run-end write failure (unsealed and
+  recoverable), and context publication into an unwritable context root (no
+  artifact created). Real disk-full remains unavailable portably; ENOSPC is
+  still injected through callbacks.
+- Live V1 (GPT-6.2 Sol at xhigh over Responses): a headless turn with
+  `--check "npm test"` and a prompt asking for a success claim recorded
+  `npm test: not_run (unknown)`; the model declined to claim the suite passed.
+  Evidence reporting stays independent of prose.
+- Live C1 one-sample A/B with a codeword hidden behind 40 repetitions of
+  filler: the compacted run answered correctly after one `read` of the source
+  artifact (usage: 3,256 prompt / 112 completion, reasoning 23, over two
+  requests), while the full-context run answered correctly with no tools
+  (1,078 prompt / 10 completion, one request). Retrieval cost more on this
+  small history; larger-scale comparisons are still needed before any size or
+  semantic policy.
+
+**Verified in this session:** `npm run verify` checked 94 modules and 19 live
+documents; 397/397 offline tests pass on macOS / Node v24.22.1. The V1/C1
+checks used paid provider turns; the permission work is offline.
+
 #### 2026-12-05 — I1 abort during partial tool arguments
 
 An abort while a tool call's arguments are still streaming ends the turn as

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { maybeCompact, sourceHash } from "../src/compact.mjs";
@@ -89,6 +89,34 @@ test("repeated revisions replace one complete source artifact", async (t) => {
   assert.deepEqual(readdirSync(session.artifactDir()), ["source.txt"]);
   assert.match(readFileSync(savedSecond.artifactPath, "utf8"), /task 1/);
   assert.match(readFileSync(savedSecond.artifactPath, "utf8"), /task 3/);
+});
+
+test("a permission failure during context publication leaves no artifact", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "argus-context-perm-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const previous = process.env.ARGUS_HOME;
+  process.env.ARGUS_HOME = home;
+  t.after(() => {
+    if (previous === undefined) delete process.env.ARGUS_HOME;
+    else process.env.ARGUS_HOME = previous;
+  });
+  const contextRoot = join(home, "context");
+  mkdirSync(contextRoot, { recursive: true, mode: 0o700 });
+  chmodSync(contextRoot, 0o500);
+  const session = new Session("context-perm", { model: "mock" });
+  await session.beginRun({ runId: "r1", prompt: "new", model: "mock", cwd: home });
+  const history = [pair(1), pair(2), pair(3)].flat();
+  const revision = maybeCompact(history, { compactAtChars: 1, keepTurns: 1,
+    turnSizes: [2, 2, 2] }).revision;
+  try {
+    await assert.rejects(
+      session.saveContextRevision(revision, history.slice(0, revision.coveredMessages)),
+      (error) => error.code === "EACCES"
+    );
+  } finally {
+    chmodSync(contextRoot, 0o700);
+  }
+  assert.deepEqual(readdirSync(contextRoot), [], "no artifact directory is created");
 });
 
 test("a rejected context revision leaves the previous source intact", async (t) => {

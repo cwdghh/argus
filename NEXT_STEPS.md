@@ -13,17 +13,21 @@ work IDs, dependencies, and reusable session requests live in
    small samples are diagnostic, not a provider ranking.
 2. **Qualify E2–E3 and I1–I2:** expand crash injection to the remaining effect
    boundaries and verify continuation at the remaining interruption points.
-   Offline assistant/context/steering write-failure tests and mid-tool
-   SIGTERM/SIGKILL continuation on GPT-6.2 Sol over Responses are recorded in
-   [PROGRESS.md](PROGRESS.md); disk-full writes, run-start/run-end boundaries,
-   and provider variation remain. Keep unknown shell effects explicit.
-3. **Continue V1:** offline evidence checks now cover failing-check-vs-prose,
+   Offline write-failure tests, real permission failures at
+   run-start/checkpoint/run-end/publication, and mid-tool SIGTERM/SIGKILL
+   continuation on GPT-6.2 Sol over Responses are recorded in
+   [PROGRESS.md](PROGRESS.md); real disk-full environments, the remaining
+   interruption points, and provider variation remain. Keep unknown shell
+   effects explicit.
+3. **Continue V1:** offline evidence checks cover failing-check-vs-prose,
    truncated output, dirty and non-Git scopes, and the explicit external/ignored
-   attribution limit (PROGRESS.md). Add live coding-suite misleading-completion
-   trials and concurrent-edit observations.
+   attribution limit; a live run recorded `not_run` beside a requested success
+   claim (PROGRESS.md). Add live coding-suite misleading-completion trials and
+   concurrent-edit observations.
 4. **Continue C1:** offline retention across repeated revisions, superseded
-   decisions, and missing artifacts is covered (PROGRESS.md). Compare live task
-   outcomes and usage before considering semantic or mid-run reduction.
+   decisions, and missing artifacts is covered, and a one-sample live A/B
+   answered correctly from both projections (PROGRESS.md). Compare at larger
+   scale before considering semantic or mid-run reduction.
 5. **Revisit P1 only if needed:** admit one bounded compatible-model fallback
    after observed failures show benefit over ordinary retry.
 
