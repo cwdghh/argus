@@ -8,6 +8,36 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-05 — E0 coding baseline measured on GPT-6.2 Sol
+
+Ran the six coding fixtures three times each against `gpt-6.2-sol` at `xhigh`
+("Extra High") through the stateless Responses client, from clean commit
+`859a168`. **All 18 trials passed their external verifiers** with `completed`
+outcomes and no infrastructure errors; the run finished inside the 60-minute
+cap (`stoppedEarly: false`). Tool-failure counts include the deliberately
+failing commands and dirty-worktree observations the fixtures exercise, not
+only unexpected errors.
+
+| Task | Passed | Latency range | Tool calls (failed) | Prompt in | Output (reasoning) |
+| --- | --- | --- | --- | --- | --- |
+| bug-fix | 3/3 | 26.9–29.4 s | 18 (2) | 35,340 | 2,370 (534) |
+| multi-file-refactor | 3/3 | 24.1–37.9 s | 20 (0) | 38,649 | 2,540 (649) |
+| small-feature | 3/3 | 29.4–44.3 s | 16 (0) | 33,864 | 4,539 (2,411) |
+| dirty-worktree | 3/3 | 22.9–24.7 s | 18 (3) | 36,462 | 1,888 (528) |
+| failed-command | 3/3 | 20.1–24.9 s | 22 (6) | 38,805 | 1,031 (85) |
+| large-output | 3/3 | 21.6–37.5 s | 20 (4) | 198,496 | 948 (36) |
+
+Totals across trials: 381,616 input tokens (270,433 cached, 77,401 cache
+writes), 13,316 output tokens (4,243 reasoning), 394,932 total — roughly $0.4
+at list prices. Input counts are summed over requests (each step resends the
+context), not a context-window measurement. These are small samples: they
+establish a repeatable local baseline, not a provider ranking.
+
+**Verified in this session:** the offline harness checks (broken baselines
+rejected, external fixes scored, secrets redacted) pass in `npm test`; this
+run used commit `859a168` with a clean tree. The sanitized report was not
+committed; per-trial rows above are copied from it.
+
 #### 2026-12-05 — Responses API adapter for reasoning-model tool loops
 
 - Added a stateless OpenAI Responses API client: `ARGUS_API_STYLE=responses`,

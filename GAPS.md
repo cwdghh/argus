@@ -82,12 +82,13 @@ complete grapheme implementation. See [interaction](docs/interrupt-resume.md).
 ## 9. Testing and evals
 
 Offline regression tests, six external-verifier coding fixtures, and opt-in
-provider evaluators exist. No paid live coding baseline has been measured.
-Optional exact-command checks record status and freshness, but the evidence
-ledger cannot perfectly attribute concurrent edits or ignored dependencies.
-Open: repeated provider trials, broader misleading-completion fixtures,
-sanitized real-session replay, and observed usefulness gains. See
-[E0 and V1](docs/design/evaluation.md).
+provider evaluators exist. A paid live baseline was recorded 2026-12-05:
+18/18 trials on GPT-6.2 Sol at xhigh over Responses (PROGRESS.md). Optional
+exact-command checks record status and freshness, but the evidence ledger
+cannot perfectly attribute concurrent edits or ignored dependencies.
+Open: repeated trials across providers, comparisons after material changes,
+broader misleading-completion fixtures, sanitized real-session replay, and
+observed usefulness gains. See [E0 and V1](docs/design/evaluation.md).
 
 ## 10. Configuration
 

@@ -6,9 +6,11 @@ work IDs, dependencies, and reusable session requests live in
 [the implementation briefs](docs/improvements-plan.md).
 [GAPS.md](GAPS.md) owns current open questions; history lives in [PROGRESS.md](PROGRESS.md).
 
-1. **Measure E0:** run the six coding tasks for repeated trials against a named
-   configured provider, record raw outcomes/usage, and compare subsequent
-   changes against that baseline. Paid trials have not run yet.
+1. **Compare against the E0 baseline:** a 2026-12-05 baseline exists
+   (18/18 trials on GPT-6.2 Sol at xhigh over Responses; see
+   [PROGRESS.md](PROGRESS.md)). Re-run the same six tasks after material
+   model, protocol, prompt, or context changes, and report deltas with spread;
+   small samples are diagnostic, not a provider ranking.
 2. **Qualify E2–E3 and I1–I2:** expand crash injection to the remaining effect
    boundaries and verify continuation against named compatible endpoints. The
    shell/stop/steer check passed in a real TTY against a local mock provider;
