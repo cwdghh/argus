@@ -13,6 +13,19 @@ const call = { index: 0, id: "c1", function: {
   name: "write", arguments: '{"path":"effect.txt","content":"done","ensureFinalNewline":true}',
 } };
 
+test("an assistant sync failure aborts before any tool effect", async (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "argus-assistant-fail-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const srv = await createMockServer(() => [{ tool_calls: [call] }]);
+  t.after(() => srv.close());
+  await assert.rejects(runTurn({ baseUrl: srv.url, apiKey: "", model: "mock", systemPrompt: "s" },
+    [], "write it", () => {}, { cwd, onCheckpoint: async ({ kind }) => {
+      if (kind === "assistant") throw new Error("simulated assistant sync failure");
+    } }), /simulated assistant sync failure/);
+  assert.equal(existsSync(join(cwd, "effect.txt")), false, "no effect without a saved assistant call");
+  assert.equal(srv.calls(), 1, "the turn stops instead of asking the model again");
+});
+
 test("an intent sync failure prevents the filesystem effect", async (t) => {
   const cwd = mkdtempSync(join(tmpdir(), "argus-intent-fail-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));

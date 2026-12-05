@@ -246,6 +246,22 @@ test("transient API failures retry, while request timeouts stay bounded", async 
   assert.match(timedOut.message, /timed out/);
 });
 
+test("an abort during a quota retry delay stops without another request", async (t) => {
+  const srv = await createMockServer(() => ({ status: 429, body: { error: { code: "insufficientquota", message: "exceeded" } } }));
+  t.after(() => srv.close());
+  const controller = new AbortController();
+  let sawRetry = false;
+  const result = await runTurn(config(srv, { maxRetries: 0, quotaRetries: 2, quotaRetryDelayMs: 5_000 }), [], "go", (event) => {
+    if (event.type === "retrying") {
+      sawRetry = true;
+      controller.abort();
+    }
+  }, { signal: controller.signal });
+  assert.equal(sawRetry, true);
+  assert.equal(result.outcome, "interrupted");
+  assert.equal(srv.calls(), 1, "no further request after aborting the retry wait");
+});
+
 test("a mid-stream idle timeout retries the step before any text is shown", async (t) => {
   // First attempt: the SSE body opens (a flush-only keepalive comment, so the
   // response headers arrive) and then goes quiet past the idle timeout — a

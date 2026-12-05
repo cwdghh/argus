@@ -12,9 +12,11 @@ work IDs, dependencies, and reusable session requests live in
    model, protocol, prompt, or context changes, and report deltas with spread;
    small samples are diagnostic, not a provider ranking.
 2. **Qualify E2–E3 and I1–I2:** expand crash injection to the remaining effect
-   boundaries and verify continuation against named compatible endpoints. The
-   shell/stop/steer check passed in a real TTY against a local mock provider;
-   keep unknown shell effects explicit.
+   boundaries and verify continuation at the remaining interruption points.
+   Offline assistant/context/steering write-failure tests and mid-tool
+   SIGTERM/SIGKILL continuation on GPT-6.2 Sol over Responses are recorded in
+   [PROGRESS.md](PROGRESS.md); disk-full writes, run-start/run-end boundaries,
+   and provider variation remain. Keep unknown shell effects explicit.
 3. **Qualify V1:** test misleading model claims, stale checks after edits, dirty
    trees, ignored dependencies, and non-Git folders against the coding suite.
 4. **Qualify C1:** compare old-constraint retention and retrieval across repeated

@@ -147,6 +147,19 @@ test("pending steering survives restart as a visible draft without auto-executio
   assert.equal(tui.mode, "idle");
 });
 
+test("a steering save failure is reported and never acknowledged", async () => {
+  const tui = new MinimalTui({ model: "mock" }, {
+    session: { queueSteering: async () => { throw new Error("simulated steering write failure"); } },
+  });
+  tui.mode = "working";
+  tui.activeRunId = "run-1";
+  tui.editor.buffer = "/steer Keep the existing file";
+  await tui.submit();
+  assert.ok(tui.blocks.some((block) => /could not save steering: simulated steering write failure/.test(block.text ?? "")));
+  assert.equal(tui.blocks.some((block) => /steering queued/.test(block.summary ?? "")), false);
+  assert.deepEqual(tui.steeringQueue, [], "an unsaved correction is not applied");
+});
+
 test("idle steering commands list and cancel a persisted correction", async () => {
   const settled = [];
   const item = { id: "steer-1234", runId: "r1", text: "Keep the file" };

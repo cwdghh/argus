@@ -8,6 +8,38 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-05 — E2–E3/I1–I2 qualification: offline boundaries and live continuation
+
+Offline additions (387 offline tests total):
+
+- An assistant checkpoint failure aborts the turn before any tool effect and
+  without another model request.
+- A steering persistence failure is reported, never acknowledged, and never
+  applied to the turn.
+- Aborting during a quota retry delay ends the turn as `interrupted` without a
+  further request.
+- Aborting during context publication interrupts before any model request; a
+  publication failure stops the turn before the request.
+- A rejected context revision leaves the previous source artifact intact and
+  no temporary file behind.
+
+Live continuation matrix against `gpt-6.2-sol` at `xhigh` over Responses
+(named sessions, paid turns):
+
+- Cooperative SIGTERM mid-tool persisted the cancelled command's result, so
+  continuation needed no resolution and completed (`interrupted →
+  completed`). The model chose to re-run the cancelled `sleep`; that is model
+  behavior, not automatic tool replay.
+- SIGKILL mid-tool left an intent without a result: `--continue` refused
+  without a resolution, and `--continue --resolve abandon` completed with the
+  parent marked `continued`. The model inspected the workspace and did not
+  repeat the uncertain attempt.
+
+**Verified in this session:** `npm run verify` checked 94 modules and 19 live
+documents; 387/387 offline tests pass on macOS / Node v24.22.1. The live turns
+above are separate from the offline evidence; other interruption points,
+disk-full during writes, and provider variation remain open.
+
 #### 2026-12-05 — cross-protocol session resume check
 
 A named session started on Chat Completions (`gpt-5.6-sol`, reasoning off)

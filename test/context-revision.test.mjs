@@ -91,6 +91,32 @@ test("repeated revisions replace one complete source artifact", async (t) => {
   assert.match(readFileSync(savedSecond.artifactPath, "utf8"), /task 3/);
 });
 
+test("a rejected context revision leaves the previous source intact", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "argus-context-publish-fail-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const previous = process.env.ARGUS_HOME;
+  process.env.ARGUS_HOME = home;
+  t.after(() => {
+    if (previous === undefined) delete process.env.ARGUS_HOME;
+    else process.env.ARGUS_HOME = previous;
+  });
+  const session = new Session("context-publish", { model: "mock" });
+  await session.beginRun({ runId: "r1", prompt: "new", model: "mock", cwd: home });
+  const history = [pair(1), pair(2), pair(3)].flat();
+  const revision = maybeCompact(history, { compactAtChars: 1, keepTurns: 1,
+    turnSizes: [2, 2, 2] }).revision;
+  const saved = await session.saveContextRevision(revision, history.slice(0, revision.coveredMessages));
+  const before = readFileSync(saved.artifactPath, "utf8");
+
+  const tampered = { ...revision, sourceHash: "0".repeat(64) };
+  await assert.rejects(
+    session.saveContextRevision(tampered, history.slice(0, revision.coveredMessages)),
+    /does not match its recorded prefix/
+  );
+  assert.equal(readFileSync(saved.artifactPath, "utf8"), before, "the prior artifact survives a rejected replacement");
+  assert.deepEqual(readdirSync(session.artifactDir()), ["source.txt"], "no temporary file is left behind");
+});
+
 test("agent saves a context revision before sending its bounded model request", async (t) => {
   const home = mkdtempSync(join(tmpdir(), "argus-context-run-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
@@ -119,6 +145,45 @@ test("agent saves a context revision before sending its bounded model request", 
   assert.match(digest.content, /Source detail: use read on/);
   assert.equal(existsSync(result.contextRevision.artifactPath), true);
   assert.equal((await loadSession("context-run")).meta.contextRevision.sourceHash, result.contextRevision.sourceHash);
+});
+
+test("an abort during context publication stops before any model request", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "argus-context-abort-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const srv = await createMockServer(() => [{ content: "must not run" }]);
+  t.after(() => srv.close());
+  const history = Array.from({ length: 10 }, (_, n) => pair(n)).flat();
+  const controller = new AbortController();
+  let markStarted;
+  const started = new Promise((resolve) => { markStarted = resolve; });
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const running = runTurn({ baseUrl: srv.url, apiKey: "", model: "mock", systemPrompt: "s" },
+    history, "new", () => {}, {
+      cwd: home, compactAtChars: 10, keepTurns: 2, historyTurnSizes: Array(10).fill(2),
+      signal: controller.signal,
+      onContextRevision: async (revision) => { markStarted(); await gate; return revision; },
+    });
+  await started;
+  controller.abort();
+  release();
+  const result = await running;
+  assert.equal(result.outcome, "interrupted");
+  assert.equal(srv.calls(), 0, "publication interrupted before the model request");
+});
+
+test("a context publication failure stops before any model request", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "argus-context-fail-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const srv = await createMockServer(() => [{ content: "must not run" }]);
+  t.after(() => srv.close());
+  const history = Array.from({ length: 10 }, (_, n) => pair(n)).flat();
+  await assert.rejects(runTurn({ baseUrl: srv.url, apiKey: "", model: "mock", systemPrompt: "s" },
+    history, "new", () => {}, {
+      cwd: home, compactAtChars: 10, keepTurns: 2, historyTurnSizes: Array(10).fill(2),
+      onContextRevision: async () => { throw new Error("simulated ENOSPC during publication"); },
+    }), /simulated ENOSPC during publication/);
+  assert.equal(srv.calls(), 0, "a failed publication prevents the model request");
 });
 
 test("an omitted early constraint remains available through the existing read tool", async (t) => {
