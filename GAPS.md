@@ -54,9 +54,11 @@ recovery are implemented; assistant/intent/result/context-publication and
 steering write failures have offline boundary tests, real permission failures
 at run-start, checkpoint, run-end, and context publication are covered, and
 mid-tool SIGTERM/SIGKILL continuation passed live on GPT-6.2 Sol over
-Responses and on GPT-5.6 Sol (reasoning off) over Chat Completions. Open: real
-disk-full environments (ENOSPC is currently injected),
-the remaining interruption points, power-loss/filesystem guarantees, handling
+Responses and on GPT-5.6 Sol (reasoning off) over Chat Completions. A
+disposable-image probe recorded real `ENOSPC` on a checkpoint, context
+publication, and a `write`-tool call, with the session left unsealed. Open:
+run-start/run-end appends on a full volume, APFS behavior, the remaining
+interruption points, power-loss/filesystem guarantees, handling
 a stale recovery guard after its own crash, and whether future scale justifies
 a store beyond JSONL. Discovery still reads each candidate file even though it
 avoids retaining turns. See [sessions](docs/sessions.md) and the
@@ -109,7 +111,9 @@ Open: repeated trials across providers, comparisons after material changes,
 broader misleading-completion trials against the live coding suite (a failing
 check beside confident prose is covered offline, and a live designated-check
 run recorded `not_run` beside a requested success claim), sanitized
-real-session replay, and observed usefulness gains. See
+real-session replay, and observed usefulness gains. A deterministic live
+false-success claim cannot be constructed because the claim depends on model
+behavior; the evidence/prose separation remains an offline qualification. See
 [E0 and V1](docs/design/evaluation.md).
 
 ## 10. Configuration

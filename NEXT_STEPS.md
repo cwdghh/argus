@@ -16,14 +16,17 @@ work IDs, dependencies, and reusable session requests live in
    Offline write-failure tests, real permission failures at
    run-start/checkpoint/run-end/publication, and mid-tool SIGTERM/SIGKILL
    continuation on GPT-6.2 Sol over Responses and on GPT-5.6 Sol (reasoning
-   off) over Chat Completions are recorded in [PROGRESS.md](PROGRESS.md); real
-   disk-full environments, the remaining interruption points, and provider
+   off) over Chat Completions are recorded in [PROGRESS.md](PROGRESS.md);
+   real `ENOSPC` on checkpoint, context publication, and a `write`-tool call is
+   recorded from a disposable image, while run-start/run-end appends on a full
+   volume, APFS behavior, the remaining interruption points, and provider
    variation remain. Keep unknown shell effects explicit.
 3. **Continue V1:** offline evidence checks cover failing-check-vs-prose,
    truncated output, dirty and non-Git scopes, and the explicit external/ignored
    attribution limit; a live run recorded `not_run` beside a requested success
-   claim (PROGRESS.md). Add live coding-suite misleading-completion trials and
-   concurrent-edit observations.
+   claim (PROGRESS.md). A live false-success claim depends on model behavior
+   and has no deterministic construction; keep the evidence/prose separation
+   offline-qualified and add concurrent-edit observations.
 4. **Continue C1:** offline retention across repeated revisions, superseded
    decisions, and missing artifacts is covered; a larger live A/B (12/12
    correct, 60–100 turns) again found retrieval more expensive than full

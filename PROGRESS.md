@@ -8,6 +8,29 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-05 — V1 determinism limit and real disk-full boundaries
+
+- V1: no deterministic live construction exists for "model claims success while
+  the verifier fails" — the claim depends on model behavior, not on the ledger.
+  The system-side separation stays offline-qualified, and the earlier live
+  designated-check run recorded `not_run` beside the requested success claim.
+  The limitation is recorded in GAPS; no further paid V1 turn was spent.
+- E3 disk-full: a disposable 32 MB MS-DOS image was mounted on macOS, a session
+  run was started, and the volume was filled until `ENOSPC`. A checkpoint then
+  threw `ENOSPC` and left the session unsealed (the recorded file still ended at
+  `run_start`); context publication threw `ENOSPC` while creating the context
+  directory; and the `write` tool returned `{ error: true, code: "ENOSPC" }`
+  instead of throwing. These were direct session/tool calls on a real full
+  filesystem, not an agent turn.
+- Run-start and run-end appends on a full volume, APFS behavior, and the
+  optional-image procedure itself remain unexercised; CI keeps the offline
+  ENOSPC injection.
+- No runtime behavior changed in this slice, so the E0 baseline was not re-run.
+
+**Verified in this session:** `npm run verify` checked 97 modules and 19 live
+documents; 402/402 offline tests pass on macOS / Node v24.22.1. The disk-full
+probe used only local filesystem calls and no paid provider turn.
+
 #### 2026-12-05 — larger live context-retention A/B
 
 Added the opt-in `eval/context.mjs` runner (committed as `17bcf12`) with
