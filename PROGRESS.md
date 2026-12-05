@@ -8,6 +8,31 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-05 — live Chat Completions continuation matrix
+
+Qualified interrupted-run continuation on the other wire protocol:
+`ARGUS_API_STYLE=chat`, `gpt-5.6-sol`, `ARGUS_REASONING_EFFORT=none`, named
+sessions holding a mid-tool bash `sleep 45`. This evidence is separate from the
+earlier Responses matrix.
+
+- Cooperative SIGTERM persisted the cancelled result (`termination: cancelled`,
+  `signal: SIGTERM`) and ended the run `interrupted` / `user_abort`.
+  `--continue` without `--resolve` completed the linked run; the continuation
+  did not repeat the cancelled command.
+- SIGKILL after intent persistence left no result. `--continue` refused locally
+  with "uncertain tool effects" and added no record or model request;
+  `--continue --resolve abandon` recorded the resolution and completed the
+  linked run. The killed run's request usage was never persisted, so it stays
+  unknown; the continuation replayed chat history with a synthetic uncertain
+  tool result and did not repeat the attempt.
+- Four paid model requests in total with no infrastructure errors. Recorded
+  per-run usage: 876 prompt / 19 completion for the SIGTERM-interrupted run and
+  984 / 6 for each continuation; the SIGKILL-killed request stays unknown.
+
+**Verified in this session:** `npm run verify` checked 94 modules and 19 live
+documents; 397/397 offline tests pass on macOS / Node v24.22.1. The live turns
+above used the paid provider; no code changed in this slice.
+
 #### 2026-12-05 — real permission boundaries and live V1/C1 checks
 
 - Offline: real filesystem permission failures now cover the run-start append

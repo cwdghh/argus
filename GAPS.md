@@ -50,7 +50,8 @@ recovery are implemented; assistant/intent/result/context-publication and
 steering write failures have offline boundary tests, real permission failures
 at run-start, checkpoint, run-end, and context publication are covered, and
 mid-tool SIGTERM/SIGKILL continuation passed live on GPT-6.2 Sol over
-Responses. Open: real disk-full environments (ENOSPC is currently injected),
+Responses and on GPT-5.6 Sol (reasoning off) over Chat Completions. Open: real
+disk-full environments (ENOSPC is currently injected),
 the remaining interruption points, power-loss/filesystem guarantees, handling
 a stale recovery guard after its own crash, and whether future scale justifies
 a store beyond JSONL. Discovery still reads each candidate file even though it
@@ -69,10 +70,10 @@ to `/v1/responses`); tool use there requires reasoning disabled. A stateless
 Responses adapter (`ARGUS_API_STYLE=responses`; `store: false`, encrypted
 reasoning replay) is now implemented. A live cross-protocol resume check
 passed for ordinary chat history with one tool call, and mid-tool SIGTERM and
-SIGKILL continuation passed live on Responses (PROGRESS.md). Open: the
-remaining interruption points, interrupted-run and multi-step Chat-batch
-resume across protocols, and provider variation beyond OpenAI's
-implementation.
+SIGKILL continuation passed live on Responses and on Chat Completions
+(`gpt-5.6-sol`, reasoning off; PROGRESS.md). Open: the remaining interruption
+points, interrupted-run and multi-step Chat-batch resume across protocols, and
+provider variation beyond OpenAI's implementation.
 
 ## 7. Robustness and outcomes
 
@@ -80,7 +81,8 @@ The current loop limits, outcomes, supervised shell, bounded artifacts, and
 continuation are in [tools](docs/tools.md), [architecture](docs/architecture.md),
 and [sessions](docs/sessions.md). Open: descendants that detach from the owned
 process group and a complete live-provider continuation matrix (mid-tool
-SIGTERM/SIGKILL passed on GPT-6.2 Sol over Responses). The short live output
+SIGTERM/SIGKILL passed on GPT-6.2 Sol over Responses and on GPT-5.6 Sol over
+Chat Completions). The short live output
 preview and Esc cancellation passed a local mock-provider check in a real
 TTY. Exact-once effects are not guaranteed after an uncertain crash.
 

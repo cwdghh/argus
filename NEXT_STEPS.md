@@ -15,10 +15,10 @@ work IDs, dependencies, and reusable session requests live in
    boundaries and verify continuation at the remaining interruption points.
    Offline write-failure tests, real permission failures at
    run-start/checkpoint/run-end/publication, and mid-tool SIGTERM/SIGKILL
-   continuation on GPT-6.2 Sol over Responses are recorded in
-   [PROGRESS.md](PROGRESS.md); real disk-full environments, the remaining
-   interruption points, and provider variation remain. Keep unknown shell
-   effects explicit.
+   continuation on GPT-6.2 Sol over Responses and on GPT-5.6 Sol (reasoning
+   off) over Chat Completions are recorded in [PROGRESS.md](PROGRESS.md); real
+   disk-full environments, the remaining interruption points, and provider
+   variation remain. Keep unknown shell effects explicit.
 3. **Continue V1:** offline evidence checks cover failing-check-vs-prose,
    truncated output, dirty and non-Git scopes, and the explicit external/ignored
    attribution limit; a live run recorded `not_run` beside a requested success
