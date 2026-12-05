@@ -8,6 +8,25 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-05 — V1/C1 qualification: evidence independence and context retention
+
+- V1 offline additions: a failing designated check stays failed beside
+  confident model prose; truncated check output keeps its exit-derived state
+  and records the truncation; external edits and ignored dependency files are
+  not attributed to a completed check — the documented GAPS §9 limit, asserted
+  so it stays explicit, while the final fingerprint still differs.
+- C1 offline additions: repeated reductions keep the latest decision in the
+  digest while a superseded long constraint remains retrievable from the
+  indexed source artifact; a missing source artifact is reported through
+  `read` (ENOENT) without breaking the turn.
+- Still open: live coding-suite misleading-completion trials, semantic or
+  mid-run reduction (needs measured gains), concurrent-edit attribution, and a
+  long-session artifact size policy.
+
+**Verified in this session:** `npm run verify` checked 94 modules and 19 live
+documents; 392/392 offline tests pass on macOS / Node v24.22.1. No live
+provider turns were added for this slice.
+
 #### 2026-12-05 — E2–E3/I1–I2 qualification: offline boundaries and live continuation
 
 Offline additions (387 offline tests total):

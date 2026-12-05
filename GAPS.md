@@ -29,9 +29,11 @@ only with measured latency evidence and an explicit cwd/freshness/order contract
 ## 4. Context management
 
 Bounded deterministic revisions with source hashes and private retrieval
-artifacts are implemented between runs. Open: semantic preservation measured
-against the coding suite, mid-run reduction, and a better response when pinned
-current material alone exceeds the request cap. A digest can still omit an
+artifacts are implemented between runs. Repeated-reduction decision retention,
+superseded-constraint retrieval, and missing-artifact reporting now have
+offline tests (PROGRESS.md). Open: semantic preservation measured against the
+coding suite, mid-run reduction, and a better response when pinned current
+material alone exceeds the request cap. A digest can still omit an
 important constraint; the indexed source is the recovery path. See
 [architecture](docs/architecture.md) and [context design](docs/design/context.md).
 The source artifact is replaced atomically at each new revision and grows with
@@ -94,8 +96,10 @@ provider evaluators exist. A paid live baseline was recorded 2026-12-05:
 exact-command checks record status and freshness, but the evidence ledger
 cannot perfectly attribute concurrent edits or ignored dependencies.
 Open: repeated trials across providers, comparisons after material changes,
-broader misleading-completion fixtures, sanitized real-session replay, and
-observed usefulness gains. See [E0 and V1](docs/design/evaluation.md).
+broader misleading-completion trials against the live coding suite (a failing
+check beside confident prose is covered offline), sanitized real-session
+replay, and observed usefulness gains. See
+[E0 and V1](docs/design/evaluation.md).
 
 ## 10. Configuration
 

@@ -17,11 +17,13 @@ work IDs, dependencies, and reusable session requests live in
    SIGTERM/SIGKILL continuation on GPT-6.2 Sol over Responses are recorded in
    [PROGRESS.md](PROGRESS.md); disk-full writes, run-start/run-end boundaries,
    and provider variation remain. Keep unknown shell effects explicit.
-3. **Qualify V1:** test misleading model claims, stale checks after edits, dirty
-   trees, ignored dependencies, and non-Git folders against the coding suite.
-4. **Qualify C1:** compare old-constraint retention and retrieval across repeated
-   context revisions. Consider semantic and mid-run reduction only if measured
-   results justify their extra state and provider usage.
+3. **Continue V1:** offline evidence checks now cover failing-check-vs-prose,
+   truncated output, dirty and non-Git scopes, and the explicit external/ignored
+   attribution limit (PROGRESS.md). Add live coding-suite misleading-completion
+   trials and concurrent-edit observations.
+4. **Continue C1:** offline retention across repeated revisions, superseded
+   decisions, and missing artifacts is covered (PROGRESS.md). Compare live task
+   outcomes and usage before considering semantic or mid-run reduction.
 5. **Revisit P1 only if needed:** admit one bounded compatible-model fallback
    after observed failures show benefit over ordinary retry.
 

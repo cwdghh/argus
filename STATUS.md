@@ -12,7 +12,7 @@ Imported as a clone of `cwdghh/argus` at `main`; housekeeping is merged. The sta
 
 ## Latest evidence
 
-From 2026-12-05: `npm run verify` checked 94 modules and 19 live documents with 387/387 offline tests passing on macOS / Node v24.22.1. The E0 run (commit `859a168`, clean tree) completed all six fixtures three times each with `completed` outcomes and no infrastructure errors; usage was 381,616 input / 13,316 output (4,243 reasoning) tokens, roughly $0.4 at list prices. The first E2–E3/I1–I2 qualification slice added assistant/context/steering write-failure and retry/publication interruption tests, and live mid-tool SIGTERM/SIGKILL continuation passed on GPT-6.2 Sol over Responses. Records are in PROGRESS.
+From 2026-12-05: `npm run verify` checked 94 modules and 19 live documents with 392/392 offline tests passing on macOS / Node v24.22.1. The E0 run (commit `859a168`, clean tree) completed all six fixtures three times each with `completed` outcomes and no infrastructure errors; usage was 381,616 input / 13,316 output (4,243 reasoning) tokens, roughly $0.4 at list prices. Qualification slices added assistant/context/steering write-failure and retry/publication interruption tests, live mid-tool SIGTERM/SIGKILL continuation on GPT-6.2 Sol over Responses, and evidence/context tests (prose-independent checks, truncated output, explicit attribution limits, superseded-decision retention, missing artifacts). Records are in PROGRESS.
 
 ## Current outputs
 
@@ -26,4 +26,4 @@ Working source in this checkout with offline tests and evaluation harnesses ([ev
 
 ## Next step
 
-Continue the qualification matrix: remaining interruption points and disk-full write boundaries for E2–E3/I1–I2, then the V1 evidence challenges and C1 retention comparisons per [NEXT_STEPS.md](NEXT_STEPS.md).
+Continue the qualification matrix: remaining interruption points and disk-full write boundaries for E2–E3/I1–I2, live coding-suite misleading-completion trials for V1, and live retention/usage comparisons for C1 per [NEXT_STEPS.md](NEXT_STEPS.md).

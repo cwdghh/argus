@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { maybeCompact, sourceHash } from "../src/compact.mjs";
@@ -227,6 +227,88 @@ test("an omitted early constraint remains available through the existing read to
   await session.endRun(runId, { messages: result.messages, blocks: [] });
   assert.equal(result.outcome, "completed");
   assert.equal(retrievalSeen, true);
+});
+
+test("repeated reductions keep the latest decision and preserve superseded detail in the source", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "argus-context-superseded-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const previous = process.env.ARGUS_HOME;
+  process.env.ARGUS_HOME = home;
+  t.after(() => {
+    if (previous === undefined) delete process.env.ARGUS_HOME;
+    else process.env.ARGUS_HOME = previous;
+  });
+  const oldMarker = "USE_TABS_MARKER";
+  const newMarker = "USE_SPACES_MARKER";
+  const turns = [
+    [{ role: "user", content: `${"background ".repeat(30)}${oldMarker}` }, { role: "assistant", content: "acknowledged tabs" }],
+    ...Array.from({ length: 8 }, (_, n) => pair(n)),
+    [{ role: "user", content: `Correction: use spaces instead. ${newMarker}` }, { role: "assistant", content: "updated to spaces" }],
+    pair(99),
+  ];
+  const history = turns.flat();
+  const sizes = turns.map((turn) => turn.length);
+  const first = maybeCompact(history, { compactAtChars: 1, keepTurns: 1, turnSizes: sizes, summaryLimitChars: 500 }).revision;
+  assert.ok(first.summary.includes(newMarker), "the latest decision stays in the digest");
+  assert.equal(first.summary.includes(oldMarker), false, "the superseded long constraint is omitted from the digest");
+  assert.ok(first.summary.length <= 500);
+
+  const extended = [...history, ...pair(100)];
+  const second = maybeCompact(extended, {
+    compactAtChars: 1, keepTurns: 1, turnSizes: [...sizes, 2], previousRevision: first, summaryLimitChars: 500,
+  }).revision;
+  assert.ok(second.summary.includes(newMarker), "the decision survives a later reduction");
+  assert.ok(second.summary.length <= 500);
+
+  const session = new Session("context-superseded", { model: "mock" });
+  await session.beginRun({ runId: "r1", prompt: "new", model: "mock", cwd: home });
+  const saved = await session.saveContextRevision(second, extended.slice(0, second.coveredMessages));
+  const source = readFileSync(saved.artifactPath, "utf8");
+  assert.match(source, new RegExp(oldMarker), "the superseded constraint remains retrievable");
+  assert.match(source, new RegExp(newMarker));
+});
+
+test("a missing source artifact is reported through read without breaking the turn", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "argus-context-missing-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const previous = process.env.ARGUS_HOME;
+  process.env.ARGUS_HOME = home;
+  t.after(() => {
+    if (previous === undefined) delete process.env.ARGUS_HOME;
+    else process.env.ARGUS_HOME = previous;
+  });
+  const history = [
+    { role: "user", content: "PRESERVE_THE_BLUE_MARKER" },
+    { role: "assistant", content: "acknowledged" },
+    ...Array.from({ length: 9 }, (_, n) => pair(n)).flat(),
+  ];
+  const srv = await createMockServer((index, body) => {
+    if (index === 0) {
+      const digest = body.messages.find((message) => message.role === "assistant" && /context digest/.test(message.content));
+      const path = digest.content.match(/Source detail: use read on (.+\.txt)\./)?.[1];
+      assert.ok(path);
+      return [{ tool_calls: [{ index: 0, id: "missing-1", function: { name: "read", arguments: JSON.stringify({ path }) } }] }];
+    }
+    return [{ content: "the source artifact was unavailable" }];
+  });
+  t.after(() => srv.close());
+  const session = new Session("context-missing", { model: "mock" });
+  const result = await runTurn({ baseUrl: srv.url, apiKey: "", model: "mock", systemPrompt: "s" },
+    history, "retrieve it", () => {}, {
+      cwd: home, compactAtChars: 10, keepTurns: 2, historyTurnSizes: Array(10).fill(2),
+      onRunStart: (data) => session.beginRun(data),
+      onCheckpoint: ({ runId, kind, ...payload }) => session.checkpoint(runId, kind, payload),
+      onContextRevision: async (revision, source) => {
+        const saved = await session.saveContextRevision(revision, source);
+        unlinkSync(saved.artifactPath); // simulate a missing artifact
+        return saved;
+      },
+    });
+  assert.equal(result.outcome, "completed");
+  const toolMessage = result.messages.find((message) => message.role === "tool");
+  const parsed = JSON.parse(toolMessage.content);
+  assert.equal(parsed.error, true, "the read tool reports the missing artifact");
+  assert.equal(parsed.code, "ENOENT");
 });
 
 test("named-session shell and spill artifacts are removed with the session", async (t) => {
