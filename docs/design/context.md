@@ -29,3 +29,9 @@ call/result pairs, artifact retrieval and deletion, missing artifacts, and disk
 failure during publication. Compare actual task outcomes and provider usage;
 structural cap tests alone do not prove that the model remembered an instruction.
 Measure source-artifact growth in long sessions before setting a size policy.
+
+The opt-in `eval/context.mjs` runner builds deterministic 60–100-turn histories
+with a keyword buried beyond the digest prefix and compares the compacted
+projection (forced trigger, eight kept turns) with full context. Offline tests
+cover the generator, digest omission, answer scoring, and revision publication;
+live outcomes and usage are recorded in [PROGRESS.md](../../PROGRESS.md).

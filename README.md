@@ -120,6 +120,7 @@ package is private and is not published to npm.
 npm run verify        # repository checks + offline tests
 npm run eval:tools    # opt-in live tool-choice evaluation
 npm run eval:coding   # opt-in coding-task trials (may incur API cost)
+npm run eval:context  # opt-in compacted-vs-full context A/B (may incur API cost)
 ```
 
 Offline tests use a scripted SSE server and a disposable home directory; live

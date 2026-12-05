@@ -12,6 +12,7 @@
     "test": "node scripts/test.mjs",
     "eval:tools": "node --env-file-if-exists=.env eval/tool-choice.mjs",
     "eval:coding": "node --env-file-if-exists=.env eval/coding.mjs",
+    "eval:context": "node --env-file-if-exists=.env eval/context.mjs",
     "check": "node scripts/check.mjs",
     "verify": "npm run check && npm test"
   },
