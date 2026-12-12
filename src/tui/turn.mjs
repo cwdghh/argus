@@ -1,15 +1,11 @@
 /** TUI turn lifecycle: agent events, visible timing, and session persistence. */
-import { runTurn } from "../agent.mjs";
-import { nextContextTokens } from "../compact.mjs";
-import { formatDuration } from "../format.mjs";
-import { checksPassed, summarizeEvidence } from "../agent/evidence.mjs";
-import { consumeAgentEvent } from "../transcript.mjs";
-import { sessionConfig } from "../session/index.mjs";
+import { runRecordedTurn } from "../turn.mjs";
 import { handleSteeringInput } from "./steering.mjs";
 
 // Agent events whose block projection changes the transcript; only these
 // invalidate the rendered-line cache (usage/cwd_change/assistant_* do not).
 const BLOCK_PROJECTING_EVENTS = new Set([
+  "user",
   "thinking_delta",
   "text_delta",
   "tool_call",
@@ -19,6 +15,35 @@ const BLOCK_PROJECTING_EVENTS = new Set([
   "retrying",
   "steering",
 ]);
+
+function trackActivity(tui, ev, toolStarted) {
+  if (ev.type === "tool_call") {
+    tui.activeToolStartedAt = toolStarted;
+    tui.activeTool = { name: ev.name, args: ev.args };
+    if (tui.mode !== "aborting") tui.mode = "working";
+  } else if (ev.type === "tool_output") {
+    if (tui.activeTool) tui.activeTool.outputPreview = ev.text.replace(/\s+/g, " ").trim().slice(-100);
+  } else if (ev.type === "thinking_delta") {
+    tui.mode = "thinking";
+  } else if (ev.type === "text_delta" || ev.type === "tool_result" || ev.type === "compacted" || ev.type === "retrying") {
+    if (tui.mode !== "aborting") tui.mode = "working";
+  } else if (ev.type === "cwd_change") {
+    tui.cwd = ev.cwd;
+  } else if (ev.type === "usage") {
+    tui.turnUsage = ev.usage;
+  }
+  if (ev.type === "tool_result") {
+    tui.activeToolStartedAt = null;
+    tui.activeTool = null;
+  }
+  if (BLOCK_PROJECTING_EVENTS.has(ev.type)) tui._renderStamp++;
+  tui.dirtyRendered = true;
+}
+
+async function markApplied(tui, item) {
+  await tui.session.settleSteering(item.runId, item.id, "applied");
+  tui.steeringQueue = tui.steeringQueue.filter((queued) => queued.id !== item.id);
+}
 
 export async function submitTurn(tui) {
   if (tui.mode !== "idle") {
@@ -68,162 +93,48 @@ export async function submitTurn(tui) {
 
   if (tui.editor.history[tui.editor.history.length - 1] !== text) tui.editor.history.push(text);
   tui.editor.historyIndex = -1;
-  const turnStart = tui.blocks.length;
-  tui.pushBlock({ kind: "user", text: tui.userPromptText(text, pasteMeta) });
-
   const ac = new AbortController();
   tui.abortController = ac;
-  let savedMessages = [{ role: "user", content: text }];
-  let outcome = "completed";
-  let result = null;
-  let journalRunId = null;
-  let runFailedBeforeResult = false;
   try {
-    result = await runTurn(tui.config, tui.history, text, (ev) => {
-      // Mode/live-state tracking is frontend-specific; the blocks both
-      // frontends persist come from the shared consumeAgentEvent so the TUI
-      // and headless use the same saved block projection.
-      if (ev.type === "tool_call") {
-        tui.activeToolStartedAt = tui.now();
-        tui.activeTool = { name: ev.name, args: ev.args };
-        if (tui.mode !== "aborting") tui.mode = "working";
-      } else if (ev.type === "tool_output") {
-        if (tui.activeTool) tui.activeTool.outputPreview = ev.text.replace(/\s+/g, " ").trim().slice(-100);
-      } else if (ev.type === "thinking_delta") {
-        tui.mode = "thinking";
-      } else if (ev.type === "text_delta" || ev.type === "tool_result" || ev.type === "compacted" || ev.type === "retrying") {
-        if (tui.mode !== "aborting") tui.mode = "working";
-      } else if (ev.type === "cwd_change") {
-        tui.cwd = ev.cwd;
-        if (tui.session) tui.session.setCwd(ev.cwd).catch(() => {});
-      } else if (ev.type === "usage") {
-        tui.turnUsage = ev.usage;
-      }
-      if (ev.type === "tool_result") {
-        // The one block field the projector can't derive: the tool's wall time.
-        const durationMs = tui.activeToolStartedAt == null ? null : tui.now() - tui.activeToolStartedAt;
-        tui.activeToolStartedAt = null;
-        tui.activeTool = null;
-        consumeAgentEvent(tui.blocks, ev, { durationMs });
-      } else {
-        consumeAgentEvent(tui.blocks, ev);
-      }
-      // The projector mutates tui.blocks directly (bypassing pushBlock), so
-      // bump the render stamp for exactly the events that produced blocks.
-      if (BLOCK_PROJECTING_EVENTS.has(ev.type)) tui._renderStamp++;
-      tui.dirtyRendered = true;
-    }, {
-      signal: ac.signal,
-      cwd: tui.cwd,
-      artifactDir: tui.session?.artifactDir?.(),
+    const { result, timing } = await runRecordedTurn(tui.config, tui.history, text, {
+      session: tui.session, blocks: tui.blocks, displayPrompt: tui.userPromptText(text, pasteMeta),
+      now: tui.now, startedAt: tui.activityStartedAt, lastUsage: tui.lastTurnUsage,
+      signal: ac.signal, cwd: tui.cwd, parentRunId,
+      historyTurnSizes: tui.historyTurnSizes, contextRevision: tui.contextRevision,
+      checkCommands: designatedChecks, verifyCommands,
       authorize: (request) => tui.confirm(request),
-      // Real tokens of the context this turn will re-send (previous request's
-      // prompt + its completion); feeds the 200K-token compaction trigger.
-      lastTokens: nextContextTokens(tui.lastTurnUsage),
-      historyTurnSizes: tui.historyTurnSizes,
-      contextRevision: tui.contextRevision,
-      ...(tui.session?.saveContextRevision ? {
-        onContextRevision: (revision, source) => tui.session.saveContextRevision(revision, source),
-      } : {}),
-      checkCommands: designatedChecks,
-      verifyCommands,
-      ...(parentRunId ? { parentRunId } : {}),
-      ...(tui.session?.beginRun ? {
-        onRunStart: async (data) => {
-          await tui.session.beginRun(data);
-          journalRunId = data.runId;
-          tui.activeRunId = data.runId;
-          for (const item of followUpSteering) {
-            await tui.session.settleSteering(item.runId, item.id, "applied");
-            tui.steeringQueue = tui.steeringQueue.filter((queued) => queued.id !== item.id);
-          }
-          if (parentRunId) {
-            const parent = tui.unfinishedRuns.find((run) => run.runId === parentRunId);
-            if (parent) parent.resolution = "continued";
-          }
-        },
-        onCheckpoint: ({ runId, kind, ...payload }) => tui.session.checkpoint(runId, kind, payload),
-        takeSteering: async () => [...tui.steeringQueue],
-        markSteeringApplied: async (item) => {
-          await tui.session.settleSteering(item.runId, item.id, "applied");
-          tui.steeringQueue = tui.steeringQueue.filter((queued) => queued.id !== item.id);
-        },
-      } : {}),
+      onEvent: (event, toolStarted) => trackActivity(tui, event, toolStarted),
+      onStarted: async (runId) => {
+        tui.activeRunId = runId;
+        for (const item of followUpSteering) await markApplied(tui, item);
+        const parent = tui.unfinishedRuns.find((run) => run.runId === parentRunId);
+        if (parent) parent.resolution = "continued";
+      },
+      takeSteering: () => [...tui.steeringQueue],
+      markSteeringApplied: (item) => markApplied(tui, item),
     });
-    savedMessages = result.messages;
     tui.history.push(...result.messages);
     tui.historyTurnSizes.push(result.messages.length);
     if (result.contextRevision) tui.contextRevision = result.contextRevision;
-    if (typeof result.cwd === "string") tui.cwd = result.cwd;
-    outcome = result.outcome;
-    if (outcome !== "completed") {
-      const detail = result.message ?? (outcome === "truncated" ? "model output reached its limit" : outcome);
-      if (outcome === "failed") tui.pushBlock({ kind: "error", text: detail });
-      else tui.pushBlock({ kind: "result", ok: false, summary: outcome === "interrupted" ? "⏹ interrupted" : `${outcome}: ${detail}` });
-      if (tui.session && ["limited", "interrupted"].includes(outcome)) {
-        tui.pushBlock({ kind: "assistant", text: verifyCommands.length
-          ? "Use /verify again for required checks, then /continue to resume."
-          : "Use /continue to resume from this turn." });
-      }
+    tui.cwd = result.cwd;
+    tui.lastTurnDurationMs = timing.durationMs;
+    tui.lastTurnUsage = timing.usage;
+    if (tui.session && ["limited", "interrupted"].includes(result.outcome)) {
+      tui.pushBlock({ kind: "assistant", text: verifyCommands.length
+        ? "Use /verify again for required checks, then /continue to resume."
+        : "Use /continue to resume from this turn." });
     }
-    const evidenceSummary = summarizeEvidence(result.evidence);
-    if (evidenceSummary) tui.pushBlock({ kind: "result", ok: checksPassed(result.evidence.checks),
-      summary: `checks: ${evidenceSummary}` });
-  } catch (err) {
-    runFailedBeforeResult = true;
-    if (journalRunId) tui.recoveryRequired = true;
-    if (!journalRunId) tui.checkCommands.unshift(...designatedChecks);
-    if (!journalRunId) tui.verifyCommands.unshift(...verifyCommands);
-    savedMessages = err.turnMessages ?? savedMessages;
-    tui.history.push(...savedMessages);
-    tui.historyTurnSizes.push(savedMessages.length);
-    if (ac.signal.aborted) {
-      outcome = "interrupted";
-      tui.pushBlock({ kind: "result", ok: false, summary: "⏹ interrupted" });
-    } else {
-      outcome = "failed";
-      tui.pushBlock({ kind: "error", text: err.message });
+  } catch (error) {
+    if (tui.activeRunId) tui.recoveryRequired = true;
+    else {
+      tui.checkCommands.unshift(...designatedChecks);
+      tui.verifyCommands.unshift(...verifyCommands);
     }
+    tui.pushBlock({ kind: "error", text: tui.recoveryRequired
+      ? `could not save session: ${error.message}. Use /resume ${tui.sessionName} before continuing.`
+      : error.message });
   } finally {
-    const durationMs = tui.activityStartedAt == null ? 0 : tui.now() - tui.activityStartedAt;
-    tui.lastTurnDurationMs = durationMs;
-    tui.lastTurnUsage = result?.usage ?? tui.turnUsage;
-    tui.pushBlock({
-      kind: "timing",
-      model: tui.config.model,
-      summary: `${outcome} in ${formatDuration(durationMs)}`,
-      durationMs,
-      usage: tui.lastTurnUsage,
-      ...(result ? {
-        runId: result.runId,
-        outcome: result.outcome,
-        reason: result.reason,
-        partial: result.partial,
-        requestUsage: result.requestUsage,
-        toolAttempts: result.toolAttempts,
-        evidence: result.evidence,
-      } : {}),
-    });
-    if (tui.session) {
-      try {
-        if (journalRunId && runFailedBeforeResult) await tui.session.leaveRunUnfinished();
-        await tui.session.setCwd(tui.cwd);
-        // Static config (incl. systemPrompt) is persisted once per session,
-        // not with every turn; appendTurn stores only the model delta.
-        await tui.session.setConfig(tui.config);
-        const turn = {
-          config: sessionConfig(tui.config),
-          messages: savedMessages,
-          blocks: tui.blocks.slice(turnStart),
-        };
-        // A thrown checkpoint error may have followed a real tool effect.
-        // Preserve the last synced prefix as unfinished for crash recovery.
-        if (journalRunId && !runFailedBeforeResult) await tui.session.endRun(journalRunId, turn);
-        else if (!journalRunId && !runFailedBeforeResult) await tui.session.appendTurn(turn);
-      } catch (err) {
-        tui.pushBlock({ kind: "error", text: `could not save session: ${err.message}` });
-      }
-    }
+    tui._renderStamp++;
     tui.abortController = null;
     tui.activeRunId = null;
     tui.aborting = false;

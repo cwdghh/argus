@@ -54,6 +54,19 @@ export class Session {
     this.sessionIdWritten = Boolean(opts.initialSessionId);
   }
 
+  /** Seed deduplication from the same snapshot the frontend resumed. */
+  restoreMetadata(meta) {
+    if (meta?.cwd) this.lastCwd = meta.cwd;
+    if (meta?.model) this.lastModel = meta.model;
+    if (meta?.toolSurfaceHash) this.lastToolSurfaceHash = meta.toolSurfaceHash;
+    if (meta?.config) this.lastConfigSignature = JSON.stringify(configRecord(meta.config));
+    if (meta?.sessionId) {
+      this.sessionId = meta.sessionId;
+      this.sessionIdWritten = true;
+    }
+    return this;
+  }
+
   /** Point this handle at a renamed file (the file was already moved). */
   renameTo(name) {
     const safe = sanitizeName(name);
@@ -195,6 +208,9 @@ export class Session {
         });
       });
       this.activeRun = { runId, seq: 0 };
+      // Readers fold run_start into metadata, so these are already durable.
+      if (cwd) this.lastCwd = cwd;
+      if (model) this.lastModel = model;
     } catch (error) {
       if (this.ownerRelease) await this.ownerRelease();
       this.ownerRelease = null;

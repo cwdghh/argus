@@ -68,8 +68,9 @@ abandon before continuation. A persisted result is reused as history, not
 executed again. A restart can continue a verified prefix but cannot restore a
 network stream or a shell instruction pointer.
 
-If a frontend encounters an unexpected error before it receives a terminal run
-result, it releases writer ownership without writing `run_end`. The TUI requires
+If execution or the final metadata writes fail, the shared turn handler
+releases writer ownership without publishing a completed turn. If the final
+append itself fails, reload to determine what reached disk. The TUI requires
 the user to reload that session so the saved prefix and any uncertain effects
 are shown before new work. Headless exits with an error and leaves the prefix
 for explicit continuation.

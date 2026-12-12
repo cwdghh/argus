@@ -197,3 +197,49 @@ test("frontends do not seal a run after a result checkpoint failure", async (t) 
     assert.equal(loaded.turns[0].recovered, true);
   }
 });
+
+test("metadata failures release ownership and keep both frontends on a recoverable prefix", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "argus-metadata-failure-"));
+  const previousHome = process.env.ARGUS_HOME;
+  const previousExit = process.exitCode;
+  process.env.ARGUS_HOME = home;
+  t.after(() => {
+    rmSync(home, { recursive: true, force: true });
+    if (previousHome === undefined) delete process.env.ARGUS_HOME;
+    else process.env.ARGUS_HOME = previousHome;
+    process.exitCode = previousExit;
+  });
+  const srv = await createMockServer(() => [{ content: "ready" }]);
+  t.after(() => srv.close());
+  const config = { baseUrl: srv.url, apiKey: "", model: "mock", systemPrompt: "s" };
+  for (const method of ["setCwd", "setConfig", "endRun"]) {
+    for (const frontend of ["headless", "tui"]) {
+      const session = new Session(frontend + method, config);
+      session[method] = async () => { throw new Error("injected write error"); };
+      if (frontend === "headless") {
+        const output = [];
+        await runHeadless(config, "do work", { session, json: true, stdout: (s) => output.push(s), stderr: () => {} });
+        assert.equal(process.exitCode, 1);
+        assert.deepEqual(output, []);
+      } else {
+        const tui = new MinimalTui(config, { session, sessionName: session.name });
+        tui.editor.buffer = "do work";
+        await tui.submit();
+        assert.equal(tui.recoveryRequired, true);
+        assert.equal(tui.mode, "idle");
+        assert.equal(tui.blocks.some((block) => block.kind === "timing"), false);
+        assert.match(tui.blocks.at(-1).text, /injected write error/);
+        const before = srv.calls();
+        tui.editor.buffer = "again";
+        await tui.submit();
+        assert.equal(srv.calls(), before);
+      }
+      assert.equal(existsSync(session.file + ".lock"), false);
+      const saved = await loadSession(session.name);
+      assert.equal(saved.turns.length, 1);
+      assert.equal(saved.turns[0].unfinished, true);
+      assert.equal(saved.turns[0].messages.at(-1).content, "ready");
+      await new Session(session.name, config).setCwd(home);
+    }
+  }
+});

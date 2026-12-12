@@ -260,12 +260,7 @@ async function sessionState(name, config, loaded = null) {
   const { blocks, history, turnSizes, contextRevision, cwd, model, warnings } = sessionData(data);
   return {
     sessionName: name,
-    session: new Session(name, config, {
-      initialCwd: data?.meta?.cwd,
-      initialModel: data?.meta?.model,
-      initialToolSurfaceHash: data?.meta?.toolSurfaceHash,
-      initialSessionId: data?.meta?.sessionId,
-    }),
+    session: new Session(name, config).restoreMetadata(data?.meta),
     blocks: [...blocks, ...warnings.map((text) => ({ kind: "error", text }))],
     history,
     turnSizes,

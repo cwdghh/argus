@@ -15,6 +15,7 @@ import { contextUsage } from "./frames.mjs";
 import { handleSteeringInput } from "./steering.mjs";
 import { formatReportedTokens, formatReview, turnReview } from "../review.mjs";
 import { workspaceDiff } from "./git.mjs";
+import { continuationPrompt, continuationTarget } from "../turn.mjs";
 
 function checkCommand(required) {
   const name = required ? "/verify" : "/check";
@@ -153,11 +154,7 @@ export const COMMANDS = [
         tui.pushBlock({ kind: "error", text: "/continue does not take arguments" });
         return;
       }
-      const latestTiming = [...tui.blocks].reverse().find((block) => block.kind === "timing");
-      const recovered = [...tui.unfinishedRuns].reverse().find((run) => run.resolution !== "continued");
-      const target = recovered ?? (latestTiming?.outcome && latestTiming.outcome !== "completed"
-        ? { runId: latestTiming.runId }
-        : null);
+      const target = continuationTarget(tui.blocks, tui.unfinishedRuns);
       if (!target?.runId) {
         tui.pushBlock({ kind: "error", text: "no unfinished run to continue" });
         return;
@@ -167,12 +164,7 @@ export const COMMANDS = [
         return;
       }
       tui.nextContinuationParent = target.runId;
-      const resolution = target.resolution === "retry"
-        ? " The user explicitly chose retry for the uncertain attempt; inspect current effects before repeating it."
-        : target.resolution === "abandon"
-          ? " The user chose to abandon the uncertain attempt; do not repeat it."
-          : "";
-      tui.editor.buffer = `Continue the previous task from recorded progress. Inspect the current workspace and do not repeat completed tool actions.${resolution}`;
+      tui.editor.buffer = continuationPrompt(target.resolution);
       tui.editor.cursor = tui.editor.buffer.length;
       await tui.submit();
     },

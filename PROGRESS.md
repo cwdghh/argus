@@ -8,6 +8,19 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ One turn lifecycle across both frontends
+
+- Unified journal callbacks, timing, transcript publication, continuation
+  selection and recovery. Reused persisted metadata to avoid duplicate
+  configuration writes on resume. Synchronized the shell cwd after its
+  result checkpoint in both frontends.
+- Injected failures in cwd, configuration and final publication for each
+  frontend. All six cases left a readable prefix and allowed a new writer.
+  TUI recovery blocked the next prompt. A timing regression in the first
+  refactor was fixed by sharing the tool start timestamp.
+- `npm run verify` passed 437/437 tests (107 modules, 19 live documents).
+  `git diff --check` passed.
+
 #### 2026-12-13 — ✅ Confirm sensitive operations at dispatch
 
 - Added per-call checks for common credential paths, including symlink

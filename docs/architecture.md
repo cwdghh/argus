@@ -11,6 +11,7 @@ Paths are relative to the repository root.
 | Path | Purpose |
 |------|---------|
 | `src/main.mjs` | Entry point / CLI |
+| `src/turn.mjs` | Shared frontend lifecycle, recovery decisions, timing and session publication |
 | `src/agent.mjs` | Turn coordinator (call model → run tools → repeat) |
 | `src/agent/` | `model-step.mjs` (stream retry), `tool-call.mjs` (dispatch), `tool-result.mjs` (bounds/spill), `turn-state.mjs` (protocol/loop guards), `usage.mjs` (accounting), `evidence.mjs` (task checks) |
 | `src/llm.mjs` | Streaming model client (Chat Completions + Responses): network, retries, timeouts |
@@ -51,7 +52,7 @@ Paths are relative to the repository root.
 ## Turn execution
 
 ```text
-CLI → TUI or headless → runTurn
+CLI → TUI or headless → runRecordedTurn → runTurn
                          │
                          ├─ project bounded prior context with provenance
                          ├─ build and measure request → model step → HTTP/SSE
@@ -59,6 +60,13 @@ CLI → TUI or headless → runTurn
                          ├─ execute tools sequentially → checkpoint results
                          └─ apply persisted steering at safe boundaries
 ```
+
+`runRecordedTurn` connects the frontends to the agent. It supplies checkpoint
+callbacks, measures tool and turn durations, collects the visible transcript
+and publishes the final turn. Both frontends use the same continuation prompt,
+outcome notices and timing block. Session ownership spans the last metadata
+writes and final publication. On failure the writer releases ownership and
+the saved prefix remains available for inspection.
 
 `src/agent.mjs` coordinates the turn. Its supporting modules in `src/agent/`
 own model-step retries, tool dispatch, result bounds/spill files, pure turn
@@ -136,8 +144,8 @@ owns labels, previews, durations, and usage formatting.
 
 - `tui/input.mjs` decodes raw input and dispatches editor/scrolling actions;
   `keys.mjs` handles terminal escape sequences and `editor.mjs` owns the buffer.
-- `tui/turn.mjs` drives one submitted turn, updates live state, and saves its
-  messages and display blocks. `commands.mjs` handles local commands including
+- `tui/turn.mjs` handles submission, live activity and steering in a turn.
+  `commands.mjs` handles local commands including
   continuation, steering inspection, and optional check designation.
 - `blocks.mjs`, `markdown.mjs`, and `renderers.mjs` turn content into terminal
   lines; `frames.mjs` and `layout.mjs` assemble the frame.
