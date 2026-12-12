@@ -9,7 +9,8 @@ import { getConfig, validateConfig, argusHome, loadHomeEnv } from "../src/config
 // Every test file runs in its own process under `node --test`, but keep the
 // shared environment tidy anyway.
 const SAVED = new Map();
-for (const key of ["ARGUS_HOME", "ARGUS_MODEL", "ARGUS_API_KEY", "ARGUS_BASE_URL", "ARGUS_SYSTEM_PROMPT", "ARGUS_REASONING_EFFORT", "ARGUS_API_STYLE"]) {
+const providerKeys = ["ARGUS_MODEL", "ARGUS_API_KEY", "OPENAI_API_KEY", "ARGUS_BASE_URL", "ARGUS_REASONING_EFFORT", "ARGUS_API_STYLE"];
+for (const key of ["ARGUS_HOME", "ARGUS_SYSTEM_PROMPT", ...providerKeys]) {
   SAVED.set(key, process.env[key]);
 }
 function restoreEnv() {
@@ -17,6 +18,11 @@ function restoreEnv() {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }
+}
+
+function clearProviderEnv(t) {
+  t.after(restoreEnv);
+  for (const key of providerKeys) delete process.env[key];
 }
 
 function tempHome() {
@@ -118,9 +124,59 @@ test("ARGUS_REASONING_EFFORT accepts documented values and ignores anything else
   }
 });
 
-test("ARGUS_API_STYLE selects the Responses protocol and defaults to chat", () => {
+test("OpenAI defaults to GPT-6.3 Astra on Responses and requires a key", (t) => {
+  clearProviderEnv(t);
+  assert.throws(() => validateConfig(getConfig()), /OPENAI_API_KEY/);
+  process.env.OPENAI_API_KEY = "test-openai";
+  const config = validateConfig(getConfig());
+  assert.equal(config.baseUrl, "https://api.openai.com/v1");
+  assert.equal(config.model, "gpt-6.3-astra");
+  assert.equal(config.apiStyle, "responses");
+  assert.equal(config.apiKey, "test-openai");
+  assert.equal(config.reasoningEffort, null);
+  process.env.ARGUS_API_STYLE = " CHAT ";
+  assert.equal(getConfig().apiStyle, "chat");
+});
+
+test("startup rejects none and minimal for GPT-6.3 Astra without restricting other models", (t) => {
+  clearProviderEnv(t);
+  process.env.OPENAI_API_KEY = "test-openai";
+  for (const effort of ["none", "minimal"]) {
+    process.env.ARGUS_REASONING_EFFORT = effort;
+    assert.throws(() => validateConfig(getConfig()), /gpt-6\.3-astra.*ARGUS_REASONING_EFFORT/);
+  }
+  process.env.ARGUS_MODEL = "other-model";
+  assert.equal(validateConfig(getConfig()).reasoningEffort, "minimal");
+});
+
+test("the setup template selects Astra at xhigh and respects the shell key", (t) => {
+  clearProviderEnv(t);
+  process.env.OPENAI_API_KEY = "test-openai";
+  process.loadEnvFile(new URL("../.env.example", import.meta.url));
+  const config = validateConfig(getConfig());
+  assert.equal(config.baseUrl, "https://api.openai.com/v1");
+  assert.equal(config.model, "gpt-6.3-astra");
+  assert.equal(config.apiStyle, "responses");
+  assert.equal(config.reasoningEffort, "xhigh");
+  assert.equal(config.apiKey, "test-openai");
+});
+
+test("upgrading a key-only DashScope install preserves its endpoint and chat model", (t) => {
+  clearProviderEnv(t);
+  process.env.ARGUS_API_KEY = "test-dashscope";
+  const config = validateConfig(getConfig());
+  assert.equal(config.baseUrl, "https://dashscope.aliyuncs.com/compatible-mode/v1");
+  assert.equal(config.model, "deepseek-v4-flash-0731");
+  assert.equal(config.apiStyle, "chat");
+  assert.equal(config.apiKey, "test-dashscope");
+});
+
+test("other models default to chat and honor an explicit Responses override", () => {
   try {
+    process.env.ARGUS_BASE_URL = "http://localhost:11434/v1";
+    process.env.ARGUS_MODEL = "local-model";
     delete process.env.ARGUS_API_STYLE;
+    assert.equal(getConfig().model, "local-model");
     assert.equal(getConfig().apiStyle, "chat");
     process.env.ARGUS_API_STYLE = "responses";
     assert.equal(getConfig().apiStyle, "responses");

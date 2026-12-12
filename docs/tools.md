@@ -7,17 +7,18 @@ default surface is intentionally fixed at `read`, `write`, `edit`, and `bash`.
 ## Registry contract
 
 A registry entry has three model-visible fields and model-invisible execution
-policy:
+policy. In `src/tools.mjs`, describe when the tool applies and what it does.
+The loop and terminal UI discover registry entries automatically.
 
 ```js
 {
-  name: "read",
+  name: "example_tool", // illustrative entry
   description: "...",          // model-visible usage documentation
-  parameters: { /* schema */ }, // model-visible and runtime-validated
-  risk: "read-only",            // model-invisible policy classification
+  parameters: { type: "object", properties: {}, required: [], additionalProperties: false },
+  risk: "read-only",            // alternatives include filesystem-write and shell
   validate(args) { /* ... */ },  // optional cross-field validation
   approval(args) { /* ... */ },  // optional reason string requesting approval
-  async execute(args, context) { /* ... */ },
+  async execute(args, context) { /* Return a JSON-serializable value. */ },
 }
 ```
 
@@ -231,7 +232,7 @@ the admission rule in `docs/tool-surface.md`. When the surface changes:
 
 1. update the registry object and its schema;
 2. add validation, result, policy, and loop interaction tests;
-3. update this contract, `AGENTS.md`, and any affected defaults in
+3. update this contract, `AGENTS.md`, `docs/tool-surface.md` and any affected defaults in
    `.env.example`;
 4. run the verification required by `docs/self-updating.md` and append the
    actual result to `PROGRESS.md`.

@@ -1,8 +1,9 @@
 # Repository conventions
 
 These are the engineering conventions for subsequent development. `AGENTS.md`
-owns project constraints and the module map; [self-updating.md](self-updating.md)
-owns the change workflow and documentation ownership.
+owns project constraints. See the [module map](architecture.md#module-map)
+for code locations and [self-updating.md](self-updating.md) for the change
+workflow and documentation ownership.
 
 ## Code and module boundaries
 
@@ -52,7 +53,7 @@ owns the change workflow and documentation ownership.
 
 ## Verification
 
-Run `npm run verify` before declaring a change complete. It runs:
+Run `npm run verify` for code, configuration, test, build, CI or release changes and baseline handoffs. For documentation alone, run `npm run check` and verify the affected examples or links. Report the checks actually run. The full command runs:
 
 1. `npm run check`: syntax checks across source, tests, evaluation, and scripts;
    literal import resolution, built-in-only dependencies, source import cycles,

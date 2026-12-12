@@ -1,13 +1,15 @@
 /**
  * Runtime configuration, read from environment variables (and `.env`).
  *
- * Defaults target Alibaba Cloud DashScope (the model server for our default
- * model), but anything that speaks the OpenAI "chat completions" protocol
- * works (e.g. Ollama, LM Studio, vLLM, LiteLLM).
+ * OpenAI Responses and OpenAI-compatible Chat Completions share this config.
  */
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { COMPACT_DEFAULTS } from "./compact.mjs";
+
+const ASTRA_MODEL = "gpt-6.3-astra";
+const OPENAI_URL = "https://api.openai.com/v1";
+const DASHSCOPE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1";
 
 /**
  * Root directory for argus state (sessions, the home config file). Resolved
@@ -47,8 +49,7 @@ function envIsOn(value) {
   return /^(1|true|on|yes)$/i.test(String(value ?? "").trim());
 }
 
-// Documented Chat Completions `reasoning_effort` values; support is
-// model-dependent, so an unknown value is ignored rather than sent.
+// Both protocols use the same effort names. Support depends on the model.
 const REASONING_EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
 
 function reasoningEffort(value) {
@@ -57,28 +58,27 @@ function reasoningEffort(value) {
 }
 
 export function getConfig() {
-  const baseUrl = (process.env.ARGUS_BASE_URL ?? "https://dashscope.aliyuncs.com/compatible-mode/v1").replace(/\/+$/, "");
+  // A bare ARGUS_API_KEY previously went to DashScope. Never redirect it to
+  // OpenAI just because a user upgraded without setting ARGUS_BASE_URL.
+  const defaultUrl = process.env.ARGUS_API_KEY ? DASHSCOPE_URL : OPENAI_URL;
+  const baseUrl = (process.env.ARGUS_BASE_URL ?? defaultUrl).replace(/\/+$/, "");
   let hostname = "";
   try {
     hostname = new URL(baseUrl).hostname;
   } catch {
     // validateConfig reports the useful error after the config is assembled.
   }
+  const openAI = hostname === "api.openai.com";
+  const model = process.env.ARGUS_MODEL ?? (openAI ? ASTRA_MODEL : "deepseek-v4-flash-0731");
+  const style = String(process.env.ARGUS_API_STYLE ?? "").trim().toLowerCase();
+  const defaultStyle = model === ASTRA_MODEL ? "responses" : "chat";
   return {
-    // Base URL of the chat completions endpoint, without the trailing path.
     baseUrl,
     // Never send an OpenAI credential to a custom provider by accident.
     // Local servers can leave this empty; other providers use ARGUS_API_KEY.
-    apiKey:
-      process.env.ARGUS_API_KEY ??
-      (hostname === "api.openai.com" ? process.env.OPENAI_API_KEY : "") ??
-      "",
-    // Model identifier understood by the endpoint.
-    model: process.env.ARGUS_MODEL ?? "deepseek-v4-flash-0731",
-    // Wire protocol: OpenAI-compatible chat completions (default) or the
-    // OpenAI Responses API. Some reasoning models only accept function tools
-    // through Responses; see GAPS.md §6.
-    apiStyle: String(process.env.ARGUS_API_STYLE ?? "").trim().toLowerCase() === "responses" ? "responses" : "chat",
+    apiKey: process.env.ARGUS_API_KEY ?? (openAI ? process.env.OPENAI_API_KEY : "") ?? "",
+    model,
+    apiStyle: style === "chat" || style === "responses" ? style : defaultStyle,
     // Bound network stalls and runaway tool-call loops. Reasoning models can
     // think for a long time before the first byte arrives and between chunks,
     // so both defaults are deliberately generous; tune down for local models.
@@ -92,8 +92,7 @@ export function getConfig() {
     // content-block message shapes and model-side support (Aliyun Model Studio
     // "explicit cache"), so plain OpenAI-compatible servers keep the old shape.
     contextCache: envIsOn(process.env.ARGUS_CONTEXT_CACHE),
-    // Reasoning effort sent as Chat Completions `reasoning_effort`; null omits
-    // the field so plain OpenAI-compatible servers keep the old request shape.
+    // Null omits effort on both protocols.
     reasoningEffort: reasoningEffort(process.env.ARGUS_REASONING_EFFORT),
     // Dedicated retry budget for HTTP 429 "insufficient quota" errors. A quota
     // reset is slower than a rate-limit burst, so these retries use their own
@@ -140,7 +139,19 @@ export function validateConfig(config) {
   if (!/^https?:$/.test(url.protocol)) {
     throw new Error(`ARGUS_BASE_URL must use http or https: ${config.baseUrl}`);
   }
-  if (url.hostname.endsWith("aliyuncs.com") && (!config.apiKey || config.apiKey === "sk-your-key-here")) {
+  const missingKey = !config.apiKey || config.apiKey === "sk-your-key-here";
+  if (url.hostname === "api.openai.com") {
+    if (missingKey) {
+      throw new Error("Set OPENAI_API_KEY or ARGUS_API_KEY for the OpenAI endpoint in .env or your environment");
+    }
+    if (config.model === ASTRA_MODEL && ["none", "minimal"].includes(config.reasoningEffort)) {
+      throw new Error(
+        `${ASTRA_MODEL} does not support ARGUS_REASONING_EFFORT=${config.reasoningEffort}. ` +
+        "Use low, medium, high, xhigh or max, or unset it."
+      );
+    }
+  }
+  if (url.hostname.endsWith("aliyuncs.com") && missingKey) {
     throw new Error("ARGUS_API_KEY is required for the configured Alibaba Cloud endpoint; set it in .env or your environment");
   }
   return config;

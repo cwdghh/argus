@@ -8,6 +8,47 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ Maintenance guidance
+
+Moved the module map to [architecture](docs/architecture.md#module-map).
+The [registry contract](docs/tools.md#registry-contract) now holds the shared
+example. Updated ownership links and kept the existing approval and test rules.
+Ran `npm run check` and verified the moved table against the previous copy.
+No provider requests or changes to the runtime.
+
+#### 2026-12-12 — ✅ Documentation checks by scope
+
+The [verification guide](docs/conventions.md#verification) now distinguishes
+documentation-only checks from full verification. Both the change workflow
+and implementation briefs point to that guide. Code, configuration, tests,
+builds, CI, releases and baseline handoffs retain full verification.
+
+The transition check ran `npm run verify` on macOS with Node v24.22.1.
+It checked 97 modules and 19 live documents. All 407 offline tests passed.
+`git diff --check` passed for the two changed guides. No provider calls ran.
+
+#### 2026-12-12 — ✅ GPT-6.3 Astra migration
+
+- Switched the local OpenAI model from GPT-6.2 Sol to `gpt-6.3-astra` and
+  updated the OpenAI defaults and setup template. Kept the existing prompt,
+  stateless Responses requests, four tools, and local `xhigh` effort per the
+  [migration guide](https://developers.openai.com/api/docs/guides/latest-model).
+  The client already omitted Pro mode and Ultrafast. Startup now checks the
+  OpenAI key and rejects [unsupported effort settings](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
+  for Astra. Existing key-only DashScope installs retain their endpoint.
+- Added tests for provider settings and a denied shell request, covering
+  the permission risk discussed in the [system card](https://deploymentsafety.openai.com/gpt-6-3-astra).
+  The mock checks Argus's local decision and replay, not model behavior.
+- `npm run verify` checked 97 modules and 19 live documents. All 407 offline
+  tests passed on macOS with Node v24.22.1. A separate headless check using
+  the template and a loopback server verified a read and a named-session
+  restart across three `/v1/responses` requests.
+- Direct endpoint access timed out. With `NODE_USE_ENV_PROXY=1`,
+  `npm start -- doctor` passed and OpenAI returned HTTP 200 with the requested
+  ID for `GET /v1/models/gpt-6.3-astra`. No live generation or paid E0 trials ran.
+- `git diff --check` passed. The workspace check reported 27 missing links in
+  another project's temporary status copy and no findings in Argus.
+
 #### 2026-12-05 — V1 determinism limit and real disk-full boundaries
 
 - V1: no deterministic live construction exists for "model claims success while

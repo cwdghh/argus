@@ -7,14 +7,15 @@ Created: 2026-12-05
 build step — a streaming model loop you can read end to end.
 
 ```bash
-cp .env.example .env     # pick a provider, paste a key
+cp -n .env.example .env     # set OPENAI_API_KEY in .env or your shell
 npm start
 ```
 
-Works with any OpenAI-compatible chat-completions endpoint, including local
-servers. The template targets DashScope; every variable and default lives in
-[.env.example](.env.example). Precedence: shell environment → project `.env` →
-`~/.argus/.env` → built-in defaults.
+The template uses [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
+through the OpenAI Responses API. Argus also supports OpenAI-compatible Chat
+Completions servers, including local ones. See [.env.example](.env.example)
+for the settings. Shell variables take precedence over the project `.env`,
+then `~/.argus/.env`, then built-in defaults.
 
 ## What makes it different
 
@@ -73,11 +74,14 @@ or locally limited runs. Normal completion does not certify correctness.
 
 ## Configuration
 
-Everything is environment-driven. [.env.example](.env.example) is the complete
-reference; notable extras include `ARGUS_SESSION_KEEP` and the compaction
-budgets. `ARGUS_REASONING_EFFORT` sets the model's thinking level, and
-`ARGUS_API_STYLE=responses` switches to the stateless OpenAI Responses API —
-required for tool use with reasoning models such as GPT-6.2 Sol.
+To upgrade an existing OpenAI setup, set `ARGUS_MODEL=gpt-6.3-astra` and
+`ARGUS_API_STYLE=responses` in your existing `.env`. Keep your key and a
+[supported reasoning effort](https://developers.openai.com/api/docs/guides/reasoning#reasoning-effort).
+Responses requests use `store: false` and replay tool history locally.
+
+Restart Argus after editing `.env`. Resumed sessions keep their saved model.
+Use `/model gpt-6.3-astra` in the TUI to switch that session’s model while
+keeping its history. Use `npm start -- --new` to start a fresh session.
 
 Behind an HTTP proxy (Node 24+): proxy settings are read once at process start,
 and values in `.env` alone arrive too late. Export them before starting:

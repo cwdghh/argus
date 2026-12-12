@@ -58,8 +58,8 @@ unrelated proposals pending. Where a brief changes the implemented contract, mov
 the authoritative behavior into architecture/tools/sessions/README and replace the
 proposal details with a pointer; do not maintain two competing descriptions.
 
-Every delivery includes observable acceptance tests, `npm run verify`, documentation
-updates, and a truthful progress entry. Live provider and terminal claims require
+Follow the [verification requirements](conventions.md#verification) for each delivery.
+Include observable acceptance evidence, affected documentation and a truthful progress entry. Live provider and terminal claims require
 their corresponding checks. Schedule estimates should follow actual scope discovery;
 these briefs do not promise an arbitrary number of hours or sessions.
 

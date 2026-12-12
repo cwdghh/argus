@@ -48,12 +48,13 @@ const usage = {
 
 test("buildResponsesBody sends flat tools, instructions, and stateless flags", () => {
   const body = buildResponsesBody({
-    model: "gpt-6.2-sol",
+    model: "gpt-6.3-astra",
     systemPrompt: "sys",
     messages: [{ role: "user", content: "go" }],
     tools: [{ name: "read", description: "read a file", parameters: { type: "object", properties: {} } }],
     reasoningEffort: "xhigh",
   });
+  assert.equal(body.model, "gpt-6.3-astra");
   assert.equal(body.instructions, "sys");
   assert.equal(body.store, false);
   assert.equal(body.stream, true);
@@ -63,6 +64,7 @@ test("buildResponsesBody sends flat tools, instructions, and stateless flags", (
   ]);
   assert.deepEqual(body.input, [{ role: "user", content: "go" }]);
   assert.deepEqual(body.reasoning, { effort: "xhigh", summary: "auto" });
+  assert.equal("service_tier" in body, false);
 
   const plain = buildResponsesBody({ model: "m", systemPrompt: "s", messages: [], tools: [] });
   assert.equal("reasoning" in plain, false, "no reasoning block when effort is unset");
@@ -211,4 +213,41 @@ test("Responses tool loop replays reasoning and tool output on the next step", a
   assert.equal(typeof second.input[3].output, "string");
   assert.ok(second.input[3].output.length > 0);
   assert.equal("reasoning" in second, false, "no reasoning block without an effort");
+});
+
+test("the Astra tool loop replays commentary and a denied result without executing the call", async (t) => {
+  const bodies = [];
+  const update = { ...messageItem("Checking."), phase: "commentary" };
+  const call = callItem('{"command":"rm -r"}'); // No operand, even if the policy regresses.
+  const srv = await createMockServer((index, body) => {
+    bodies.push(body);
+    if (index === 0) {
+      return [
+        { type: "response.output_item.done", output_index: 2, item: call },
+        { type: "response.completed", response: { status: "completed", output: [update, reasoningItem, call] } },
+      ];
+    }
+    return [{ type: "response.completed", response: { status: "completed", output: [messageItem("Stopped.")] } }];
+  }, { protocol: "responses" });
+  t.after(() => srv.close());
+
+  const checkpoints = [];
+  const result = await runTurn(config(srv, { model: "gpt-6.3-astra", reasoningEffort: "xhigh" }), [], "go", undefined, {
+    authorize: async () => false,
+    onCheckpoint: ({ kind }) => checkpoints.push(kind),
+  });
+  assert.equal(result.finalText, "Stopped.");
+  assert.equal(checkpoints.includes("tool_intent"), false);
+  assert.equal(bodies.length, 2);
+  for (const body of bodies) {
+    assert.equal(body.model, "gpt-6.3-astra");
+    assert.deepEqual(body.reasoning, { effort: "xhigh", summary: "auto" });
+    assert.equal(body.store, false);
+    assert.deepEqual(body.tools.map((tool) => tool.name), ["read", "write", "edit", "bash"]);
+  }
+  const replay = bodies[1].input;
+  assert.deepEqual(replay.slice(1, 4), [update, reasoningItem, call]);
+  assert.equal(replay[4].type, "function_call_output");
+  assert.equal(replay[4].call_id, call.call_id);
+  assert.match(JSON.parse(replay[4].output).message, /denied/);
 });

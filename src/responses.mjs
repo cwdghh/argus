@@ -8,10 +8,8 @@
  * the reasoning items an earlier step returned (with their encrypted
  * content), which the API requires when a reasoning model uses tools.
  *
- * Newer OpenAI reasoning models (GPT-5.5, GPT-5.6 Sol, GPT-6.2 Sol) reject
- * function tools on Chat Completions unless reasoning is disabled, so this
- * protocol is what makes them usable with argus's tool loop at a chosen
- * reasoning effort. See GAPS.md §6.
+ * Argus uses this protocol for GPT-6.3 Astra so the tool loop can retain
+ * reasoning across calls. See GAPS.md §6 for Chat Completions limitations.
  */
 
 /**

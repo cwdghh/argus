@@ -185,7 +185,7 @@ export const COMMANDS = [
   {
     name: "/model",
     args: "<name>",
-    description: "show or switch the model (e.g. /model gpt-4o-mini)",
+    description: "show or switch the model (e.g. /model gpt-6.3-astra)",
     async run(tui, args) {
       if (args.length === 0) {
         tui.pushBlock({

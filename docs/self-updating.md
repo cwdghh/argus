@@ -5,23 +5,15 @@ and accurate records keep that process inspectable. The project rule and hard
 constraints live in [AGENTS.md](../AGENTS.md); coding, testing, commit, and tag
 conventions live in [conventions.md](conventions.md).
 
-## Bootstrap reading order
+## What to read
 
-Before changing the repository:
+Use [AGENTS.md](../AGENTS.md) for constraints and the table below to locate the affected owners.
 
-1. [AGENTS.md](../AGENTS.md) — constraints and module map.
-2. This file — workflow and fact ownership.
-3. [architecture.md](architecture.md) — responsibilities and data flow.
-4. [tools.md](tools.md) and [tool-surface.md](tool-surface.md) — contract and design.
-5. [conventions.md](conventions.md) — how to implement and verify changes.
-6. [improvements-plan.md](improvements-plan.md) and [NEXT_STEPS.md](../NEXT_STEPS.md)
-   — execution briefs and ranked next actions. For future capability work, read
-   [product-direction.md](product-direction.md) and the selected brief's design;
-   pending product choices must not be treated as accepted decisions.
-
-Then read [GAPS.md](../GAPS.md), [PROGRESS.md](../PROGRESS.md),
-[sessions.md](sessions.md), or [debug-tool-failures.md](debug-tool-failures.md) as
-needed. Archived documents are historical evidence, not current instructions.
+- Code changes use [conventions](conventions.md) and relevant [architecture](architecture.md) sections.
+- Tool schemas, dispatch or authorization use [tools](tools.md) and [tool surface](tool-surface.md).
+- For persistence or recovery use [sessions](sessions.md). For a saved failure use [debugging](debug-tool-failures.md).
+- For new capabilities consult [product direction](product-direction.md), [the relevant brief](improvements-plan.md) and its design. Check [next steps](../NEXT_STEPS.md) for priority. Proposals need an explicit decision before implementation.
+- For documentation check the fact owner and affected links. Use [gaps](../GAPS.md) and [progress](../PROGRESS.md) when limits or history matter. Archives are historical evidence.
 
 ## Fact ownership
 
@@ -30,10 +22,10 @@ competing defaults, status narratives, file maps, or roadmaps.
 
 | Fact | Owner |
 | --- | --- |
-| Project rule, constraints, module map | `AGENTS.md` |
+| Project rule and constraints | `AGENTS.md` |
 | User-facing operation | `README.md` |
 | Environment defaults and behavior | `.env.example` and owning configuration code |
-| Module relationships and data flow | `docs/architecture.md` |
+| [Module map](architecture.md#module-map), relationships and data flow | `docs/architecture.md` |
 | Code, tests, commits, tags | `docs/conventions.md` |
 | Tool names, schemas, and runtime behavior | `docs/tools.md` |
 | Tool-surface design and admission rule | `docs/tool-surface.md` |
@@ -53,7 +45,7 @@ competing defaults, status narratives, file maps, or roadmaps.
 
 ## Change workflow
 
-1. Read the owners above and inspect relevant code/tests. State the scope and
+1. Inspect the affected owners, code and tests. State the scope and
    preserve unrelated user work. Use pi only as a conceptual reference; do not
    copy its implementation wholesale.
 2. Implement cohesive changes with regression tests where behavior changes.
@@ -61,8 +53,8 @@ competing defaults, status narratives, file maps, or roadmaps.
 3. Update the owning docs in the same change. A new concept must have an owner;
    link to it from the discovery documents. Keep proposed behavior distinct from
    implemented behavior.
-4. Run `npm run verify`. For changed tools, exercise their observable behavior
-   directly; suitable direct tool tests count. Use provider evaluation or a real
+4. Follow [verification](conventions.md#verification). Direct tests can cover
+   the observable behavior of changed tools. Use provider evaluation or a real
    TTY only when required for the claim being made. Record unavailable checks.
 5. Prepend a dated `#### YYYY-MM-DD` entry below the `PROGRESS.md` introduction
    using ✅ done, 🚧 in progress, or ⏳ planned. List changes, behavior corrections,

@@ -1,6 +1,6 @@
 # argus: status
 
-Updated: 2026-12-05
+Updated: 2026-12-13
 
 ## Current objective
 
@@ -8,13 +8,17 @@ Develop and qualify argus, a minimal dependency-free terminal coding agent (four
 
 ## State
 
-Imported as a clone of `cwdghh/argus` at `main`; housekeeping is merged. The stateless Responses API client (`ARGUS_API_STYLE=responses`) is implemented and committed, and the first E0 baseline was measured against OpenAI `gpt-6.2-sol` at `xhigh` ("Extra High"): **18/18 coding trials passed**. Local `.env` points at that configuration. Authoritative records: [PROGRESS.md](PROGRESS.md) (history), [GAPS.md](GAPS.md) (open design questions), [NEXT_STEPS.md](NEXT_STEPS.md) (ranked work).
+The project now uses `gpt-6.3-astra` with `xhigh` reasoning over the OpenAI Responses API. The local configuration and [setup template](.env.example) agree. Resumed sessions keep their saved model. See [Configuration](README.md#configuration) for switching an existing session.
 
 ## Latest evidence
 
-From 2026-12-05: `npm run verify` checked 94 modules and 19 live documents with 397/397 offline tests passing on macOS / Node v24.22.1. The E0 run (commit `859a168`, clean tree) completed all six fixtures three times each with `completed` outcomes and no infrastructure errors; usage was 381,616 input / 13,316 output (4,243 reasoning) tokens, roughly $0.4 at list prices. Qualification slices added write-failure and interruption tests, real permission failures at run-start/checkpoint/run-end/publication, live mid-tool SIGTERM/SIGKILL continuation on GPT-6.2 Sol over Responses, evidence/context tests (prose-independent checks, truncated output, explicit attribution limits, superseded-decision retention, missing artifacts), a live `not_run` check beside a requested success claim, and a one-sample live retention A/B where both projections answered correctly. A live Chat Completions continuation matrix (`gpt-5.6-sol`, reasoning off) now matches the Responses result for mid-tool SIGTERM and SIGKILL. A larger C1 A/B (60–100 synthetic turns) scored 12/12 correct at every secret placement, but compacted retrieval still used more prompt tokens than full context at that scale. A disposable-image probe recorded real `ENOSPC` on checkpoint, context publication, and `write`-tool paths. Records are in PROGRESS.
+For documentation changes, use the [verification guide](docs/conventions.md#verification). The transition check is recorded in [PROGRESS.md](PROGRESS.md).
+
+The offline suite and a mock CLI session restart passed. OpenAI returned the expected model ID through the configured proxy with `NODE_USE_ENV_PROXY=1`. Astra generation and tool choice remain unmeasured. The 18/18 E0 result from 2026-12-05 belongs to GPT-6.2 Sol. See [PROGRESS.md](PROGRESS.md) for the checks and earlier qualification runs.
 
 ## Current outputs
+
+For maintenance, use the [module map](docs/architecture.md#module-map) and [tool registry contract](docs/tools.md#registry-contract).
 
 Working source in this checkout with offline tests and evaluation harnesses ([eval/](eval/)). A local `.env` (gitignored, mode 600) holds the OpenAI endpoint, model, Responses style, effort, and key. The package is private and not published to npm.
 
@@ -26,4 +30,6 @@ Working source in this checkout with offline tests and evaluation harnesses ([ev
 
 ## Next step
 
-Continue the qualification matrix: the remaining interruption points (including interrupted-run cross-protocol resume), run-start/run-end disk-full appends and APFS behavior for E2–E3/I1–I2, V1's concurrent-edit observations (a live false-success claim is model-dependent), and near-budget C1 comparisons with cheaper retrieval per [NEXT_STEPS.md](NEXT_STEPS.md).
+The next opt-in comparison is to repeat the six E0 coding fixtures on Astra at `xhigh` using the same three trials per fixture as the Sol baseline.
+
+See [NEXT_STEPS.md](NEXT_STEPS.md) for the interruption, disk-full, concurrent-edit, and context retrieval checks.
