@@ -165,7 +165,8 @@ export function footerText(s) {
 
 /** The one-row header: brand + session name, plus a scroll-away hint. */
 export function headerText(s) {
-  const left = `argus  ·  ${s.sessionName ?? "session"}`;
+  const title = s.config?.readOnlyRoot ? "argus [read-only]" : "argus";
+  const left = `${title}  ·  ${s.sessionName ?? "session"}`;
   // scrollOffset is the absolute first-visible transcript line, or null while
   // following the latest output; the hint shows how far from the end we are.
   if (s.scrollOffset == null) {
@@ -173,7 +174,7 @@ export function headerText(s) {
       return styleText(truncateMiddle(left, s.width), { fg: theme.accent, bold: true });
     }
     return (
-      styleText("argus", { fg: theme.accent, bold: true }) +
+      styleText(title, { fg: theme.accent, bold: true }) +
       styleText(`  ·  ${s.sessionName ?? "session"}`, { fg: theme.dim })
     );
   }

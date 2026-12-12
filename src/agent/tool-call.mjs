@@ -1,4 +1,4 @@
-import { findTool } from "../tools.mjs";
+import { toolsFor } from "../tools.mjs";
 import { validateToolArgs } from "../tools/validate.mjs";
 import { boundToolResult } from "./tool-result.mjs";
 
@@ -14,10 +14,10 @@ import { boundToolResult } from "./tool-result.mjs";
  *
  * @returns {Promise<{ result: object, cwd: string }>}
  */
-export async function executeToolCall(call, { cwd, signal, confirm, authorize, maxToolResultChars, toolState, attemptId, beforeExecute, artifactDir, onEvent = () => {} }) {
+export async function executeToolCall(call, { cwd, readOnlyRoot, signal, confirm, authorize, maxToolResultChars, toolState, attemptId, beforeExecute, artifactDir, onEvent = () => {} }) {
   const toolName = call?.function?.name ?? "";
   const rawArguments = call?.function?.arguments;
-  const tool = findTool(toolName);
+  const tool = toolsFor({ readOnlyRoot }).find((entry) => entry.name === toolName);
 
   let args = {};
   let argumentError = null;
@@ -32,7 +32,8 @@ export async function executeToolCall(call, { cwd, signal, confirm, authorize, m
   let result;
   let executed = false;
   if (!tool) {
-    result = { error: true, message: `unknown tool: ${toolName || "(missing name)"}` };
+    result = { error: true, message: readOnlyRoot ? "read-only mode permits only read"
+      : `unknown tool: ${toolName || "(missing name)"}` };
   } else if (argumentError) {
     result = { error: true, message: argumentError };
   } else {
@@ -63,6 +64,7 @@ export async function executeToolCall(call, { cwd, signal, confirm, authorize, m
           result = await tool.execute(args, {
             signal,
             cwd,
+            readOnlyRoot,
             confirm,
             authorize,
             approved,

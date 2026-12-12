@@ -63,8 +63,12 @@ export async function runShell(command, { cwd, signal, timeoutMs = 60_000, onOut
   const marker = `__ARGUS_CWD_${randomUUID()}__`;
   const wrapped = `{\n${command}\n}; __argus_status=$?; printf '\\n${marker}%s\\n' "$PWD" >&2; exit $__argus_status`;
   const grouped = process.platform !== "win32";
+  // Model-requested commands do not need the parent client's credentials.
+  const env = { ...process.env };
+  delete env.ARGUS_API_KEY;
+  delete env.OPENAI_API_KEY;
   const child = spawn("/bin/sh", ["-c", wrapped], {
-    cwd, detached: grouped, stdio: ["ignore", "pipe", "pipe"],
+    cwd, env, detached: grouped, stdio: ["ignore", "pipe", "pipe"],
   });
 
   return new Promise((resolve) => {

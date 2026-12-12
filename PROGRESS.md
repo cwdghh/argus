@@ -8,6 +8,17 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ Read-only inspection
+
+- Added shell-free folder exploration with a dispatch allowlist, bounded
+  directory pages, session tool snapshots and an explicit TUI indicator.
+  Ordinary shell commands no longer inherit the client's two API key variables.
+- Ran `npm run verify` (99 modules, 19 documents, 411/411 tests on Node
+  v24.22.1) and `git diff --check`. A paid Astra xhigh Responses run used
+  six reads to trace an invoice error from a Chinese prompt in a disposable
+  dirty repository. It identified the incorrect -1 result and expected 18.
+  No shell or file mutation tool ran. This is a tool policy, not OS isolation.
+
 #### 2026-12-13 — ✅ Maintenance guidance
 
 Moved the module map to [architecture](docs/architecture.md#module-map).

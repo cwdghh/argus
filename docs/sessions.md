@@ -24,6 +24,10 @@ API key is excluded from the persisted `config` allowlist.
 | `context_revision` | Bounded deterministic digest, covered source range/hash, retained message IDs, and private retrieval artifact path. |
 | `session_id` | Adds a stable artifact identity when an older session first needs one. |
 
+Tool snapshots reflect the current invocation, including read-only runs.
+Changing mode writes a new snapshot before the next journaled run. Old tool
+lists are historical data and cannot grant permissions on resume.
+
 Metadata may appear between run records. Journal sequences count only
 `run_start`, `checkpoint`, and `run_end`. Timing blocks may carry outcome,
 request usage, tool attempts, and designated verification evidence. Local

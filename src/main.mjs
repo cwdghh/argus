@@ -29,6 +29,7 @@ const USAGE = `argus — minimal coding agent
 Usage:
   argus                           start the TUI (resume latest session)
   argus --new                     start a fresh TUI session
+  argus --read-only [prompt]      inspect this folder with read only (no shell)
   argus --session <name>          TUI: resume/create a named session
   argus "<prompt>"                headless: run one prompt to stdout
   argus "<prompt>" --session X    headless: append to a named session
@@ -50,6 +51,7 @@ export function parseArgs(argv) {
   const positional = [];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--new") out.forceNew = true;
+    else if (argv[i] === "--read-only") out.readOnly = true;
     else if (argv[i] === "--continue") out.continueRun = true;
     else if (argv[i] === "--resolve") {
       const value = argv[++i];
@@ -80,6 +82,7 @@ export function parseArgs(argv) {
   if (out.forceNew && positional.length) throw new Error("--new is only valid in interactive mode");
   if (out.continueRun && !out.name) throw new Error("--continue requires --session <name>");
   if (out.resolution && !out.continueRun) throw new Error("--resolve requires --continue");
+  if (out.readOnly && out.checkCommands) throw new Error("--read-only cannot run shell checks");
   if (out.checkCommands && !out.continueRun && positional.length === 0) {
     throw new Error("--check requires a headless prompt; use /check inside the TUI");
   }
@@ -88,7 +91,7 @@ export function parseArgs(argv) {
 }
 
 async function main() {
-  const { forceNew, name, prompt, help, doctor, continueRun, resolution, checkCommands } = parseArgs(process.argv.slice(2));
+  const { forceNew, name, prompt, help, doctor, continueRun, resolution, checkCommands, readOnly } = parseArgs(process.argv.slice(2));
   if (help) {
     process.stdout.write(USAGE);
     return;
@@ -103,6 +106,7 @@ async function main() {
   // > built-in defaults.
   loadHomeEnv();
   const config = getConfig();
+  if (readOnly) config.readOnlyRoot = process.cwd();
   if (doctor) {
     if (!await runDoctor(config)) process.exitCode = 1;
     return;
@@ -114,7 +118,7 @@ async function main() {
     const session = name ? new Session(name, config) : null;
     // Mirror the interactive housekeeping below: prune when configured, always
     // preserving the session this run writes to (if any).
-    if (config.sessionKeep > 0) {
+    if (!readOnly && config.sessionKeep > 0) {
       await pruneSessions(config.sessionKeep, { exclude: name ?? undefined });
     }
     await runHeadless(config, prompt ?? "", { session, continueRun, resolution, checkCommands: checkCommands ?? [] });
@@ -127,14 +131,14 @@ async function main() {
   }
   let sessionName;
   if (name) sessionName = name;
-  else if (forceNew) sessionName = newSessionName();
+  else if (forceNew || readOnly) sessionName = newSessionName();
   // Default: resume the newest session used in (or below) this folder, so each
   // project picks up its own work instead of another repo's latest session.
   else sessionName = await defaultSessionName(process.cwd());
 
   // Optional housekeeping: keep only the newest ARGUS_SESSION_KEEP sessions,
   // always preserving the session we are about to open.
-  if (config.sessionKeep > 0) {
+  if (!readOnly && config.sessionKeep > 0) {
     await pruneSessions(config.sessionKeep, { exclude: sessionName });
   }
 

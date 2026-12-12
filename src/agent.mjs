@@ -4,7 +4,7 @@
  * Supporting policy and I/O live in agent/; frontends import runTurn here.
  */
 import { randomUUID } from "node:crypto";
-import { tools } from "./tools.mjs";
+import { toolsFor } from "./tools.mjs";
 import { COMPACT_DEFAULTS, maybeCompact } from "./compact.mjs";
 import { createToolState } from "./tool-state.mjs";
 import { buildRequestBody, runModelStep } from "./agent/model-step.mjs";
@@ -46,7 +46,12 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
   let cwd = opts.cwd || process.cwd();
   const confirm = opts.confirm || null;
   const authorize = opts.authorize || null;
-  const toolList = tools;
+  const toolList = toolsFor(config);
+  if (config.readOnlyRoot) {
+    config = { ...config, systemPrompt: [config.systemPrompt,
+      "Read-only inspection. Use read on '.' to list entries and on files to inspect text. " +
+      "You cannot change files or run commands. Explain any unverified steps."].filter(Boolean).join("\n\n") };
+  }
   const maxSteps = opts.maxSteps ?? config.maxSteps ?? 100;
   const maxToolResultChars = opts.maxToolResultChars ?? config.maxToolResultChars ?? 50_000;
   const maxTurnToolResultChars = opts.maxTurnToolResultChars ?? config.maxTurnToolResultChars ?? 400_000;
@@ -312,6 +317,7 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
         const toolStartedAt = new Date().toISOString();
         const { result, cwd: nextCwd, executed } = await executeToolCall(call, {
           cwd,
+          readOnlyRoot: config.readOnlyRoot,
           signal,
           confirm,
           authorize,

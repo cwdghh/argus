@@ -67,6 +67,7 @@ export const COMMANDS = [
         text:
           `## Status\n\n- Session: \`${tui.sessionName ?? "none"}\`\n` +
           `- Model: \`${tui.config.model}\`\n- Cwd: \`${tui.cwd}\`\n` +
+          (tui.config.readOnlyRoot ? `- Read-only root: \`${tui.config.readOnlyRoot}\`\n` : "") +
           `- Last turn: ${tui.lastTurnDurationMs == null ? "none yet" : formatDuration(tui.lastTurnDurationMs)}` +
           `${tui.lastTurnUsage ? ` (${formatTokens(tui.lastTurnUsage)})` : ""}\n` +
           `- Context: ${ctx == null ? "—" : formatChars(ctx)} / ${formatChars(ctxBudget)} tokens (${ctxRatio}%)\n` +
@@ -112,6 +113,10 @@ export const COMMANDS = [
     args: "<command|list|clear>",
     description: "designate an exact shell command as a check for the next turn",
     run(tui, args) {
+      if (tui.config.readOnlyRoot) {
+        tui.pushBlock({ kind: "error", text: "read-only mode cannot run shell checks" });
+        return;
+      }
       if (args[0] === "list") {
         tui.pushBlock({ kind: "assistant", text: tui.checkCommands.length
           ? tui.checkCommands.map((command) => `- ${command}`).join("\n") : "No checks designated." });

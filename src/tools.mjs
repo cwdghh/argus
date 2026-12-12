@@ -9,6 +9,7 @@ import { applyEditsToContent, detectLineEnding, normalizeLineEndings, restoreLin
 import { formatBytes, readFileWindow } from "./read-bounds.mjs";
 import { atomicWriteFile } from "./tools/atomic-write.mjs";
 import { bashTool } from "./tools/bash.mjs";
+import { directoryPage, inspectPath } from "./tools/inspection.mjs";
 export { validateToolArgs } from "./tools/validate.mjs";
 
 function fitReadResult({ file, lines, startDisplay, totalLines, endsWithNewline, maxChars = 50_000 }) {
@@ -61,15 +62,16 @@ export const tools = [
     name: "read",
     risk: "read-only",
     description:
-      "Read a UTF-8 text file with 1-indexed line numbers. The line-number gutter is not file content. " +
+      "Read a UTF-8 text file with 1-indexed line numbers, or list a directory (start at '.', / marks folders, @ symlinks). " +
+      "The line-number gutter is not file content. " +
       "Use offset/limit to page; a partial result gives nextOffset. Relative paths use the current working directory. " +
       "Use read instead of bash for ordinary text-file inspection.",
     parameters: {
       type: "object",
       properties: {
-        path: { type: "string", minLength: 1, description: "Path to the file to read" },
-        offset: { type: "integer", minimum: 1, description: "1-indexed first line to read (default 1)" },
-        limit: { type: "integer", minimum: 1, description: "Maximum number of lines to read" },
+        path: { type: "string", minLength: 1, description: "Path to the file or directory" },
+        offset: { type: "integer", minimum: 1, description: "1-indexed first line or entry (default 1)" },
+        limit: { type: "integer", minimum: 1, description: "Maximum number of lines or entries" },
       },
       required: ["path"],
       additionalProperties: false,
@@ -81,7 +83,13 @@ export const tools = [
       const file = resolve(ctx.cwd || process.cwd(), path);
       let window;
       try {
-        window = await readFileWindow(file, { offset, limit });
+        const target = await inspectPath(file, ctx.readOnlyRoot);
+        if (target.directory) {
+          return await directoryPage(target.file, {
+            offset, limit, maxChars: ctx.maxResultChars, readOnly: !!ctx.readOnlyRoot,
+          });
+        }
+        window = await readFileWindow(target.file, { offset, limit });
       } catch (err) {
         return { error: true, path: file, message: `cannot read ${file}: ${err.message}`, ...(err.code ? { code: err.code } : {}) };
       }
@@ -252,4 +260,9 @@ export const tools = [
  */
 export function findTool(name) {
   return tools.find((t) => t.name === name);
+}
+
+/** Both dispatch and the provider schema use this same allowlist. */
+export function toolsFor(config) {
+  return config?.readOnlyRoot ? tools.filter((tool) => tool.name === "read") : tools;
 }

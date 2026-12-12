@@ -58,6 +58,9 @@ export function summarize(result) {
   if (!result) return "";
   const suffix = truncationSuffix(result);
   if (result.error) return (result.message ?? "error") + suffix;
+  if (result.directory && Array.isArray(result.entries)) {
+    return `${result.entries.length} entries${result.nextOffset ? " · more at offset " + result.nextOffset : ""}`;
+  }
   if (result.stdout != null) {
     const first = String(result.stdout).trim().split("\n")[0];
     return (first ? `stdout: ${first.slice(0, 80)}${first.length > 80 ? "…" : ""}` : "ok (no output)") + suffix;
@@ -99,6 +102,7 @@ const TOOL_LABEL_MAX = 60;
 const CONTENT_KEYS = ["content", "numberedText", "old", "new", "data", "output", "text"];
 
 export function toolLabel(name, args = {}) {
+  args ??= {};
   const parts = [name || "tool"];
   const file = args.file ?? args.path;
   const command = args.command;
@@ -141,7 +145,8 @@ export function previewResult(result, { maxLines = PREVIEW_MAX_LINES, maxChars =
     ].filter(Boolean).join("\n")
     : null;
   if (result.error && !errorOutput) return result.message ? String(result.message) : "…";
-  const source = errorOutput || pickNonEmpty(result.stdout, result.stderr, result.numberedText, result.content);
+  const listing = result.directory && Array.isArray(result.entries) ? result.entries.join("\n") : null;
+  const source = errorOutput || pickNonEmpty(listing, result.stdout, result.stderr, result.numberedText, result.content);
   if (source == null) {
     if (result.truncated === true && typeof result.preview === "string" && result.preview) {
       const where = result.fullPath ? `; full output at ${result.fullPath}` : "";

@@ -47,7 +47,20 @@ file hash and total line count; it does not load an arbitrarily large file
 into memory. Use `read`, rather than a shell command, for ordinary text-file
 inspection.
 
-Success has this shape:
+For a directory, `read` streams a single page in filesystem order. It returns
+`{ path, directory: true, entries, truncated?, nextOffset? }`. Offsets start
+at 1. Pages default to 100 entries and cap at 200. A trailing slash marks a
+directory and @ marks a symlink. Re-list after changes. Listings do not grant
+coverage for range edits. Special files such as FIFOs are rejected.
+
+With `--read-only` the schema and dispatcher expose only `read`. Paths must
+stay under the launch directory before and after symlink resolution. Common
+credential names (.env variants except .env.example, .npmrc, .ssh, .key and
+.pem files) and .git are omitted and denied. This is a guard against mistakes.
+Hard links, races, sensitive files with other names, explicit session history
+and repository configuration still require trust.
+
+File success has this shape:
 
 ```js
 {
@@ -165,7 +178,9 @@ stdout/stderr preview cap. It continues draining beyond that cap, setting
 Cancellation adds `aborted: true`; a deadline adds `timeout: true`. Output
 remains available on those paths. A successfully extracted final cwd is returned
 only after ordinary process completion and becomes the base directory for later
-tools. `bash` owns search, listing, environment inspection, builds,
+tools. Shell children omit `ARGUS_API_KEY` and `OPENAI_API_KEY` from their
+environment. Other environment variables and on-disk credentials remain
+accessible to ordinary shell commands. `bash` owns search, recursive listing, builds,
 tests, and other open-ended CLI work; it does not replace
 `read`, `write`, or `edit` for ordinary text-file operations.
 

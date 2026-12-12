@@ -30,6 +30,11 @@ then `~/.argus/.env`, then built-in defaults.
 
 ## Interactive use
 
+Start with `npm start -- --read-only` to explore an unfamiliar project.
+This opens a fresh session unless you name one. The model can list folders
+and read files under the launch directory. It cannot run commands or edit.
+Exit and restart normally to work on a change.
+
 Streaming text and reasoning, Markdown tables, a scrollable transcript, a
 multiline editor, and a footer showing cwd, model, git state, timing, and token
 usage. `@path` mentions point the model at files:
@@ -62,7 +67,7 @@ Session records, crash recovery, and `/continue` semantics are specified in
 ## Headless
 
 ```bash
-npm start -- "explain this repository"
+npm start -- --read-only "Trace the entry point and cite the files involved"
 npm start -- "fix the issue" --check "npm test" --session my-task
 npm start -- --continue --session my-task
 ```
@@ -96,6 +101,11 @@ npm start
 
 ## Safety and limits
 
+Use trusted projects and providers. Read-only limits model tools for **this
+invocation**. Local configuration, session writes, history sent on explicit
+resume and ordinary model requests still apply. Files can contain secrets.
+See [read boundaries](docs/tools.md#read) before sharing private material.
+
 The model proposes; local code validates, authorizes, and executes. Tool calls
 run sequentially; reads are bounded and paged; file writes and edits are
 atomic; long conversations compact deterministically; results and requests
@@ -107,7 +117,7 @@ in [docs/tools.md](docs/tools.md); known limits are in [GAPS.md](GAPS.md).
 
 ```bash
 npm link
-mkdir -p ~/.argus && chmod 600 ~/.argus/.env   # or: cp .env.example ~/.argus/.env
+(umask 077 && mkdir -p ~/.argus && cp -n .env.example ~/.argus/.env)
 # put the machine-wide key, endpoint, and model in ~/.argus/.env
 argus doctor
 argus --new

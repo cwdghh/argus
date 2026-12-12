@@ -1,15 +1,15 @@
 /** Serialized append-only session writer. Record format: docs/sessions.md. */
 import { appendFile, stat, chmod, open } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
-import { tools } from "../tools.mjs";
+import { toolsFor } from "../tools.mjs";
 import { configRecord } from "./data.mjs";
 import { contextDir, ensureDir, nameError, sanitizeName, sessionFilePath } from "./paths.mjs";
 import { acquireSessionOwnership } from "./ownership.mjs";
 import { writeContextArtifact } from "./context.mjs";
 import { scanSessionMeta } from "./reader.mjs";
 
-export function toolSurfaceSnapshot() {
-  return tools.map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters }));
+export function toolSurfaceSnapshot(config) {
+  return toolsFor(config).map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters }));
 }
 
 export function toolSurfaceHash(snapshot = toolSurfaceSnapshot()) {
@@ -141,7 +141,7 @@ export class Session {
       }
     } catch (err) {
       if (err.code !== "ENOENT") throw err;
-      const snapshot = toolSurfaceSnapshot();
+      const snapshot = toolSurfaceSnapshot(this.config);
       const hash = toolSurfaceHash(snapshot);
       const meta = {
         type: "meta",
@@ -158,7 +158,7 @@ export class Session {
   }
 
   async ensureToolSurface() {
-    const snapshot = toolSurfaceSnapshot();
+    const snapshot = toolSurfaceSnapshot(this.config);
     const hash = toolSurfaceHash(snapshot);
     if (hash === this.lastToolSurfaceHash) return hash;
     await appendJsonLine(this.file, { type: "tools", hash, tools: snapshot });
@@ -188,6 +188,7 @@ export class Session {
       this.ownerRelease = await acquireSessionOwnership(this.file);
       await this.enqueue(async () => {
         await this.ensureMeta();
+        await this.ensureToolSurface();
         await appendSyncedJsonLine(this.file, {
           type: "run_start", version: 2, runId, seq: 0, prompt, cwd, model,
           ...(parentRunId ? { parentRunId } : {}),
