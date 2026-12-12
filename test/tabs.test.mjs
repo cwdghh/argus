@@ -265,6 +265,8 @@ for (const command of ["/new 新任务", "/open 甲", "/resume 甲", "/close", "
     const { first, tabs, a } = await fixture(t);
     await tabs.open(first, "乙");
     const second = tabs.active;
+    // Start at a visible prompt. Input during the switch itself is covered separately.
+    tabs.awaitingPaint = false;
     second.newSession = async (name) => ({
       sessionName: name, cwd: a, session: new Session(name, second.config).restoreMetadata(null),
     });
@@ -325,4 +327,66 @@ test("an unavailable stale session can transfer an unsent draft to a new name", 
   assert.equal(first.editor.buffer, "原始草稿");
   assert.deepEqual(first.verifyCommands, ["npm test"]);
   assert.equal(first.history.length, 0);
+});
+
+test("every byte split across Ctrl+T holds typeahead apart from the destination draft", async (t) => {
+  const { tabs, first } = await fixture(t);
+  await tabs.open(first, "乙");
+  const other = tabs.active;
+  const task = "输入🦊中文";
+  for (const target of tabs.items) target.submit = () => assert.fail("must not send before display");
+  for (const previous of ["", "乙预存草稿"]) {
+    const bytes = Buffer.from("\x142" + task + "\r");
+    for (let i = 0; i <= bytes.length; i++) {
+      tabs.focus(first);
+      tabs.awaitingPaint = false;
+      other.editor.history = [];
+      other.editor.buffer = previous;
+      other.editor.cursor = previous.length;
+      for (const chunk of [bytes.subarray(0, i), bytes.subarray(i)]) tabs.active.onData(chunk);
+      assert.equal(tabs.active, other, "focus after split " + i);
+      assert.equal(other.editor.buffer, previous || task, "editor after split " + i);
+      assert.deepEqual(other.editor.history, previous ? [task] : [], "recall after split " + i);
+      assert.equal(first.editor.buffer, "");
+    }
+  }
+});
+
+test("a second terminal read before painting /open cannot send the target draft", async (t) => {
+  const { tabs, first } = await fixture(t);
+  await tabs.open(first, "乙");
+  const other = tabs.active;
+  other.editor.insert("原有输入");
+  tabs.focus(first);
+  tabs.awaitingPaint = false;
+  first.onData(Buffer.from("/open 乙\r"));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(tabs.active, other);
+  other.submit = () => assert.fail("unseen draft submitted");
+  other.onData(Buffer.from("随后输入\r"));
+  assert.equal(other.editor.buffer, "原有输入");
+  assert.deepEqual(other.editor.history, ["随后输入"]);
+  other.historyUp();
+  assert.equal(other.editor.buffer, "随后输入");
+  other.historyDown();
+  assert.equal(other.editor.buffer, "原有输入");
+});
+
+test("split paste after switching stays literal and cannot approve a pending action", async (t) => {
+  const { tabs, first } = await fixture(t);
+  await tabs.open(first, "乙");
+  const other = tabs.active;
+  const decision = other.confirm("review the command");
+  tabs.focus(first);
+  tabs.awaitingPaint = false;
+  first.onData(Buffer.from("\x142\x1b[200~"));
+  other.onData(Buffer.from("y\r\x1b[201~\r"));
+  assert.ok(other.pendingConfirm);
+  assert.equal(other.editor.buffer, "");
+  assert.deepEqual(other.editor.history, ["y"]);
+  other.resolveConfirm(false);
+  assert.equal(await decision, false);
+  assert.equal(first.rawBuf, "");
+  assert.equal(first.pasting, false);
+  assert.equal(other.pasting, false);
 });

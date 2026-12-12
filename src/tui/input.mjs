@@ -8,13 +8,21 @@ import { previousCharIndex, nextCharIndex, previousWordIndex } from "../grapheme
 const PASTE_ABBREV_CHARS = 1000;
 const PASTE_ABBREV_LINES = 20;
 export function onData(tui, chunk) {
-  const decoded = tui.decoder.decode(chunk, { stream: true });
-  // A split Return or approval typed before the selected tab was visible
-  // must not act on a previously unseen draft or pending decision.
-  if (tui.tabs?.awaitingPaint && tui.tabs.selected == null && !tui.pasting &&
-      (/^[\r\n]+$/.test(decoded) || (tui.pendingConfirm && /^[yYnN]\s*$/.test(decoded)))) return;
-  tui.rawBuf += decoded;
+  // A switch can fall inside a split UTF-8 sequence. The stream, including
+  // incomplete code points, belongs to the terminal rather than a tab.
+  tui.rawBuf += (tui.tabs?.decoder ?? tui.decoder).decode(chunk, { stream: true });
   tui.consumeInput();
+  // An escape sequence or paste may have started in the same read as a
+  // tab switch and continue on the next read from this terminal.
+  const active = tui.tabs?.active;
+  if (active && active !== tui && (tui.rawBuf || tui.pasting)) {
+    tui.clearEscTimeout();
+    active.rawBuf = tui.rawBuf;
+    active.pasting = tui.pasting;
+    tui.rawBuf = "";
+    tui.pasting = false;
+    if (active.rawBuf === "\x1b" && !active.pasting) active.scheduleEscTimeout();
+  }
 }
 
 export function consumeInput(tui) {
@@ -26,21 +34,22 @@ export function consumeInput(tui) {
     const pasted = tui.rawBuf.slice(0, end).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
     tui.rawBuf = tui.rawBuf.slice(end + 6);
     tui.pasting = false;
-    tui.pasteLiteral(pasted);
+    if (tui.tabs?.awaitingPaint) keepDraft(tui.tabs.active, pasted);
+    else tui.pasteLiteral(pasted);
     tui.consumeInput();
     return;
   }
   const esc = tui.rawBuf.indexOf("\x1b");
   if (esc === -1) {
     if (tui.rawBuf) {
-      tui.insertText(tui.rawBuf);
+      deliverText(tui, tui.rawBuf);
       tui.rawBuf = "";
     }
     tui.clearEscTimeout();
     return;
   }
   if (esc > 0) {
-    tui.insertText(tui.rawBuf.slice(0, esc));
+    deliverText(tui, tui.rawBuf.slice(0, esc));
     tui.rawBuf = tui.rawBuf.slice(esc);
   }
   if (tui.tryEscape()) {
@@ -79,8 +88,46 @@ export function tryEscape(tui) {
   return true;
 }
 
+function printable(text) {
+  return text.replace(/\r\n?/g, "\n").replace(/[\x00-\x09\x0b-\x1f\x7f]/g, "");
+}
+
 function holdInput(tui, text) {
-  tui.transition.text += text.replace(/\r\n?/g, "\n").replace(/[\x00-\x09\x0b-\x1f\x7f]/g, "");
+  tui.transition.text += printable(text);
+}
+
+/** Never replay control keys across a focus change. Coalesce fragments until
+ * the selected tab is visible, without overwriting an existing draft. */
+export function keepDraft(tui, raw) {
+  const text = printable(raw).replace(/^\n+|\n+$/g, "");
+  if (!text) return;
+  if (tui.transition) return holdInput(tui, text);
+  const state = tui.tabs?.typeahead ?? {
+    recall: !!(tui.editor.buffer || tui.pendingConfirm || tui.tabs?.selected != null),
+    historyIndex: tui.editor.history.length,
+  };
+  if (tui.tabs) tui.tabs.typeahead = state;
+  if (state.recall) {
+    const history = tui.editor.history;
+    history[state.historyIndex] = (history[state.historyIndex] ?? "") + text;
+    tui.editor.historyIndex = -1;
+    tui.tabError = "Input held in prompt history. Up to recall.";
+  } else {
+    tui.editor.insert(text);
+    tui.tabError = "Draft held during switch. Review before sending.";
+  }
+  tui.dirtyRendered = true;
+}
+
+function deliverText(source, text) {
+  const tabs = source.tabs;
+  if (tabs?.awaitingPaint && tabs.selected == null) {
+    const boundary = text.indexOf("\x14");
+    if (boundary < 0) return keepDraft(tabs.active, text);
+    keepDraft(tabs.active, text.slice(0, boundary));
+    return tabs.active.insertText(text.slice(boundary));
+  }
+  source.insertText(text);
 }
 
 export function insertText(tui, text) {
@@ -96,9 +143,14 @@ export function insertText(tui, text) {
       tui.tabs.picker();
       text = text.slice(boundary + 1);
     }
+    let offset = 0;
     for (const key of text) {
-      if (tui.tabs.selected == null) break;
+      offset += key.length;
       tui.tabs.key(key);
+      if (tui.tabs.selected == null) {
+        keepDraft(tui.tabs.active, text.slice(offset));
+        break;
+      }
     }
     return;
   }

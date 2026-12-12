@@ -276,17 +276,11 @@ export class MinimalTui {
     } finally {
       this.transition = null;
       const target = this.tabs?.active ?? this;
-      const text = transition.text.replace(/[\r\n]+$/, "");
-      if (text) {
-        if (target.editor.buffer || target.pendingConfirm || target.tabs?.selected != null) {
-          target.editor.history.push(text);
-          target.tabError = "Input held in prompt history. Review before sending.";
-        } else {
-          target.pasteLiteral(text);
-          target.tabError = "Draft held during switch. Enter to send.";
-        }
+      if (target.tabs) {
+        target.tabs.awaitingPaint = true;
+        target.tabs.typeahead = null;
       }
-      if (target.tabs) target.tabs.awaitingPaint = true;
+      input.keepDraft(target, transition.text);
       target.dirtyRendered = true;
     }
   }
@@ -582,6 +576,9 @@ export class MinimalTui {
     }
     this.lastFrame = rows;
     this.lastCaret = caret;
-    if (this.tabs) this.tabs.awaitingPaint = false;
+    if (this.tabs) {
+      this.tabs.awaitingPaint = false;
+      this.tabs.typeahead = null;
+    }
   }
 }

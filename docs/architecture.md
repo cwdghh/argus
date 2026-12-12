@@ -163,8 +163,9 @@ The interactive CLI shares a terminal clock and input stream among
 selection, working directory, history, pending approval and cancellation.
 Only the foreground controller paints or accepts keys. Background turns
 continue through their own run coordinator. Session-changing commands hold
-typeahead until the target owns its writer, editor and history. Extra input
-can become a draft or a recall entry, never an automatic submission.
+typeahead until the target owns its writer, editor and history. The terminal owns a shared
+UTF-8 decoder. Extra input through the first paint of the selected tab
+becomes a draft or a recall entry, never an automatic submission.
 SIGTERM cancels the group.
 
 `MinimalTui` owns conversation state and wires components together:

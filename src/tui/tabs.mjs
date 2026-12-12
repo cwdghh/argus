@@ -21,6 +21,7 @@ export class TerminalTabs {
   constructor(initial, load) {
     this.items = [initial];
     this.active = initial;
+    this.decoder = initial.decoder;
     this.load = load;
     this.selected = null;
     this.loading = false;
@@ -51,6 +52,7 @@ export class TerminalTabs {
     this.selected = null;
     this.active = tab;
     this.awaitingPaint = true;
+    this.typeahead = null;
     tab.unread = null;
     tab.lastFrame = [];
     tab.dirtyRendered = true;

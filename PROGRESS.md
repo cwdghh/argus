@@ -8,6 +8,20 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.4.2 · Keep rapid input out of unseen drafts
+
+- A fresh 0.4.1 installation trial reproduced dropped text in a batched
+  picker selection and submission of an existing draft on the following
+  terminal read. Unified handling through the first paint, including split
+  UTF-8 and paste sequences. The 0.4.1 CI matrix passed.
+- `npm run verify` passed 489 tests and offline archive installation.
+  Split a switch plus a Chinese and emoji prompt at every byte boundary,
+  with and without a destination draft. Also tested split paste while an
+  approval was pending. In tmux switched by Ctrl+T and /open, recalled
+  the new text separately with Up and confirmed both old turn counts.
+- The paid dual editing trial belongs to 0.4.1. This follow-up concerns
+  terminal input handling and did not rerun the full provider evaluation.
+
 #### 2026-12-13 — ✅ 0.4.1 · Guard project switches and qualify the installed CLI
 
 - An independent installation trial of 0.4.0 found that input sent in the same

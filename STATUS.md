@@ -26,9 +26,9 @@ define the scope. This checkout runs directly on Node. The package is private.
 ## Evidence and limits
 
 The [run log](PROGRESS.md) distinguishes offline regression tests, real
-terminal exercises and paid trials on specific revisions. A live Astra
-smoke test covered the shared stream path and local verification before
-and after a file edit. The six-task baseline predates these changes.
+terminal exercises and paid trials on specific revisions. It covers live
+concurrent work on two small projects and split input during a tab change.
+The six-task baseline predates these changes.
 
 The [remaining questions](GAPS.md) include cross-provider interruption,
 filesystem durability and context retrieval cost. Git comparisons omit
