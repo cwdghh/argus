@@ -191,7 +191,9 @@ escape; `cleanup_uncertain` means even the bounded close did not settle. This
 is process control, not a sandbox. A capped live output preview reaches the
 TUI footer. When output exceeds the 1 MB in-memory preview, private stdout and
 stderr artifacts retain up to 8 MB combined; `artifactTruncated` identifies a
-larger stream, and `artifactError` identifies a failed artifact write. A file
+larger stream, and `artifactError` identifies a failed artifact write. Each
+clipped stream also retains a final 16 KiB window (`stdoutTail`, `stderrTail`)
+for diagnostics beyond the capture limit. A file
 write failure does not stop pipe draining or change the observed command exit.
 Named sessions keep artifacts with their private session directory and remove
 them on session deletion; unnamed headless runs use the general private temp
@@ -228,8 +230,11 @@ exits non-zero.
   for the model to interpret and report its result.
 - `ARGUS_MAX_TOOL_RESULT_CHARS` bounds each serialized result.
   `ARGUS_MAX_TURN_TOOL_RESULT_CHARS` bounds their cumulative size in one active
-  turn. Oversized results retain a bounded tail preview and spill their full
-  serialized payload to an owner-private JSON file. Named sessions keep this
+  turn. Oversized results spill their full serialized payload to an owner-private
+  JSON file. The shell preview labels each stream and samples its beginning
+  and end, folding groups of four or more identical adjacent lines. Other
+  tools retain a serialized tail. The character cap can further trim the
+  start of the preview. Exit status always comes from execution. Named sessions keep this
   file in their artifact directory; unnamed runs use `ARGUS_HOME/tmp`. Error
   results retain a bounded failure reason in their top-level message. The
   `fullPath` pointer is included when it fits; `nextOffset` and shell

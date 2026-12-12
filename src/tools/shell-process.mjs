@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { argusHome } from "../config.mjs";
 
 const PREVIEW_BYTES = 1024 * 1024;
-const STDERR_TAIL_BYTES = 64 * 1024;
+const TAIL_BYTES = 16 * 1024;
 const ARTIFACT_BYTES = 8 * 1024 * 1024;
 const STOP_GRACE_MS = 500;
 const CLEANUP_WAIT_MS = 2_000;
@@ -79,7 +79,8 @@ export async function runShell(command, { cwd, signal, timeoutMs = 60_000, onOut
     const lastLiveAt = { stdout: 0, stderr: 0 };
     let capturedBytes = 0;
     let outputTruncated = false;
-    let stderrTail = Buffer.alloc(0);
+    const tails = { stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
+    const clipped = new Set();
     const artifactChunks = { stdout: [], stderr: [] };
     let artifactBytes = 0;
     let artifactTruncated = false;
@@ -114,7 +115,8 @@ export async function runShell(command, { cwd, signal, timeoutMs = 60_000, onOut
         }
       }
       const parsed = extractCwd(previews.stderr, marker);
-      const tailCwd = parsed.cwd ?? extractCwd(stderrTail.toString("utf8"), marker).cwd;
+      const lastStderr = extractCwd(tails.stderr.toString("utf8"), marker);
+      const tailCwd = parsed.cwd ?? lastStderr.cwd;
       const termination = forced ? "cleanup_uncertain" : stopCause ?? (spawnError ? "spawn_error" : "completed");
       const result = {
         stdout: previews.stdout,
@@ -125,6 +127,9 @@ export async function runShell(command, { cwd, signal, timeoutMs = 60_000, onOut
         outputTruncated,
       };
       if (outputTruncated) {
+        // Keep the actual end of each clipped stream even beyond the artifact cap.
+        if (clipped.has("stdout")) result.stdoutTail = tails.stdout.toString("utf8");
+        if (clipped.has("stderr")) result.stderrTail = lastStderr.stderr;
         result.artifactTruncated = artifactTruncated;
         try { result.artifact = await saveOutputArtifact(artifactChunks, marker, artifactDir); }
         catch { result.artifactError = true; }
@@ -187,16 +192,17 @@ export async function runShell(command, { cwd, signal, timeoutMs = 60_000, onOut
             lastLiveAt[name] = Date.now();
           }
         }
-        if (name === "stderr") {
-          stderrTail = Buffer.concat([stderrTail, chunk]).subarray(-STDERR_TAIL_BYTES);
-        }
+        tails[name] = Buffer.concat([tails[name], chunk]).subarray(-TAIL_BYTES);
         const remaining = PREVIEW_BYTES - capturedBytes;
         const captured = chunk.subarray(0, Math.max(0, remaining));
         if (captured.length > 0) {
           previews[name] += decoders[name].write(captured);
           capturedBytes += captured.length;
         }
-        if (captured.length < chunk.length) outputTruncated = true;
+        if (captured.length < chunk.length) {
+          outputTruncated = true;
+          clipped.add(name);
+        }
       });
     }
     child.on("error", (error) => { spawnError = error; });

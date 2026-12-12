@@ -138,6 +138,12 @@ const SHOWING_HINT = /\n?\[Showing lines \d+-\d+ of \d+\. Use offset=\d+ to cont
 
 export function previewResult(result, { maxLines = PREVIEW_MAX_LINES, maxChars = PREVIEW_MAX_CHARS } = {}) {
   if (!result) return "";
+  if (result.truncated && result.termination && result.preview) {
+    const lines = result.preview.split("\n");
+    const tail = lines.slice(-maxLines).join("\n");
+    const prefix = lines.length > maxLines || tail.length > maxChars ? "…\n" : "";
+    return prefix + tail.slice(-(maxChars - prefix.length));
+  }
   const errorOutput = result.error
     ? [
       result.stdout ? `stdout:\n${result.stdout}` : null,

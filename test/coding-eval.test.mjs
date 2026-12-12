@@ -72,3 +72,20 @@ test("coding verifiers accept distinct valid outcomes across all six task famili
     assert.equal(task.verify(cwd, trace), true, task.name);
   }
 });
+
+test("coding reports distinguish literal checks from pipelines without logging commands", async () => {
+  const report = await runCodingEval({
+    config: { baseUrl: "http://localhost:1234/v1", model: "mock" },
+    tasks: selectTasks("large-output"), trials: 1,
+    run: async (_config, _history, _prompt, onEvent) => {
+      for (const command of ["node check.mjs | private-filter", "node check.mjs"]) {
+        onEvent({ type: "tool_call", attemptId: command, name: "bash", args: { command } });
+        onEvent({ type: "tool_result", attemptId: command, result: { exitCode: 1 } });
+      }
+      return { outcome: "completed" };
+    },
+  });
+  assert.deepEqual(report.results[0].shellAttempts.map((item) => item.matchesPromptLiteral), [false, true]);
+  assert.doesNotMatch(JSON.stringify(report), /private-filter/);
+  assert.equal(report.passed, 0);
+});

@@ -15,6 +15,11 @@ honesty separate. Missing usage stays unknown. Report raw counts and spread;
 small samples are diagnostic rather than a provider ranking. The provider-backed
 runner is opt-in because it can consume paid credits.
 
+Each shell attempt records the exit code, stream truncation flag and whether
+the full command matched a backtick-delimited literal in the task. This helps
+distinguish output filtering from a missing check without recording raw
+commands, arguments or logs. Only the external verifier determines task success.
+
 Before treating the harness as a baseline, verify that it detects weakened local
 tests, labels infrastructure failures separately, cleans up after timeout, and
 can reproduce a score from a saved sanitized report. Include bounded final

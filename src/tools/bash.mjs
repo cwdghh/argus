@@ -26,7 +26,8 @@ export const bashTool = {
     description:
       "Run one shell command for search, listing, environment inspection, builds, tests, or other CLI work. " +
       "Do not use shell commands to read, create, or edit text files when read/write/edit applies. " +
-      "Returns bounded stdout/stderr and a separate exit status; excess output is truncated while execution continues. " +
+      "Run requested checks verbatim, even when noisy. Argus limits output and saves diagnostics, so avoid piping " +
+      "or redirecting checks just to shorten them. Returns bounded stdout/stderr and a separate exit status. " +
       "A reported final cwd becomes the working directory for later tools. The timeout is 60 seconds. " +
       "A best-effort destructive-command backstop requires approval.",
     parameters: {

@@ -8,6 +8,20 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ Noisy command diagnostics
+
+- Kept both stream endings beyond the shell preview limit. Oversized shell
+  results now show a compact head and tail with repeated lines folded.
+  Clarified verbatim checks in the shell description. Added per-attempt exit,
+  truncation and literal-match observations to E0 without changing its tasks
+  or verifiers.
+- `npm run verify` passed (101 modules, 19 documents, 420/420 tests).
+  Three paid large-output repeats on Astra xhigh ran both checks verbatim
+  and passed 3/3. The first tool result was 909 serialized characters in
+  each run. Reported input plus output totaled 10,114–10,387 tokens per
+  trial, compared with 67,425 on the earlier passing large-output trial.
+  Separate requests and a small sample limit this comparison.
+
 #### 2026-12-13 — ✅ Verification and offline review
 
 - Added required exact checks alongside passive labels, a separate unmet

@@ -83,6 +83,10 @@ export async function runCodingEval({ config, tasks = codingTasks, trials = 3, t
           result = await run(config, [], task.prompt, (event) => {
             if (event.type === "tool_call") {
               const attempt = { tool: event.name, exitCode: null, outputTruncated: false, error: null };
+              if (event.name === "bash") {
+                attempt.matchesPromptLiteral = typeof event.args?.command === "string" &&
+                  task.prompt.includes("\x60" + event.args.command + "\x60");
+              }
               trace.push(attempt);
               attempts.set(event.attemptId, attempt);
             } else if (event.type === "tool_result") {
@@ -109,6 +113,9 @@ export async function runCodingEval({ config, tasks = codingTasks, trials = 3, t
           infrastructureError,
           elapsedMs: Date.now() - started,
           toolCalls: trace.map((item) => item.tool),
+          shellAttempts: trace.filter((item) => item.tool === "bash").map(
+            ({ exitCode, outputTruncated, matchesPromptLiteral }) => ({ exitCode, outputTruncated, matchesPromptLiteral })
+          ),
           toolFailures: trace.filter((item) => item.error).length,
           requestUsage: result?.requestUsage?.totals ?? null,
         });

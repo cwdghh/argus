@@ -1,3 +1,5 @@
+import { runShell } from "../src/tools/shell-process.mjs";
+import { previewResult } from "../src/format.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
@@ -65,4 +67,25 @@ test("bounding large shell output retains its observed exit and truncation facts
   assert.equal(result.outputTruncated, true);
   assert.equal(result.truncated, true);
   assert.ok(JSON.stringify(result).length <= 700);
+});
+
+test("noisy shell checks retain both stream ends without filling the next request", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "argus-stream-tail-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const command = "node -e \"process.stdout.write('BEGIN\\n' + 'noise\\n'.repeat(200000) + 'LAST\\n', () => { " +
+    "process.stderr.write('actual failure\\n'); process.exitCode = 7; });\"";
+  const original = await runShell(command, { cwd: root, artifactDir: root });
+  const result = await boundToolResult(original, 50_000, root);
+  assert.equal(result.exitCode, 7);
+  assert.equal(result.termination, "completed");
+  assert.equal(result.error, true);
+  assert.equal(result.outputTruncated, true);
+  assert.equal(result.truncated, true);
+  assert.ok(JSON.stringify(result).length < 2_000);
+  assert.match(result.preview, /BEGIN.*identical lines omitted.*LAST.*actual failure/s);
+  assert.doesNotMatch(result.preview, /__ARGUS_CWD/);
+  assert.match(previewResult(result), /actual failure/);
+  assert.deepEqual(JSON.parse(await readFile(result.fullPath, "utf8")), original);
+  assert.equal(await readFile(result.artifact.stderr, "utf8"), "actual failure\n");
+  assert.match(await readFile(result.artifact.stdout, "utf8"), /LAST\n$/);
 });

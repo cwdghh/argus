@@ -3,13 +3,35 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { argusHome } from "../config.mjs";
 
+// Show useful diagnostics from both streams without spending the entire
+// model budget on a repeated line. Keep exact data in the private spill.
+function shellPreview(result) {
+  const pieces = [];
+  for (const stream of ["stdout", "stderr"]) {
+    const text = result[stream] ?? "";
+    const tail = result[stream + "Tail"];
+    if (!text && !tail) continue;
+    const preview = tail != null || text.length > 6_000
+      ? text.slice(0, 1_500) + "\n… [output omitted] …\n" + (tail ?? text).slice(-4_500)
+      : text;
+    pieces.push(stream + ":");
+    const lines = preview.split("\n");
+    for (let i = 0; i < lines.length;) {
+      let end = i + 1;
+      while (end < lines.length && lines[end] === lines[i]) end++;
+      if (end - i > 3) pieces.push(lines[i], `… [${end - i - 1} identical lines omitted]`);
+      else pieces.push(...lines.slice(i, end));
+      i = end;
+    }
+  }
+  return pieces.join("\n");
+}
+
 /**
  * Keep any tool—present or future—from flooding the next model request.
  *
- * Truncation is tail-first: the last chunk of the serialized result is kept
- * (the part a failing build's error shows up in), and the full output is
- * spilled to a tmp file whose path rides in the result so the model can read
- * any range of it with the read tool instead of guessing from a head slice.
+ * Keep a diagnostic shell preview or the serialized tail of other results.
+ * Spill the complete tool payload separately so preview reduction is reversible.
  */
 export async function boundToolResult(result, maxChars = 50_000, artifactDir = null) {
   let serialized;
@@ -49,7 +71,8 @@ export async function boundToolResult(result, maxChars = 50_000, artifactDir = n
     : null;
   const message = sourceMessage ? `${sourceMessage}; ${overflowMessage}` : overflowMessage;
 
-  // Previews are JSON fragments, so embedding them re-escapes quotes/backslashes
+  const preview = result?.termination && typeof result.stdout === "string" ? shellPreview(result) : serialized;
+  // Embedding previews re-escapes quotes/backslashes
   // and inflates the payload beyond a naive character count — binary-search the
   // largest tail that truly fits rather than trusting arithmetic. Dropping a
   // context field frees room and the search re-runs larger.
@@ -67,11 +90,11 @@ export async function boundToolResult(result, maxChars = 50_000, artifactDir = n
   for (;;) {
     const base = skeleton();
     let lo = 0;
-    let hi = Math.min(serialized.length, maxChars);
+    let hi = Math.min(preview.length, maxChars);
     let best = null;
     while (lo <= hi) {
       const mid = Math.floor((lo + hi) / 2);
-      const candidate = mid === 0 ? { ...base, preview: "" } : { ...base, preview: serialized.slice(-mid) };
+      const candidate = mid === 0 ? { ...base, preview: "" } : { ...base, preview: preview.slice(-mid) };
       if (JSON.stringify(candidate).length <= maxChars) {
         best = candidate;
         lo = mid + 1;
