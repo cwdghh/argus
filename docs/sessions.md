@@ -33,6 +33,11 @@ lists are historical data and cannot grant permissions on resume.
 Metadata may appear between run records. Journal sequences count only
 `run_start`, `checkpoint`, and `run_end`. Timing blocks may carry outcome,
 request usage, tool attempts, model and designated verification evidence.
+Timing `usage` records the latest reported prompt and its own output from
+0.5.0. When available, `requestUsage.attempts` supplies that pair on resume,
+including for older files whose display usage mixed several requests.
+Files without attempts retain the legacy estimate. `requestUsage.totals`
+covers all reports in the turn. A missing usage report is not a zero.
 New evidence includes successful file tool actions and a required flag for
 checks. Missing flags in old sessions imply observation only. New workspace
 fingerprints add component hashes for the root, HEAD, status, unstaged diff,

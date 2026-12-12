@@ -33,6 +33,7 @@
  *   /help             show local commands
  *   @ / slash        live suggestions; Up/Down + Tab to pick, Esc to dismiss
  */
+import { lastRequestUsage } from "./agent/usage.mjs";
 import { appendBlock } from "./transcript.mjs";
 import { themeRevision, detectedTheme, themePreference } from "./theme.mjs";
 import { Editor } from "./tui/editor.mjs";
@@ -120,14 +121,13 @@ export class MinimalTui {
     this.now = opts.now ?? Date.now;
     this.activityStartedAt = null;
     this.lastTurnDurationMs = [...this.blocks].reverse().find((block) => block.kind === "timing")?.durationMs ?? null;
-    this.lastTurnUsage = [...this.blocks].reverse().find((block) => block.kind === "timing")?.usage ?? null;
+    this.lastTurnUsage = lastRequestUsage(this.blocks.findLast((block) => block.kind === "timing"));
     this.lastClockTick = -1;
     // The tool currently running (undefined when none), for the footer's
     // active-tool line — separate from the turn-level spinner timer.
     this.activeTool = null;
     this.activeToolStartedAt = null;
-    // Cumulative token usage for the active turn (real provider counts, not a
-    // char estimate). Reset at the start of each turn in submit().
+    // Last known request in the active turn.
     this.turnUsage = null;
     // Editor row count from the last rendered frame, used by scrolling
     // helpers between frames (the layout pass computes the exact value).
@@ -322,7 +322,7 @@ export class MinimalTui {
     this.blocks = [...(next.blocks ?? []), { kind: "result", ok: true, summary }];
     this._renderStamp++;
     this.lastTurnDurationMs = [...(next.blocks ?? [])].reverse().find((block) => block.kind === "timing")?.durationMs ?? null;
-    this.lastTurnUsage = [...(next.blocks ?? [])].reverse().find((block) => block.kind === "timing")?.usage ?? null;
+    this.lastTurnUsage = lastRequestUsage(this.blocks.findLast((block) => block.kind === "timing"));
     this.editor.history = next.prompts ?? userPrompts(this.history);
     if (retry) this.editor.history.push(retry.text);
     this.editor.historyIndex = -1;

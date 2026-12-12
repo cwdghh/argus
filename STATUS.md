@@ -14,7 +14,7 @@ define the scope. This checkout runs directly on Node. The package is private.
   execution and session publication path. A failed save leaves the synced
   prefix available for recovery.
 - [Local review](README.md#review-later) connects past turns, shows reported
-  usage and compares a verified handoff with the selected working tree.
+  usage from the request ledger and compares a verified handoff with the selected working tree.
 - [Concurrent conversations](README.md#work-on-several-projects) run within
   one terminal. Saved sessions reject stale writers before the next request.
 - The [terminal display](README.md#terminal-display) supports compact and

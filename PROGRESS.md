@@ -8,6 +8,18 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.5.0 · Reconcile context and request usage
+
+- Separated the last request from summed turn usage across execution and
+  replay. Preserved usage on failed terminal events and stopped treating
+  missing optional counts as zero. Invalid or inconsistent counts cannot
+  produce a complete total.
+- Rechecked the six synthetic paid turns from 0.3.0–0.4.2. The previous
+  total of 28,415 tokens stands. The order repair's last request reported
+  1,711 tokens while the old compaction signal was 1,825.
+- `npm run verify` passed 498 tests and the offline installation check.
+  No additional provider calls.
+
 #### 2026-12-13 — ✅ 0.4.4 · Keep split pastes together across asynchronous focus
 
 - A fresh 0.4.3 install trial reproduced a paste spanning a delayed /open

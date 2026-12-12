@@ -163,6 +163,11 @@ satisfy a requirement. Later edits invalidate earlier checks.
 
 ### Review later
 
+The footer's arrows show the latest reported request input and output.
+`/status` separates that context from the sum of all reported requests.
+Cache reads and writes are input details. Reasoning tokens are included in
+output. A partial count means the provider reports could not be reconciled.
+
 `--trail` lists numbered turns, continuations, outcomes and reported usage.
 `--review` reads the latest turn or one selected by `--turn N`. Both work
 without a key and accept `--json`. To see if the same code is still present,

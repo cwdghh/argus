@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createMockServer } from "./helpers/mock-llm.mjs";
 import { runTurn } from "../src/agent.mjs";
 import { executeToolCall } from "../src/agent/tool-call.mjs";
-import { accumulateUsage, reportedRequestUsage, totalReportedUsage } from "../src/agent/usage.mjs";
+import { lastRequestUsage, reportedRequestUsage, totalReportedUsage } from "../src/agent/usage.mjs";
 import { canonicalToolCall } from "../src/agent/turn-state.mjs";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -75,7 +75,7 @@ test("a late stop keeps a completed reply but prevents pending tool dispatch", a
   assert.equal(existsSync(join(dir, "should-not-run")), false);
 });
 
-test("multi-step usage reports the largest context, never a per-step sum", async (t) => {
+test("multi-step usage separates the last request from all reported tokens", async (t) => {
   const srv = await createMockServer((i) => {
     if (i === 0) {
       return [
@@ -94,12 +94,9 @@ test("multi-step usage reports the largest context, never a per-step sum", async
     if (e.type === "usage") seen.push(e.usage);
   });
   assert.equal(finalText, "done");
-  // The second request's prompt (130) already includes the first request's
-  // context, so 100 + 130 = 230 would count the shared history twice. The
-  // accumulated prompt is the largest context sent; only completion sums.
   assert.equal(usage.prompt_tokens, 130);
-  assert.equal(usage.completion_tokens, 35); // 10 + 25
-  assert.equal(usage.total_tokens, 165); // 130 + 35
+  assert.equal(usage.completion_tokens, 25);
+  assert.equal(usage.total_tokens, 155);
   assert.equal(requestUsage.attempts.length, 2);
   assert.notEqual(requestUsage.attempts[0].id, requestUsage.attempts[1].id);
   assert.deepEqual(requestUsage.attempts.map((attempt) => attempt.usage.prompt_tokens), [100, 130]);
@@ -108,8 +105,8 @@ test("multi-step usage reports the largest context, never a per-step sum", async
   assert.equal(requestUsage.totals.complete, true);
   assert.equal(toolAttempts.length, 1);
   assert.match(toolAttempts[0].id, new RegExp(`^${runId}:tool:`));
-  assert.deepEqual(seen[0], { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110, reasoning_tokens: 0, cached_tokens: 0, cache_creation_input_tokens: 0 });
-  assert.deepEqual(seen[1], { prompt_tokens: 130, completion_tokens: 35, total_tokens: 165, reasoning_tokens: 0, cached_tokens: 0, cache_creation_input_tokens: 0 });
+  assert.deepEqual(seen, requestUsage.attempts.map((a) => a.usage));
+  assert.equal(requestUsage.totals.total_tokens, 265);
 });
 
 test("an interrupted turn records only the steps that reported usage", async (t) => {
@@ -136,7 +133,7 @@ test("an interrupted turn records only the steps that reported usage", async (t)
   ac.abort();
   const res = await p;
   assert.equal(res.outcome, "interrupted");
-  assert.deepEqual(res.usage, { prompt_tokens: 100, completion_tokens: 12, total_tokens: 112, reasoning_tokens: 0, cached_tokens: 0, cache_creation_input_tokens: 0 });
+  assert.deepEqual(res.usage, reportedRequestUsage({ prompt_tokens: 100, completion_tokens: 12, total_tokens: 112 }));
   assert.equal(res.requestUsage.attempts.length, 2);
   assert.equal(res.requestUsage.attempts[0].usage.prompt_tokens, 100);
   assert.equal(res.requestUsage.attempts[1].usage, null);
@@ -378,31 +375,16 @@ test("executeToolCall: a bash cd updates the returned cwd", async () => {
   rmSync(tmp, { recursive: true, force: true });
 });
 
-test("accumulateUsage never counts shared context more than once", () => {
-  assert.equal(accumulateUsage(null, null), null);
-  assert.equal(accumulateUsage(null, { prompt_tokens: "nope" }), null);
-  const a = accumulateUsage(null, {
-    prompt_tokens: 10,
-    completion_tokens: 5,
-    total_tokens: 15,
-    completion_tokens_details: { reasoning_tokens: 2 },
-    prompt_tokens_details: { cached_tokens: 3 },
-  });
-  assert.deepEqual(a, { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15, reasoning_tokens: 2, cached_tokens: 3, cache_creation_input_tokens: 0 });
-
-  // The second request re-sends the same 10-token context plus 80 new tokens.
-  // `prompt_tokens` stays at the largest context sent (never the sum, which
-  // would count the shared history once per model step); only `completion`
-  // accumulates, since each step's output tokens are distinct.
-  const b = accumulateUsage(a, { prompt_tokens: 90, completion_tokens: 95, total_tokens: 185 });
-  assert.deepEqual(b, { prompt_tokens: 90, completion_tokens: 100, total_tokens: 190, reasoning_tokens: 2, cached_tokens: 3, cache_creation_input_tokens: 0 });
-
-  // Even a request whose prompt does not grow leaves the running context
-  // untouched — the re-sent history is never counted repeatedly.
-  const c = accumulateUsage(b, { prompt_tokens: 90, completion_tokens: 10, total_tokens: 100 });
-  assert.deepEqual(c, { prompt_tokens: 90, completion_tokens: 110, total_tokens: 200, reasoning_tokens: 2, cached_tokens: 3, cache_creation_input_tokens: 0 });
-  // A call with no reasoning/cached fields leaves those totals unchanged.
-  assert.equal(c.reasoning_tokens + c.cached_tokens, 5);
+test("last request can shrink, while attempt totals include repeated input and distinct outputs", () => {
+  const attempts = [
+    { usage: reportedRequestUsage({ prompt_tokens: 100, completion_tokens: 5, total_tokens: 105,
+      completion_tokens_details: { reasoning_tokens: 2 }, prompt_tokens_details: { cached_tokens: 3 } }) },
+    { usage: reportedRequestUsage({ prompt_tokens: 90, completion_tokens: 10, total_tokens: 100 }) },
+  ];
+  assert.equal(lastRequestUsage({ requestUsage: { attempts } }).prompt_tokens, 90);
+  assert.deepEqual(totalReportedUsage(attempts), { prompt_tokens: 190, completion_tokens: 15, total_tokens: 205,
+    cached_tokens: 3, reasoning_tokens: 2, cache_creation_input_tokens: null, complete: true });
+  assert.equal(lastRequestUsage({ usage: attempts[0].usage }), attempts[0].usage);
 });
 
 test("request accounting keeps missing reports unknown", () => {
@@ -462,4 +444,28 @@ test("step notices count down on the wire without modifying history or the next 
   assert.doesNotMatch(JSON.stringify(run.messages), /argusStepNotice|Argus runtime/);
   await runTurn(config(srv), run.messages, "next");
   assert.doesNotMatch(JSON.stringify(requests[2]), /argusStepNotice|Argus runtime/);
+});
+
+test("Responses failure keeps the provider counts even when no final message exists", async (t) => {
+  const srv = await createMockServer(() => [{ type: "response.failed", response: {
+    error: { message: "failed" }, usage: { input_tokens: 20, output_tokens: 3, total_tokens: 23,
+      input_tokens_details: { cached_tokens: 12, cache_write_tokens: 5 },
+      output_tokens_details: { reasoning_tokens: 2 } },
+  } }], { protocol: "responses" });
+  t.after(() => srv.close());
+  const result = await runTurn({ ...config(srv), apiStyle: "responses", maxRetries: 0 }, [], "go");
+  assert.equal(result.outcome, "failed");
+  assert.equal(result.requestUsage.attempts.length, 1);
+  assert.deepEqual(result.requestUsage.totals, { prompt_tokens: 20, completion_tokens: 3,
+    total_tokens: 23, reasoning_tokens: 2, cached_tokens: 12, cache_creation_input_tokens: 5, complete: true });
+});
+
+test("inconsistent, unsafe and missing usage never assert complete totals", () => {
+  assert.equal(totalReportedUsage([]).complete, false);
+  assert.equal(reportedRequestUsage({ total_tokens: Number.MAX_SAFE_INTEGER + 1 }), null);
+  assert.equal(reportedRequestUsage({ completion_tokens: -1, prompt_tokens: 2.5 }), null);
+  const usage = reportedRequestUsage({ prompt_tokens: 1, completion_tokens: 3, total_tokens: 3 });
+  assert.equal(totalReportedUsage([{ usage }]).complete, false);
+  const huge = { usage: { prompt_tokens: Number.MAX_SAFE_INTEGER, completion_tokens: 0, total_tokens: Number.MAX_SAFE_INTEGER } };
+  assert.equal(totalReportedUsage([huge, huge, huge]).total_tokens, null);
 });

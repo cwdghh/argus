@@ -4,6 +4,7 @@
  * streaming thinking/assistant text, tool calls and results, turn timing, and
  * errors. Pure functions: given a block and a width, return lines.
  */
+import { lastRequestUsage } from "../agent/usage.mjs";
 import { formatDuration, formatTokens, toolLabel } from "../format.mjs";
 import { dispWidth, styleText, truncateEnd, wrap } from "./renderers.mjs";
 import { markdownLines, renderSimple } from "./markdown.mjs";
@@ -109,7 +110,7 @@ export function blockLines(block, width) {
     }
     case "timing": {
       const label = "  ◷ " + block.summary;
-      const usage = formatTokens(block.usage);
+      const usage = formatTokens(lastRequestUsage(block));
       const short = usage?.split(" ").slice(0, 2).join(" ");
       const suffix = [usage, short].find((text) => text && dispWidth(label + " · " + text) <= width);
       return [styleText(truncateEnd(label + (suffix ? " · " + suffix : ""), width), { fg: theme.dim })];

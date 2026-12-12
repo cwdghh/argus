@@ -52,7 +52,7 @@ test("resumed /status separates the latest turn's request total from context usa
   });
   await tui.runCommand("/status");
   const text = tui.blocks.at(-1).text;
-  assert.match(text, /^- Last turn: 2\.7s \(↑130 ↓35\)$/m);
+  assert.match(text, /^- Last turn: 2\.7s \(last request ↑130 ↓25\)$/m);
   assert.match(text, /^- Reported tokens \(last turn, across requests\): 265$/m);
   assert.match(text, /^- Context: 130 \//m);
   assert.doesNotMatch(text, /999/);

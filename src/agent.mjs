@@ -10,7 +10,7 @@ import { createToolState } from "./tool-state.mjs";
 import { buildRequestBody } from "./llm.mjs";
 import { runModelStep, withStepNotice } from "./agent/model-step.mjs";
 import { executeToolCall } from "./agent/tool-call.mjs";
-import { accumulateUsage, reportedRequestUsage, totalReportedUsage } from "./agent/usage.mjs";
+import { reportedRequestUsage, totalReportedUsage } from "./agent/usage.mjs";
 import { canonicalToolCall, detectCallLoop, LOOP_WINDOW, protocolSafeMessages, stableStringify } from "./agent/turn-state.mjs";
 import { createEvidence, verificationPrompt } from "./agent/evidence.mjs";
 import { workspaceFingerprint } from "./agent/workspace.mjs";
@@ -105,10 +105,7 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
   const turnMessages = [{ role: "user", content: userMessage }];
   onEvent({ type: "user", text: userMessage });
 
-  // Cumulative token usage across all model calls in this turn. Providers
-  // return per-request usage (prompt + completion tokens); accumulateUsage
-  // keeps the largest prompt and sums completions for the turn display.
-  // `null` until the first model call reports usage.
+  // Most recently observed prompt and its own output. Attempt totals live separately.
   let usage = null;
 
   const emit = (event) => {
@@ -119,16 +116,17 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
     if (event.type === "request_attempt") {
       requestAttempts.push({ id: event.attemptId, modelStepId: `${runId}:step:${steps}`, model: event.model, usage: null });
     } else if (event.type === "request_usage") {
-      const attempt = requestAttempts.find((entry) => entry.id === event.attemptId);
-      if (attempt) attempt.usage = reportedRequestUsage(event.usage);
+      const attempt = requestAttempts.at(-1);
+      const report = reportedRequestUsage(event.usage);
+      if (attempt && attempt.id === event.attemptId && report) {
+        attempt.usage = report;
+        if (report.prompt_tokens != null) {
+          usage = report;
+          onEvent({ type: "usage", usage });
+        }
+      }
     }
     onEvent(event);
-  };
-  const recordStepUsage = (attemptId, stepUsage) => {
-    const attempt = requestAttempts.find((entry) => entry.id === attemptId);
-    if (attempt) attempt.usage = reportedRequestUsage(stepUsage);
-    usage = accumulateUsage(usage, stepUsage);
-    emit({ type: "usage", usage });
   };
   const preservePartial = (partial) => {
     if (!partial?.text && !partial?.reasoning) return null;
@@ -220,10 +218,9 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
           message: `agent stopped before sending ${body.length} characters; the active request exceeds the ${maxRequestChars}-character context safety limit`,
         });
       }
-      const { message: reply, finishReason, usage: stepUsage, attemptId, aborted, partial } = await runModelStep(
+      const { message: reply, finishReason, aborted, partial } = await runModelStep(
         config, body, { onEvent: emit, signal, stepRetries }
       );
-      recordStepUsage(attemptId, stepUsage);
       await flushSnapshot();
 
       // Partial tool arguments are diagnostic only. Keep observed text once.

@@ -279,10 +279,10 @@ measured characters provide the fallback. Per-result, active-turn, and full
 request limits bound further growth. The digest is lossy and is not an exact
 request replay or semantic guarantee. Mid-run reduction remains open.
 
-Turn display usage keeps the largest reported prompt and sums completion/reasoning
-counts across steps. Cached counts use the largest reported share. These are
-context/output display metrics, not billing totals for repeated requests. The
-request ledger separately sums reported counts from each actual request attempt;
-missing reports remain unknown and totals do not estimate charges. The footer
-uses the latest provider prompt count available; compaction uses the previous
-turn's display usage through `nextContextTokens()`.
+The context meter uses the latest reported request input. Compaction adds
+only that request's own completion, since prior outputs are already part
+of subsequent inputs. The request ledger separately sums each network
+attempt once. Updated reports replace earlier deltas for the same attempt.
+Reasoning and cache counts describe subsets of output and input. Missing
+counts stay unknown. Missing, inconsistent or unsafe core counts mark
+totals incomplete. See [session compatibility](sessions.md).

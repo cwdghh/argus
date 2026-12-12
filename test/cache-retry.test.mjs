@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { runTurn } from "../src/agent.mjs";
 import { buildBody, buildRequestBody } from "../src/llm.mjs";
-import { accumulateUsage } from "../src/agent/usage.mjs";
+import { reportedRequestUsage, totalReportedUsage } from "../src/agent/usage.mjs";
 import { runHeadless } from "../src/headless.mjs";
 import { createMockServer } from "./helpers/mock-llm.mjs";
 
@@ -84,17 +84,19 @@ test("contextCache stamps the system + newest message only, never intermediate o
 });
 
 test("cache creation tokens are accumulated alongside cached reads", () => {
-  const u = accumulateUsage(null, {
-    prompt_tokens: 1600,
+  const u = reportedRequestUsage({
+    prompt_tokens: 3200,
     completion_tokens: 100,
-    total_tokens: 1700,
+    total_tokens: 3300,
     prompt_tokens_details: { cache_creation_input_tokens: 1605, cached_tokens: 1500 },
   });
   assert.equal(u.cache_creation_input_tokens, 1605);
   assert.equal(u.cached_tokens, 1500);
-  // A later, smaller creation does not pull the running total back down.
-  const v = accumulateUsage(u, { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 });
-  assert.equal(v.cache_creation_input_tokens, 1605);
+  const later = reportedRequestUsage({ prompt_tokens: 10, completion_tokens: 5, total_tokens: 15,
+    prompt_tokens_details: { cache_write_tokens: 5, cached_tokens: 0 } });
+  const v = totalReportedUsage([{ usage: u }, { usage: later }]);
+  assert.equal(v.cache_creation_input_tokens, 1610);
+  assert.equal(v.cached_tokens, 1500);
 });
 
 test("HTTP 429 insufficient-quota retries on its own budget, independent of ARGUS_MAX_RETRIES", async (t) => {

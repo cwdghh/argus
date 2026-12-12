@@ -49,6 +49,7 @@ import {
   buildResponsesBody,
   createResponsesStreamState,
   foldResponsesEvent,
+  toChatUsage,
 } from "./responses.mjs";
 
 /**
@@ -357,9 +358,11 @@ export async function* streamModel(config, body, { signal, onEvent }) {
     if (item.kind === "aborted") { aborted = true; break; }
     if (item.kind === "sentinel") { sentinel = true; break; }
     attemptId = item.attemptId;
+    // Preserve usage even when this very frame fails protocol validation.
+    const report = adapter === responses ? toChatUsage(item.json.response?.usage) : item.json.usage;
+    if (report) yield { type: "usage_report", attemptId, usage: report };
     const folded = adapter.fold(state, item.json);
     state = folded.state;
-    if (folded.usageReport) yield { type: "usage_report", attemptId, usage: folded.usageReport };
     yield* folded.events;
     // Chat can send a final usage chunk after finish_reason.
     if (adapter === responses && state.finishReason) break;

@@ -33,15 +33,8 @@ export function compactBudgetTokens() {
   return COMPACT_DEFAULTS.compactAtTokens;
 }
 
-/**
- * The compaction signal, from the last turn's provider-reported usage: the
- * largest prompt sent plus that turn's summed completions. For a single-step
- * turn this is exactly what the next request re-sends (prompt + the one
- * reply). For a multi-call turn the tool-call arguments are counted twice
- * (they are inside the prompt as well as the completions), a small, safe
- * over-count — compaction fires early, never late. Returns null when no
- * request has reported usage yet.
- */
+/** Proxy for the next context: the last observed request plus its own reply.
+ * Earlier tool calls already occur in that prompt. */
 export function nextContextTokens(usage) {
   if (!usage || !Number.isFinite(usage.prompt_tokens)) return null;
   const completion = Number.isFinite(usage.completion_tokens) ? usage.completion_tokens : 0;

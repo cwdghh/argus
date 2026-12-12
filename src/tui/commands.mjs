@@ -109,7 +109,7 @@ export const COMMANDS = [
           `- Next turn: ${tui.verifyCommands.length} required checks, ${tui.checkCommands.length} optional\n` +
           (tui.config.readOnlyRoot ? `- Read-only root: \`${tui.config.readOnlyRoot}\`\n` : "") +
           `- Last turn: ${tui.lastTurnDurationMs == null ? "none yet" : formatDuration(tui.lastTurnDurationMs)}` +
-          `${tui.lastTurnUsage ? ` (${formatTokens(tui.lastTurnUsage)})` : ""}\n` +
+          `${formatTokens(tui.lastTurnUsage) ? ` (last request ${formatTokens(tui.lastTurnUsage)})` : ""}\n` +
           (reported == null ? "" : `- Reported tokens (last turn, across requests): ${reported}\n`) +
           `- Context: ${ctx == null ? "—" : formatChars(ctx)} / ${formatChars(ctxBudget)} tokens (${ctxRatio}%)\n` +
           `- Turns: ${turns}\n` +
