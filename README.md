@@ -92,7 +92,8 @@ from 1 to 9, or press Ctrl+T twice to jump to the next tab. In the picker,
   two saved projects with `argus --open 前端 --open 后端`. This opens the
   first tab in front and starts no requests.
 - `/tabs` opens the same picker. `/close` closes the current idle tab.
-  `/exit` leaves the app once other tabs have finished and have no drafts.
+  `/exit` waits for you to settle other tabs and queued checks. Use
+  `/verify clear` or `/check clear` to discard an unused check in its tab.
   Drafts and the open tab list live in memory. Reopen saved work by name.
 - `/new` and `/resume` replace the current conversation. Use a distinct name
   per task. If another terminal committed first, use `/resume <name>`.
@@ -102,7 +103,8 @@ from 1 to 9, or press Ctrl+T twice to jump to the next tab. In the picker,
   conversation in the same folder.
 
 When a switch and more typing arrive together, review the held draft
-before sending it. If the destination already has a draft or is waiting
+before sending it. If the switch fails, the original tab stays selected
+and the held text is available through ↑. If the destination already has a draft or is waiting
 for approval, use ↑ to recall the extra text after leaving that state.
 Ctrl+C on an idle draft clears it and ↑ brings it back.
 

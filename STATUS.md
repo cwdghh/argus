@@ -38,7 +38,8 @@ ignored files and external dependencies. Use trusted projects.
 
 The [private bundle](README.md#install-as-argus) includes an offline
 installation check. List saved projects and reopen several conversations
-from the command line without submitting work.
+from the command line without submitting work. The switcher shows queued
+checks, and a failed switch identifies the tab that remains active.
 
 ## Next step
 

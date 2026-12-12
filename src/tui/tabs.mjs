@@ -3,7 +3,7 @@ import { realpath, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { homedir } from "node:os";
 import { nameError, newSessionName, sameSession } from "../session/index.mjs";
-import { tabStatus, tabFrame } from "./tab-frame.mjs";
+import { queuedChecks, tabStatus, tabFrame } from "./tab-frame.mjs";
 
 async function targetDirectory(source, path) {
   if (!path) return null;
@@ -81,8 +81,15 @@ export class TerminalTabs {
     }
   }
 
+  checkNotice(tab) {
+    const count = queuedChecks(tab);
+    const clear = [tab.verifyCommands.length && "/verify clear", tab.checkCommands.length && "/check clear"].filter(Boolean);
+    return tab.sessionName + " · " + count + " queued · " + clear.join(" · ");
+  }
+
   close(tab) {
     if (this.items.length === 1) throw new Error("Use /exit to leave the last tab.");
+    if (queuedChecks(tab)) throw new Error(this.checkNotice(tab));
     if (tab.unsent) throw new Error("Reload the unsent draft first with /resume " + tab.sessionName);
     if (tab.mode !== "idle" || this.loading) throw new Error("Wait for this tab to finish or stop it with Esc.");
     const index = this.items.indexOf(tab);
@@ -92,8 +99,9 @@ export class TerminalTabs {
 
   exitBlocker() {
     if (this.loading) return "Opening a tab. Try again shortly.";
-    const busy = this.items.find((t) => t.unsent || (t !== this.active &&
-      (t.mode !== "idle" || t.editor.buffer || t.checkCommands.length || t.verifyCommands.length)));
+    const queued = this.items.find((tab) => queuedChecks(tab));
+    if (queued) return (queued === this.active ? "" : "Ctrl+T · ") + this.checkNotice(queued);
+    const busy = this.items.find((t) => t.unsent || (t !== this.active && (t.mode !== "idle" || t.editor.buffer)));
     if (busy) return busy.unsent ? "Unsent draft. Switch to " + busy.sessionName + " and /resume " + busy.sessionName
       : "Tab " + busy.sessionName + " has work or a draft. Ctrl+T to switch, /close to close this tab.";
     return null;
@@ -161,6 +169,7 @@ export const tabCommands = [
       if (!tui.tabs) throw new Error("Tabs are available in the interactive CLI.");
       await command.run(tui, ...args);
     } catch (error) {
+      if (tui.transition) tui.transition.error = error.message;
       tui.tabError = error.message;
       tui.dirtyRendered = true;
     }

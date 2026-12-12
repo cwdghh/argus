@@ -4,10 +4,16 @@ import { theme } from "../theme.mjs";
 import { formatDuration } from "../format.mjs";
 import { dispWidth, styleText, truncateEnd, truncateMiddle } from "./renderers.mjs";
 
+export function queuedChecks(tab) {
+  return tab.checkCommands.length + tab.verifyCommands.length;
+}
+
 export function tabStatus(tab) {
   if (tab.pendingConfirm) return "approve?";
   if (tab.mode !== "idle") return tab.mode;
   if (tab.recoveryRequired) return "recover";
+  const queued = queuedChecks(tab);
+  if (queued) return queued + (queued === 1 ? " check" : " checks");
   if (tab.unread) return tab.unread;
   if (tab.editor.buffer) return "draft";
   return "idle";

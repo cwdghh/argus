@@ -383,10 +383,63 @@ test("split paste after switching stays literal and cannot approve a pending act
   other.onData(Buffer.from("y\r\x1b[201~\r"));
   assert.ok(other.pendingConfirm);
   assert.equal(other.editor.buffer, "");
-  assert.deepEqual(other.editor.history, ["y"]);
+  assert.deepEqual(other.editor.history, ["y\n"]);
   other.resolveConfirm(false);
   assert.equal(await decision, false);
   assert.equal(first.rawBuf, "");
   assert.equal(first.pasting, false);
   assert.equal(other.pasting, false);
+});
+
+test("failed switches keep the destination error and quarantine rapid input from Return", async (t) => {
+  const { first, tabs } = await fixture(t);
+  first.onData(Buffer.from("/open 新项目 ../不存在\r只给新项目\r"));
+  while (first.transition) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(tabs.active, first);
+  assert.equal(first.editor.buffer, "");
+  assert.match(first.tabError, /Switch failed.*甲.*ENOENT/);
+  first.onData(Buffer.from("的数据\r"));
+  assert.equal(first.editor.history.at(-1), "只给新项目的数据");
+  tabs.awaitingPaint = false;
+  first.onData(Buffer.from("\r"));
+  assert.equal(first.mode, "idle");
+  assert.equal(first.history.length, 0);
+  assert.equal(await loadSession("甲"), null);
+  first.historyUp();
+  assert.equal(first.editor.buffer, "只给新项目的数据");
+});
+
+test("bracketed paste preserves indentation during both keyboard and command switches", async (t) => {
+  const { first, tabs } = await fixture(t);
+  await tabs.open(first, "乙");
+  const second = tabs.active;
+  const text = "\n第一行\n\t第二行🦊\n";
+  for (const keys of ["\x14\x14", "/open 乙\r"]) {
+    tabs.focus(first);
+    tabs.awaitingPaint = false;
+    second.editor.buffer = "";
+    second.editor.cursor = 0;
+    first.onData(Buffer.from(keys + "\x1b[200~" + text + "\x1b[201~\r"));
+    while (first.transition) await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(tabs.active, second);
+    assert.equal(second.editor.buffer, text);
+    assert.deepEqual(second.history, []);
+  }
+});
+
+test("queued checks are visible and block exit or close consistently across tabs", async (t) => {
+  const { first, tabs } = await fixture(t);
+  await first.runCommand("/verify echo hello");
+  await first.runCommand("/check npm test");
+  assert.match(tabs.exitBlocker(), /2 queued.*verify clear.*check clear/);
+  await tabs.open(first, "乙");
+  assert.match(tabs.exitBlocker(), /Ctrl\+T.*甲.*2 queued/);
+  tabs.picker();
+  assert.match(tabs.frame(80, 24).rows.map(stripAnsi).join("\n"), /甲.*2 checks/);
+  tabs.focus(first);
+  assert.throws(() => tabs.close(first), /2 queued/);
+  await first.runCommand("/verify clear");
+  assert.match(tabs.exitBlocker(), /1 queued.*check clear/);
+  await first.runCommand("/check clear");
+  assert.equal(tabs.exitBlocker(), null);
 });

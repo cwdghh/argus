@@ -8,6 +8,24 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.4.3 · Preserve failed-switch prompts, indentation and check queues
+
+- Independent installation review of 0.4.2 passed concurrent projects,
+  interruption, restart and stale recovery. It found a hidden failure after
+  /open, a lost pasted tab and inconsistent handling of queued checks.
+  Keep failed-switch input in recall, identify the unchanged destination,
+  preserve literal paste and list checks before exit or close.
+- `npm run verify` passed 492 tests plus an offline package install.
+  In tmux a missing folder left the editor empty, showed the original
+  tab and allowed Up to recall the held text. Return added no turn. A queued
+  check was visible in the picker and blocked exit until explicitly cleared.
+- The 0.4.2 GitHub matrix passed. Reopened the 0.4.1 editing fixtures in
+  reverse order with the installed 0.4.2 package and sent both the same
+  follow-up concurrently (paid Astra, low, three-step cap). Each described
+  its own fix, ran the required test once and made no file edits. Both
+  independent current reviews passed. The two turns reported 3,815 and
+  3,955 tokens. No new live requests for the 0.4.3 UI fixes.
+
 #### 2026-12-13 — ✅ 0.4.2 · Keep rapid input out of unseen drafts
 
 - A fresh 0.4.1 installation trial reproduced dropped text in a batched

@@ -34,7 +34,7 @@ export function consumeInput(tui) {
     const pasted = tui.rawBuf.slice(0, end).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
     tui.rawBuf = tui.rawBuf.slice(end + 6);
     tui.pasting = false;
-    if (tui.tabs?.awaitingPaint) keepDraft(tui.tabs.active, pasted);
+    if (tui.tabs?.awaitingPaint) keepDraft(tui.tabs.active, pasted, { literal: true });
     else tui.pasteLiteral(pasted);
     tui.consumeInput();
     return;
@@ -92,26 +92,28 @@ function printable(text) {
   return text.replace(/\r\n?/g, "\n").replace(/[\x00-\x09\x0b-\x1f\x7f]/g, "");
 }
 
-function holdInput(tui, text) {
-  tui.transition.text += printable(text);
+function holdInput(tui, text, literal = false) {
+  tui.transition.text += literal ? text : printable(text).replace(/^\n+|\n+$/g, "");
 }
 
 /** Never replay control keys across a focus change. Coalesce fragments until
  * the selected tab is visible, without overwriting an existing draft. */
-export function keepDraft(tui, raw) {
-  const text = printable(raw).replace(/^\n+|\n+$/g, "");
+export function keepDraft(tui, raw, { literal = false, failure = null } = {}) {
+  if (tui.transition) return holdInput(tui, raw, literal);
+  const text = literal ? raw : printable(raw).replace(/^\n+|\n+$/g, "");
   if (!text) return;
-  if (tui.transition) return holdInput(tui, text);
   const state = tui.tabs?.typeahead ?? {
-    recall: !!(tui.editor.buffer || tui.pendingConfirm || tui.tabs?.selected != null),
-    historyIndex: tui.editor.history.length,
+    recall: !!(failure || tui.editor.buffer || tui.pendingConfirm || tui.tabs?.selected != null),
+    historyIndex: tui.editor.history.length, failure,
   };
   if (tui.tabs) tui.tabs.typeahead = state;
   if (state.recall) {
     const history = tui.editor.history;
     history[state.historyIndex] = (history[state.historyIndex] ?? "") + text;
     tui.editor.historyIndex = -1;
-    tui.tabError = "Input held in prompt history. Up to recall.";
+    tui.tabError = state.failure
+      ? "Switch failed · still in " + tui.sessionName + " · ↑ recall · " + state.failure
+      : "Input held in prompt history. Up to recall.";
   } else {
     tui.editor.insert(text);
     tui.tabError = "Draft held during switch. Review before sending.";
@@ -211,7 +213,7 @@ export function confirmKey(tui, text) {
 }
 
 export function pasteLiteral(tui, text) {
-  if (tui.transition) return holdInput(tui, text);
+  if (tui.transition) return holdInput(tui, text, true);
   if (tui.tabs && (tui.tabs.loading || tui.tabs.selected != null || tui.tabs.active !== tui)) return;
   if (tui.pendingConfirm) {
     if (text.startsWith("/steer ")) {

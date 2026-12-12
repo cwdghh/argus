@@ -238,6 +238,7 @@ export class MinimalTui {
   // ---- events from the agent ----------------------------------------------
 
   pushBlock(block) {
+    if (this.transition && block.kind === "error") this.transition.error = block.text;
     this.blocks.push(block);
     this._renderStamp++;
     this.dirtyRendered = true;
@@ -269,18 +270,20 @@ export class MinimalTui {
    * typeahead separate until the destination owns its history and writer. */
   async changeSession(run) {
     if (this.transition) return;
-    const transition = { text: "" };
+    const transition = { text: "", error: null };
     this.transition = transition;
     try {
       await run();
     } finally {
       this.transition = null;
       const target = this.tabs?.active ?? this;
+      const failure = transition.error && target === this ? transition.error : null;
       if (target.tabs) {
         target.tabs.awaitingPaint = true;
-        target.tabs.typeahead = null;
+        target.tabs.typeahead = failure ? { recall: true, historyIndex: target.editor.history.length, failure } : null;
       }
-      input.keepDraft(target, transition.text);
+      if (failure) target.tabError = "Switch failed · still in " + target.sessionName + " · " + failure;
+      input.keepDraft(target, transition.text, { literal: true, failure });
       target.dirtyRendered = true;
     }
   }
