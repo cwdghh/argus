@@ -13,6 +13,7 @@ Paths are relative to the repository root.
 | `src/main.mjs`, `src/cli.mjs` | Startup and frontend wiring, argument validation and bounded stdin |
 | `src/turn.mjs` | Shared frontend lifecycle, recovery decisions, timing and session publication |
 | `src/agent.mjs` | Turn coordinator (call model → run tools → repeat) |
+| `src/usage-report.mjs` / `src/astra.mjs` | Offline request totals, cache attribution, endpoint eligibility and versioned reference rates |
 | `src/agent/` | `model-step.mjs` (stream retry), `tool-call.mjs` (dispatch), `tool-result.mjs` (bounds/spill), `turn-state.mjs` (protocol/loop guards), `usage.mjs` (accounting), `evidence.mjs` (task checks) |
 | `src/llm.mjs` | Streaming model client (Chat Completions + Responses): network, retries, timeouts |
 | `src/sse.mjs` | Pure SSE framing + chat-delta folding (Chat protocol layer of `llm.mjs`) |

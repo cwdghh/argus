@@ -122,7 +122,8 @@ export function footerText(s) {
     if (room >= 4) add("git " + truncateMiddle(git.branch, room) + suffix, git.dirty ? theme.warning : theme.good);
   }
   const { tokens, budget, ratio, label } = contextUsage(s);
-  const meter = (tokens == null ? "—" : formatChars(tokens)) + " / " + formatChars(budget) + " (" + label + ")";
+  const meter = tokens == null ? "— / " + formatChars(budget)
+    : formatChars(tokens) + " / " + formatChars(budget) + " (" + label + ")";
   const cost = (text) => dispWidth(text) + (fields.length ? 3 : 0);
   if (s.config.model && cost(s.config.model) + reserve <= free) add(s.config.model, theme.text);
   const contextInk = ratio >= 90 ? theme.bad : ratio >= 75 ? theme.warning : theme.dim;

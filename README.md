@@ -62,7 +62,7 @@ untracked names. Neither command sends the result to the model.
 | Resume unfinished work | `/continue` after inspecting effects. Use `/resolve retry` or `/resolve abandon` for an uncertain attempt |
 | Inspect a past turn | `/review 2` for turn 2, `/review 2 now` to compare it with today's tree |
 | Manage sessions and model | `/sessions`, `/resume <name>`, `/new [name]`, `/model [id]` |
-| Inspect limits and usage | `/status` separates context size from tokens across requests |
+| Inspect limits and usage | `/status` for context, `/usage` for the session, `/usage 2` for turn 2 |
 | More commands and shortcuts | `/help`, `/keys`, `/exit` |
 
 Without flags, Argus resumes a recent session for the folder. Use `--new`
@@ -165,8 +165,23 @@ satisfy a requirement. Later edits invalidate earlier checks.
 
 The footer's arrows show the latest reported request input and output.
 `/status` separates that context from the sum of all reported requests.
-Cache reads and writes are input details. Reasoning tokens are included in
+Cache reads (`≡`) and writes (`✚`) are input details. Reasoning tokens (`✶`) are included in
 output. A partial count means the provider reports could not be reconciled.
+
+Use `argus --usage --session invoice` or add `--turn 2 --json` for a local
+breakdown without prompts, commands or answers. The cache share is total
+read tokens divided by total input, including retries. Missing input or read
+reports suppress the percentage. Some providers omit cache or reasoning
+details. Partial values cover only reported counts.
+
+The USD estimate uses [Astra Standard prices](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
+and [30-minute cache writes](https://developers.openai.com/api/docs/guides/prompt-caching)
+as of December 2026. Each eligible request is priced separately. Cache savings
+compare the same input at ordinary rates, including the extra cost of writes.
+This estimate excludes account discounts, taxes and unreported usage.
+Only recognized prices and complete input, output, total, cache read and
+write counts qualify. Older sessions and other endpoints may show tokens
+without a price. The provider bill remains authoritative.
 
 `--trail` lists numbered turns, continuations, outcomes and reported usage.
 `--review` reads the latest turn or one selected by `--turn N`. Both work

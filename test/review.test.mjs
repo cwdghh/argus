@@ -177,6 +177,15 @@ test("current review compares the chosen turn without rerunning commands or chan
   const same = await inspect();
   assert.equal(same.code, 0, same.stderr);
   assert.equal(JSON.parse(same.stdout).current.verification, "current");
+  const usage = await offline("--usage");
+  assert.equal(usage.code, 0, usage.stderr);
+  const counts = JSON.parse(usage.stdout);
+  assert.equal(counts.requests, 3);
+  assert.equal(counts.turns, 2);
+  assert.equal(counts.cost.estimatedUsd, null);
+  assert.doesNotMatch(usage.stdout, /private|check-ran|ARGUS_HOME/);
+  assert.equal(JSON.parse((await offline("--usage", "--turn", "1")).stdout).requests, 2);
+  assert.equal((await offline("--usage", "--turn", "3")).code, 1);
   const trail = await offline("--trail");
   assert.equal(trail.code, 0);
   assert.deepEqual(JSON.parse(trail.stdout).turns.map((r) => r.verification), ["passed", "not_requested"]);
@@ -218,7 +227,8 @@ test("external modification after testing but before model handoff cannot certif
 });
 
 test("review flags stay offline and require a valid turn selector", () => {
-  for (const flags of [["--trail"], ["--current"], ["--turn", "2"], ["--trail", "--review"],
+  for (const flags of [["--usage"], ["--usage", "--trail"], ["--usage", "--review"], ["--usage", "--stdin"],
+    ["--usage", "--current"], ["--usage", "--model", "other"], ["--trail"], ["--current"], ["--turn", "2"], ["--trail", "--review"],
     ["--trail", "--stdin"], ["--trail", "--cwd", "."], ["--review", "--turn", "1.2"],
     ["--review", "--turn", "0"], ["--review", "--current", "do work"]]) {
     const tail = flags.length > 1 ? ["--session", "case"] : [];

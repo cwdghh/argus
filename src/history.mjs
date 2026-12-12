@@ -1,7 +1,22 @@
 /** Local-only session views. Never execute a command or resolve a cwd from a saved turn. */
+import { usageSummary } from "./usage-report.mjs";
 import { loadSession } from "./session/index.mjs";
 import { compareWorkspace, workspaceFingerprint } from "./agent/workspace.mjs";
 import { savedReview, turnReview } from "./review.mjs";
+
+export async function readUsage(session, number) {
+  const saved = await loadSession(session, {
+    projectTurn(turn) {
+      const timing = turn.blocks?.findLast((b) => b.kind === "timing");
+      return { reason: timing?.reason, requestUsage: timing?.requestUsage };
+    },
+  });
+  if (!saved) throw new Error(`session not found: ${session}`);
+  if (number != null && !saved.turns[number - 1]) throw new Error("No such turn: " + number);
+  const turns = number != null ? [saved.turns[number - 1]] : saved.turns;
+  const report = usageSummary(turns, { damaged: !!saved.meta.damaged, number });
+  return { report, warnings: saved.meta.warnings ?? [] };
+}
 
 function trailEntry(turn, number) {
   const { runId, parentRunId } = turn;

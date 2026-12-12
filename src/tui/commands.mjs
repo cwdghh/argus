@@ -10,6 +10,7 @@
  * (assistant / result / error blocks). Long-running handlers wrap work in
  * `tui.withLocalTask` so the footer shows a live "working" phase.
  */
+import { COMPACT_DEFAULTS } from "../compact.mjs";
 import { prefix } from "../graphemes.mjs";
 import { formatChars, formatDuration, formatTokens, toolLabel } from "../format.mjs";
 import { contextUsage } from "./frames.mjs";
@@ -111,7 +112,9 @@ export const COMMANDS = [
           `- Last turn: ${tui.lastTurnDurationMs == null ? "none yet" : formatDuration(tui.lastTurnDurationMs)}` +
           `${formatTokens(tui.lastTurnUsage) ? ` (last request ${formatTokens(tui.lastTurnUsage)})` : ""}\n` +
           (reported == null ? "" : `- Reported tokens (last turn, across requests): ${reported}\n`) +
-          `- Context: ${ctx == null ? "—" : formatChars(ctx)} / ${formatChars(ctxBudget)} tokens (${ctxRatio})\n` +
+          `- Context: ${ctx == null ? "—" : formatChars(ctx)} / ${formatChars(ctxBudget)} tokens${ctx == null ? "" : ` (${ctxRatio})`}\n` +
+          `- ↑ input includes ≡ cache reads and ✚ writes. ↓ output includes ✶ reasoning. See /usage.\n` +
+          `- Request limit: ${(tui.config.maxRequestChars ?? COMPACT_DEFAULTS.compactAtChars).toLocaleString()} chars\n` +
           `- Turns: ${turns}\n` +
           `- Limits: ${tui.config.maxSteps ?? 100} model steps, ${tui.config.maxRetries ?? 2} retries, ` +
           `${tui.config.requestTimeoutMs ?? 600_000}ms/request, ` +

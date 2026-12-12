@@ -1,5 +1,5 @@
 /** Counts reported for one network attempt. Unknown and reported zero differ. */
-function count(value) {
+export function count(value) {
   return Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
@@ -23,7 +23,12 @@ export function reportedRequestUsage(raw) {
 export function consistentUsage(usage) {
   const input = count(usage?.prompt_tokens);
   const output = count(usage?.completion_tokens);
-  return input != null && output != null && count(usage.total_tokens) === input + output;
+  if (input == null || output == null || count(usage.total_tokens) !== input + output) return false;
+  const reads = count(usage.cached_tokens ?? 0);
+  const writes = count(usage.cache_creation_input_tokens ?? 0);
+  const reasoning = count(usage.reasoning_tokens ?? 0);
+  return reads != null && writes != null && reads + writes <= input &&
+    reasoning != null && reasoning <= output;
 }
 
 const fields = ["prompt_tokens", "completion_tokens", "total_tokens", "reasoning_tokens",
@@ -35,7 +40,8 @@ export function totalReportedUsage(attempts) {
   const totals = Object.fromEntries(fields.map((field) => [field, null]));
   let complete = attempts.length > 0;
   const overflow = new Set();
-  for (const { usage } of attempts) {
+  for (const attempt of attempts) {
+    const usage = attempt?.usage;
     if (!consistentUsage(usage)) complete = false;
     if (!usage) continue;
     for (const field of fields) {
@@ -66,5 +72,5 @@ export function lastContextUsage(blocks) {
 export function lastRequestUsage(block) {
   const attempts = block?.requestUsage?.attempts;
   if (!Array.isArray(attempts)) return block?.usage ?? null;
-  return attempts.findLast((entry) => count(entry.usage?.prompt_tokens) != null)?.usage ?? null;
+  return attempts.findLast((entry) => count(entry?.usage?.prompt_tokens) != null)?.usage ?? null;
 }

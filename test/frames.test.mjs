@@ -81,7 +81,7 @@ test("frames: footer shows tokens on the left and real context on the right", ()
 
 test("frames: before any request, the context meter shows an em dash against the budget", () => {
   const f = strip(footerText({ ...base, lastTurnDurationMs: 2700, lastTurnUsage: null }));
-  assert.ok(f.includes("— / 400.0K (0%)"), "no made-up context, but the upper limit stays visible");
+  assert.ok(f.includes("— / 400.0K") && !f.includes("(0%)"), "no made-up context, but the upper limit stays visible");
 });
 
 test("frames: while working the meter keeps the last-known real context", () => {

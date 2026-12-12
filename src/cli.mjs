@@ -20,6 +20,7 @@ Usage:
   argus "<prompt>" --check "npm test"  label an exact optional check command
   argus "<prompt>" --verify "npm test" request an exact check; exit 2 if unverified
   argus "<prompt>" --json        emit one machine-readable result
+  argus --usage --session X      inspect tokens, cache and cost offline [--turn N] [--json]
   argus --trail --session X      list turn results, continuations and usage offline
   argus --review --session X     inspect a turn offline (latest or --turn N)
   argus --review --current --session X  compare required checks with the local tree
@@ -48,7 +49,7 @@ export async function readStdinPrompt(input, prompt, maxBytes = 256 * 1024) {
 
 const flags = {
   "--sessions": "sessions", "--new": "forceNew", "--read-only": "readOnly", "--stdin": "stdin",
-  "--json": "json", "--review": "review", "--current": "current", "--trail": "trail",
+  "--json": "json", "--review": "review", "--current": "current", "--trail": "trail", "--usage": "usage",
   "--continue": "continueRun", "--help": "help", "-h": "help",
 };
 
@@ -131,7 +132,7 @@ function validateModes(out) {
   const checks = out.checkCommands || out.verifyCommands;
   if (out.sessions || out.open) {
     if (out.open && out.sessions || out.forceNew || out.name || prompt || out.continueRun || out.resolution ||
-        out.review || out.trail || out.current || out.turn || checks || (out.open && (out.json || out.directory)) ||
+        out.review || out.trail || out.usage || out.current || out.turn || checks || (out.open && (out.json || out.directory)) ||
         (out.sessions && (out.readOnly || out.model || out.maxSteps))) {
       throw new Error("Use --sessions [--cwd dir] [--json] or --open <name> [--open <name> ...]");
     }
@@ -141,12 +142,14 @@ function validateModes(out) {
   if (out.forceNew && prompt) throw new Error("--new is only valid in interactive mode");
   if (out.continueRun && !out.name) throw new Error("--continue requires --session <name>");
   if (out.resolution && !out.continueRun) throw new Error("--resolve requires --continue");
-  if ((out.turn || out.current) && !out.review) throw new Error("--turn and --current require --review");
-  if (out.review && out.trail) throw new Error("choose either --review or --trail");
-  if (out.review || out.trail) {
+  if (out.current && !out.review) throw new Error("--current requires --review");
+  if (out.turn && !(out.review || out.usage)) throw new Error("--turn requires --review or --usage");
+  const modes = ["review", "trail", "usage"].filter((key) => out[key]);
+  if (modes.length > 1) throw new Error("choose one of --review, --trail or --usage");
+  if (modes.length) {
     if (!out.name || out.continueRun || prompt || out.model || checks || out.readOnly || out.maxSteps ||
         (out.directory && !out.current)) {
-      throw new Error(`${out.review ? "--review" : "--trail"} requires --session <name> and no prompt or run options`);
+      throw new Error(`--${modes[0]} requires --session <name> and no prompt or run options`);
     }
     return;
   }

@@ -51,6 +51,10 @@ test("trail follows continuation links, preserves unknowns and keeps local inspe
   assert.doesNotMatch(JSON.stringify(trail), /private instructions/);
   assert.equal((await readReview("test", { number: 2 })).report.outcome, "unfinished");
   const tui = new MinimalTui({ model: "mock" }, { session, sessionName: "test" });
+  await tui.runCommand("/usage");
+  assert.match(tui.blocks.at(-1).text, /3 turns/);
+  await tui.runCommand("/usage 1");
+  assert.match(tui.blocks.at(-1).text, /Turn #1/);
   await tui.runCommand("/trail");
   const rendered = blockLines(tui.blocks.at(-1), 100).map(stripAnsi).join("\n");
   assert.match(rendered, /#3 ← #2/);

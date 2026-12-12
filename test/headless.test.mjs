@@ -173,10 +173,12 @@ test("locally rejected prompts stay out of subsequent requests after a limit cha
   t.after(() => srv.close());
   const config = { baseUrl: srv.url, apiKey: "", model: "mock", systemPrompt: "s" };
   const session = new Session("local-limit", config);
-  const opts = { session, stdout() {}, stderr() {} };
+  const stderr = [];
+  const opts = { session, stdout() {}, stderr: (s) => stderr.push(s) };
   await runHeadless({ ...config, maxRequestChars: 18000 }, "前".repeat(20000) + "UNSENT", opts);
   assert.equal(process.exitCode, 1);
   assert.equal(received.length, 0);
+  assert.doesNotMatch(stderr.join(""), /--continue/);
   const limited = (await loadSession("local-limit")).turns[0];
   assert.deepEqual(limited.messages, []);
   assert.match(limited.blocks[0].text, /UNSENT/);

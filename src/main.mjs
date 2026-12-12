@@ -12,7 +12,8 @@ import { MinimalTui } from "./tui.mjs";
 import { interactiveSessionData } from "./tui/transcript.mjs";
 import { runHeadless } from "./headless.mjs";
 import { formatReview } from "./review.mjs";
-import { readTrail, readReview, formatTrail } from "./history.mjs";
+import { formatUsage } from "./usage-report.mjs";
+import { readUsage, readTrail, readReview, formatTrail } from "./history.mjs";
 import { USAGE, parseArgs, readStdinPrompt } from "./cli.mjs";
 import {
   Session,
@@ -31,12 +32,13 @@ import {
   savedProjects,
 } from "./session/index.mjs";
 
-async function inspectHistory({ name, trail, turn, current, directory, json }) {
+async function inspectHistory({ name, trail, usage, turn, current, directory, json }) {
   const cwd = current ? directory ?? process.cwd() : undefined;
-  const result = trail ? await readTrail(name) : await readReview(name, { number: turn, cwd });
+  const result = trail ? await readTrail(name) : usage ? await readUsage(name, turn)
+    : await readReview(name, { number: turn, cwd });
   for (const warning of result.warnings) process.stderr.write(`warning: ${warning}\n`);
   const report = trail ? result : result.report;
-  const format = trail ? formatTrail : formatReview;
+  const format = trail ? formatTrail : usage ? formatUsage : formatReview;
   process.stdout.write((json ? JSON.stringify(report) : format(report)) + "\n");
   if (current && report.current.verification !== "current") process.exitCode = 2;
 }
@@ -69,7 +71,7 @@ async function main() {
     process.stdout.write((options.json ? JSON.stringify(sessions) : rows.join("\n") || "No saved sessions.") + "\n");
     return;
   }
-  if (options.review || options.trail) return inspectHistory(options);
+  if (options.review || options.trail || options.usage) return inspectHistory(options);
   const { forceNew, name, prompt: text, doctor, continueRun, resolution, checkCommands,
     verifyCommands, readOnly, json, model, directory, stdin, maxSteps } = options;
   const config = getConfig();

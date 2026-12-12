@@ -109,7 +109,7 @@ test("before any request, the footer shows no made-up context but keeps the uppe
   t.git = { branch: "main", dirty: false, dirtyCount: 0 };
   t.cwd = "/workspace/argus";
   const f = strip(t.footer());
-  assert.ok(f.includes("— / 400.0K (0%)"), `no made-up context before a real request, limit shown: ${f}`);
+  assert.ok(f.includes("— / 400.0K") && !f.includes("(0%)"), `no made-up context before a real request, limit shown: ${f}`);
   assert.ok(!f.includes("2 / "), "and no empty-array artifact either");
 });
 

@@ -8,6 +8,12 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.5.3 · Local usage and cost inspection
+
+- Added `/usage [turn]` and `--usage --session NAME [--turn N] [--json]`. Break down reported tokens and weighted cache reads. Price eligible requests at their individual thresholds, reporting incomplete coverage and net write overhead. Removed the zero-percent label on unknown context and an invalid continuation hint for local size stops.
+- `npm run verify` passed 507 tests, repository checks and offline installation. Included both sides of 272,000, inconsistent detail counters, unpriced attempts, missing data and the paired trace.
+- Paid CLI smoke with a private temporary home and synthetic read-only fixtures returned both codes correctly. The offline report reconciled three requests, 7,389 input, 57 output, 2,434 cached and 4,540 written, $0.0519736 Standard estimate.
+
 #### 2026-12-13 — ✅ 0.5.2 · Stable Astra tool prefixes and safe recovery
 
 - Kept the step countdown out of official Astra input, preserved stateless reasoning replay and tagged eligible attempts for offline pricing. Rejected first requests now stay out of model history after the 0.5.1 review reproduced accidental replay.
