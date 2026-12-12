@@ -167,6 +167,12 @@ invocation**. Local configuration, session writes, history sent on explicit
 resume and ordinary model requests still apply. Files can contain secrets.
 See [read boundaries](docs/tools.md#read) before sharing private material.
 
+In normal mode, [approval checks](docs/tools.md#local-approval) cover common
+credential files, deletion, permission changes and publication commands.
+Read the target and reason before pressing Y. Use N or Esc to deny. Headless
+runs block these recognized calls. Scripts and indirect access can bypass
+these checks. Use an isolated environment for untrusted code.
+
 The model proposes; local code validates, authorizes, and executes. Tool calls
 run sequentially; reads are bounded and paged; file writes and edits are
 atomic; long conversations compact deterministically; results and requests

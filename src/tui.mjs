@@ -390,7 +390,7 @@ export class MinimalTui {
 
   insertText(text) { return input.insertText(this, text); }
 
-  /** A potential y/n input while a confirmation is pending (Enter or a paste). */
+  /** A single y/n decision while a confirmation is pending. */
   confirmKey(text) { return input.confirmKey(this, text); }
 
   /**
@@ -464,7 +464,7 @@ export class MinimalTui {
     return new Promise((resolve) => {
       const details = typeof request === "string"
         ? { command: request }
-        : { ...request, command: request?.args?.command ?? request?.command ?? "approval required" };
+        : { ...request, command: request?.args?.command ?? request?.args?.path ?? request?.command ?? "approval required" };
       this.pendingConfirm = { ...details, resolve };
       this.mode = "confirm";
       // Keep the decision in the transcript: a distinct confirm block (see
@@ -475,7 +475,7 @@ export class MinimalTui {
       const cwd = details.cwd ? ` in ${details.cwd}` : "";
       this.pushBlock({
         kind: "confirm",
-        text: `${label}${cwd}: ${details.command ?? reason}`,
+        text: `${label}${cwd}: ${details.command ?? reason}` + (details.reason ? "\n" + reason : ""),
       });
       this.dirtyRendered = true;
     });

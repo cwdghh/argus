@@ -96,7 +96,8 @@ export function blockLines(block, width) {
       // decisions stay auditable, without repeating the live y/n hint (which
       // the layout's confirm row shows while the decision is pending).
       const contentWidth = Math.max(1, width - 4);
-      const box = renderSimple(block.text, { fg: theme.bad, bold: true }, contentWidth);
+      const box = block.text.split("\n").flatMap((line) =>
+        wrap(line, contentWidth).map((piece) => styleText(piece, { fg: theme.bad, bold: true })));
       return box.map((ln) => styleText("⚠", { fg: theme.bad, bold: true }) + " " + ln);
     }
     case "timing": {

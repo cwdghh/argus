@@ -120,7 +120,7 @@ export function insertText(tui, text) {
 }
 
 export function confirmKey(tui, text) {
-  const ch = String(text).trim().toLowerCase()[0];
+  const ch = String(text).trim().toLowerCase();
   if (ch === "y") tui.resolveConfirm(true);
   else if (ch === "n") tui.resolveConfirm(false);
 }
@@ -132,7 +132,8 @@ export function pasteLiteral(tui, text) {
       tui.dirtyRendered = true;
       return;
     }
-    return tui.confirmKey(text);
+    // Bracketed paste is draft material, never an approval key.
+    return;
   }
   tui.editor.insert(text);
   // Large pastes abbreviate the rendered user block: record the shape

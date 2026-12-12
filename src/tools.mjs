@@ -10,6 +10,7 @@ import { formatBytes, readFileWindow } from "./read-bounds.mjs";
 import { atomicWriteFile } from "./tools/atomic-write.mjs";
 import { bashTool } from "./tools/bash.mjs";
 import { directoryPage, inspectPath } from "./tools/inspection.mjs";
+import { fileApproval } from "./tools/approval.mjs";
 export { validateToolArgs } from "./tools/validate.mjs";
 
 function fitReadResult({ file, lines, startDisplay, totalLines, endsWithNewline, maxChars = 50_000 }) {
@@ -60,6 +61,7 @@ function fitReadResult({ file, lines, startDisplay, totalLines, endsWithNewline,
 export const tools = [
   {
     name: "read",
+    approval: fileApproval,
     risk: "read-only",
     description:
       "Read a UTF-8 text file with 1-indexed line numbers, or list a directory (start at '.', / marks folders, @ symlinks). " +
@@ -128,6 +130,7 @@ export const tools = [
   },
   {
     name: "write",
+    approval: fileApproval,
     risk: "filesystem-write",
     description:
       "Create a complete text file. Existing files are protected unless overwrite=true. " +
@@ -173,6 +176,7 @@ export const tools = [
   },
   {
     name: "edit",
+    approval: fileApproval,
     risk: "filesystem-write",
     description:
       "Edit an existing text file atomically. Each edits[] item is either {old,new} for unique text " +

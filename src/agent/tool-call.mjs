@@ -43,10 +43,12 @@ export async function executeToolCall(call, { cwd, readOnlyRoot, signal, confirm
     } else {
       try {
         let approved = false;
-        const reason = tool.approval?.(args) ?? null;
-        if (reason) {
+        const reason = await tool.approval?.(args, { cwd, readOnlyRoot });
+        if (signal?.aborted) {
+          result = { error: true, aborted: true, message: "cancelled before approval" };
+        } else if (reason) {
           const request = { tool: tool.name, args, cwd, risk: tool.risk, reason };
-          const decide = authorize ?? (confirm ? ({ args: requestedArgs }) => confirm(requestedArgs.command ?? requestedArgs) : null);
+          const decide = authorize ?? (confirm ? ({ args: requestedArgs }) => confirm(requestedArgs.command ?? requestedArgs.path) : null);
           if (!decide) {
             result = { error: true, message: `blocked: ${tool.name} requires approval (${reason})` };
           } else {
@@ -54,6 +56,9 @@ export async function executeToolCall(call, { cwd, readOnlyRoot, signal, confirm
             onEvent({ type: "approval", ...request, approved });
             if (!approved) result = { error: true, message: `denied: ${tool.name} was not approved (${reason})` };
           }
+        }
+        if (!result && signal?.aborted) {
+          result = { error: true, aborted: true, message: "cancelled before execution" };
         }
         if (!result) {
           if (beforeExecute) {

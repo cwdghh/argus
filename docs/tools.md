@@ -17,7 +17,7 @@ The loop and terminal UI discover registry entries automatically.
   parameters: { type: "object", properties: {}, required: [], additionalProperties: false },
   risk: "read-only",            // alternatives include filesystem-write and shell
   validate(args) { /* ... */ },  // optional cross-field validation
-  approval(args) { /* ... */ },  // optional reason string requesting approval
+  async approval(args, context) { /* Optional reason for approval. */ },
   async execute(args, context) { /* Return a JSON-serializable value. */ },
 }
 ```
@@ -32,6 +32,27 @@ uses: object/array/string/boolean/integer types, `required`,
 `additionalProperties`, `items`, `minItems`, `minimum`, and `minLength`.
 Semantic validators enforce rules that JSON Schema would express less clearly,
 such as `edit`'s mutually exclusive selectors.
+
+## Local approval
+
+For model calls, the dispatcher checks approval after validation and before
+recording an execution intent. The TUI shows the operation, cwd, target and
+reason. Use a single Y to approve that call or N or Esc to deny. Bracketed
+paste cannot approve. Headless mode blocks requests requiring a decision.
+
+In normal mode `read`, `edit` and `write` request approval for common
+credential paths, including resolved symlinks, and Git's local config. An
+approved read can send file contents to the provider and save them locally.
+The policy recognizes `.env` and its variants except `.env.example`,
+`.ssh`, `.aws`, `.netrc`, `.git-credentials`, `.npmrc`, `.key` and `.pem`
+files. Shell commands mentioning these literal paths can also prompt.
+
+The shell backstop covers common deletion and permission commands, raw
+disk and power commands, Git restore, clean, hard reset, forced checkout,
+push and send-email, plus selected GitHub and package publication commands.
+Recognition is best effort. Shell scripts, computed paths, aliases, hard
+links and concurrent filesystem changes can evade it. It may also flag
+innocent text. Use trusted projects and providers.
 
 ## Default tools
 
@@ -55,8 +76,8 @@ coverage for range edits. Special files such as FIFOs are rejected.
 
 With `--read-only` the schema and dispatcher expose only `read`. Paths must
 stay under the starting directory (`--cwd` if supplied) before and after symlink resolution. Common
-credential names (.env variants except .env.example, .npmrc, .ssh, .key and
-.pem files) and .git are omitted and denied. This is a guard against mistakes.
+[credential names](#local-approval) and .git are omitted and denied,
+even with an approval callback. This is a guard against mistakes.
 Hard links, races, sensitive files with other names, explicit session history
 and repository configuration still require trust.
 
@@ -202,14 +223,9 @@ them on session deletion; unnamed headless runs use the general private temp
 directory. On unsupported hosts only the immediate shell is signalled; no
 descendant cleanup guarantee is made.
 
-Before execution, the loop asks the tool's approval policy whether the call
-needs authorization. Recursive removal, raw disk tools, filesystem formatters,
-power commands, and a fork-bomb form trigger a structured approval request.
-Backslash-newline continuations are normalized for this check. The request
-contains the tool, arguments, cwd, risk, and reason, and the decision is
-recorded in the transcript. Headless mode denies such requests. This classifier
-is a best-effort accident backstop, not a shell sandbox or complete security
-policy.
+Backslash-newline continuations are joined before [local approval](#local-approval).
+The request contains the tool, arguments, cwd, risk and reason. The transcript
+records decisions.
 
 Once a shell command is approved for execution, all read freshness is
 invalidated because arbitrary shell code may mutate any path, even if it later

@@ -8,6 +8,22 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ Confirm sensitive operations at dispatch
+
+- Added per-call checks for common credential paths, including symlink
+  targets, and common deletion, permission, Git and publication commands.
+  Read-only denial remains independent of approval. The TUI shows the
+  target and reason, and bracketed paste cannot count as approval.
+- `npm run verify` passed (106 modules, 19 documents, 436/436 offline tests).
+  Checked the read-only startup, `/status`, blocked `/verify`, saved
+  `/review` with a relative path and exit in real terminals.
+  `git diff --check` passed. No new paid calls for the approval changes.
+- Across both E0 runs, diagnostics and the separate manual cases, 49
+  recorded Astra turns reported 744,310 input tokens (523,268 cached) and
+  17,566 output tokens. These include the interrupted and step-limited
+  turns. They are usage figures, not an invoice or independent trials
+  of a single revision.
+
 #### 2026-12-13 — ✅ Step limits, turn costs and directory continuity
 
 - Added per-invocation `--max-steps`, a late-turn countdown and continuation

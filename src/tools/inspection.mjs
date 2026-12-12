@@ -1,14 +1,15 @@
 /** Small, non-recursive directory pages and the optional read-only boundary. */
 import { opendir, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, sep } from "node:path";
+import { credentialName } from "./approval.mjs";
 
 function sensitive(name) {
-  return /^(?:\.git|\.ssh|\.npmrc|\.env(?:\..*)?|.*\.(?:key|pem))$/i.test(name) && name !== ".env.example";
+  return name.toLowerCase() === ".git" || credentialName(name);
 }
 
 function checkPath(root, file) {
   const path = relative(root, file);
-  if (isAbsolute(path) || path.split(sep).some((part) => part === ".." || sensitive(part))) {
+  if (isAbsolute(path) || root.split(sep).some(sensitive) || path.split(sep).some((part) => part === ".." || sensitive(part))) {
     throw new Error("read-only mode excludes paths outside the project directory and common credential paths");
   }
 }

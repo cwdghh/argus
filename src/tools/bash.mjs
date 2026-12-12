@@ -1,24 +1,6 @@
 /** Shell policy and execution; cwd is reported by the shell itself. */
 import { runShell } from "./shell-process.mjs";
-// Patterns that are dangerous enough to require confirmation before running.
-const DESTRUCTIVE_PATTERNS = [
-  /\brm\b[^\n;&|]*(?:^|\s)(?:-[a-z]*r[a-z]*|--recursive)(?:\s|$)/i, // recursive rm, incl. split flags
-  /\bdd\b/, // raw block-device copy
-  /\bmkfs(\.\w+)?\b/,
-  /\bmke2fs\b/,
-  /\bfdisk\b/,
-  /\bparted\b/,
-  /\bshutdown\b/,
-  /\breboot\b/,
-  /\bhalt\b/,
-  /\bpoweroff\b/,
-  /:\(\)\s*\{\s*:\|\s*:\s*&\s*\}\s*:/, // fork bomb
-];
-
-function isDestructive(command) {
-  const joined = String(command).replace(/\\\r?\n/g, " ");
-  return DESTRUCTIVE_PATTERNS.some((re) => re.test(joined));
-}
+import { shellApproval } from "./approval.mjs";
 
 export const bashTool = {
     name: "bash",
@@ -41,29 +23,28 @@ export const bashTool = {
     validate({ command }) {
       return command.trim() ? null : "bash argument command must not be blank";
     },
-    approval({ command }) {
-      return isDestructive(command) ? "command matched the destructive-shell backstop" : null;
-    },
+    approval: shellApproval,
     async execute({ command }, ctx = {}) {
       const cwd = ctx.cwd || process.cwd();
       const cmd = String(command).trim();
 
-      if (isDestructive(cmd) && !ctx.approved) {
+      const reason = shellApproval({ command });
+      if (reason && !ctx.approved) {
         const request = {
           tool: "bash",
           args: { command },
           cwd,
           risk: "shell",
-          reason: "command matched the destructive-shell backstop",
+          reason,
         };
         if (ctx.authorize) {
           const ok = await ctx.authorize(request);
-          if (!ok) return { error: true, message: `denied: destructive command not approved: ${cmd.slice(0, 80)}` };
+          if (!ok) return { error: true, message: `denied: command not approved: ${cmd.slice(0, 80)}` };
         } else if (ctx.confirm) {
           const ok = await ctx.confirm(command);
-          if (!ok) return { error: true, message: `denied: destructive command not approved: ${cmd.slice(0, 80)}` };
+          if (!ok) return { error: true, message: `denied: command not approved: ${cmd.slice(0, 80)}` };
         } else {
-          return { error: true, message: `blocked: destructive command requires approval: ${cmd.slice(0, 80)}` };
+          return { error: true, message: `blocked: command requires approval: ${cmd.slice(0, 80)}` };
         }
       }
 

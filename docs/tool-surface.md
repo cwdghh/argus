@@ -42,8 +42,8 @@ model request.
    line and byte bounds with structured pagination.
 6. **Safety metadata is model-invisible.** Registry entries classify risk as
    `read-only`, `filesystem-write`, or `shell`. Approval requests contain the
-   tool, arguments, cwd, risk, reason, and decision. The destructive shell
-   classifier remains explicitly best-effort, not a security boundary.
+   tool, arguments, cwd, risk and reason. The decision applies to one call.
+   [Credential and shell checks](tools.md#local-approval) are best effort.
 7. **Line edits require evidence.** A range edit is allowed only after the
    same turn read the affected lines from the exact current file contents.
    Writes invalidate that path; any executed shell command invalidates all

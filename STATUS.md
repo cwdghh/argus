@@ -18,6 +18,8 @@ The offline suite passed. Astra completed the six E0 fixtures at three trials
 each after the long-output changes. A separate real CLI exercise covered
 read-only inspection, resuming into a fix, fresh verification and offline
 review. One interrupted shell call was resumed without repeating its effect.
+The latest [approval changes](docs/tools.md#local-approval) were tested
+offline. The live fixture numbers apply to the revisions in the run log.
 See [PROGRESS.md](PROGRESS.md) for revisions, results and limits.
 
 ## Current outputs
