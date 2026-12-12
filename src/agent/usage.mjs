@@ -52,6 +52,15 @@ export function totalReportedUsage(attempts) {
   return { ...totals, complete };
 }
 
+/** A local size rejection before the first POST has no model history. */
+export function rejectedLocally(record) {
+  return record?.reason === "request_size_limit" && record.requestUsage?.attempts?.length === 0;
+}
+
+export function lastContextUsage(blocks) {
+  return lastRequestUsage(blocks.findLast((block) => block.kind === "timing" && !rejectedLocally(block)));
+}
+
 /** For context size use one actual request. Older timing blocks without
  * attempt records only have the legacy display estimate. */
 export function lastRequestUsage(block) {

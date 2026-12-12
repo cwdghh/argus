@@ -7,8 +7,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { COMPACT_DEFAULTS } from "./compact.mjs";
 
-const ASTRA_MODEL = "gpt-6.3-astra";
-const OPENAI_URL = "https://api.openai.com/v1";
+import { ASTRA_MODEL, OPENAI_URL } from "./astra.mjs";
+
 const DASHSCOPE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1";
 
 /**

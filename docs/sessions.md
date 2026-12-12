@@ -38,6 +38,13 @@ Timing `usage` records the latest reported prompt and its own output from
 including for older files whose display usage mixed several requests.
 Files without attempts retain the legacy estimate. `requestUsage.totals`
 covers all reports in the turn. A missing usage report is not a zero.
+From 0.5.2, an attempt may have a `pricing` profile identifying the official
+model, reported Standard tier and default cache lifetime. No key or endpoint
+is needed to use the profile offline. A size limit with zero attempts leaves
+the prompt in local transcript blocks only. Resume excludes that turn from
+model history even for older records. A size stop after a tool retains the
+already attempted turn and its tool effects.
+
 New evidence includes successful file tool actions and a required flag for
 checks. Missing flags in old sessions imply observation only. New workspace
 fingerprints add component hashes for the root, HEAD, status, unstaged diff,

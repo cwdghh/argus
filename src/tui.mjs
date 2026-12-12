@@ -33,7 +33,7 @@
  *   /help             show local commands
  *   @ / slash        live suggestions; Up/Down + Tab to pick, Esc to dismiss
  */
-import { lastRequestUsage } from "./agent/usage.mjs";
+import { lastContextUsage } from "./agent/usage.mjs";
 import { appendBlock } from "./transcript.mjs";
 import { themeRevision, detectedTheme, themePreference } from "./theme.mjs";
 import { Editor } from "./tui/editor.mjs";
@@ -121,7 +121,7 @@ export class MinimalTui {
     this.now = opts.now ?? Date.now;
     this.activityStartedAt = null;
     this.lastTurnDurationMs = [...this.blocks].reverse().find((block) => block.kind === "timing")?.durationMs ?? null;
-    this.lastTurnUsage = lastRequestUsage(this.blocks.findLast((block) => block.kind === "timing"));
+    this.lastTurnUsage = lastContextUsage(this.blocks);
     this.lastClockTick = -1;
     // The tool currently running (undefined when none), for the footer's
     // active-tool line — separate from the turn-level spinner timer.
@@ -323,7 +323,7 @@ export class MinimalTui {
     this._renderStamp++;
     this.turnUsage = null;
     this.lastTurnDurationMs = [...(next.blocks ?? [])].reverse().find((block) => block.kind === "timing")?.durationMs ?? null;
-    this.lastTurnUsage = lastRequestUsage(this.blocks.findLast((block) => block.kind === "timing"));
+    this.lastTurnUsage = lastContextUsage(this.blocks);
     this.editor.history = next.prompts ?? userPrompts(this.history);
     if (retry) this.editor.history.push(retry.text);
     this.editor.historyIndex = -1;

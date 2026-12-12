@@ -12,7 +12,7 @@
  * its history first) and the working directory is persisted there — even when
  * the turn errors, so the error block is preserved.
  */
-import { lastRequestUsage } from "./agent/usage.mjs";
+import { lastContextUsage } from "./agent/usage.mjs";
 import { runRecordedTurn, continuationPrompt, continuationTarget } from "./turn.mjs";
 import { checkProject, loadSession, sessionData } from "./session/index.mjs";
 import { formatDuration, summarize, toolLabel } from "./format.mjs";
@@ -50,7 +50,7 @@ async function runHeadlessOnce(config, prompt, {
 
   const loaded = session ? await loadSession(session.name) : null;
   const { history, turnSizes, contextRevision, cwd: savedCwd, model, blocks, warnings } = sessionData(loaded);
-  const lastUsage = lastRequestUsage(blocks.findLast((block) => block.kind === "timing"));
+  const lastUsage = lastContextUsage(blocks);
   let parentRunId;
   if (session) {
     checkProject(cwd, savedCwd);

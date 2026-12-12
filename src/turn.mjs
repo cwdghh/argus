@@ -1,4 +1,5 @@
 /** Shared frontend contract for running and recording one turn. */
+import { rejectedLocally } from "./agent/usage.mjs";
 import { runTurn } from "./agent.mjs";
 import { nextContextTokens } from "./compact.mjs";
 import { checksPassed, summarizeEvidence } from "./agent/evidence.mjs";
@@ -12,7 +13,7 @@ export function continuationTarget(blocks, unfinishedRuns = []) {
   const pending = uncertain ?? unfinishedRuns.findLast((run) => run.resolution !== "continued");
   if (pending) return pending;
   const last = blocks.findLast((block) => block.kind === "timing");
-  return last?.outcome && last.outcome !== "completed" ? last : null;
+  return last?.outcome && last.outcome !== "completed" && !rejectedLocally(last) ? last : null;
 }
 
 export function continuationPrompt(decision, prompt = "") {

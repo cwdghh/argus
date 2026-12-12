@@ -8,6 +8,12 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.5.2 · Stable Astra tool prefixes and safe recovery
+
+- Kept the step countdown out of official Astra input, preserved stateless reasoning replay and tagged eligible attempts for offline pricing. Rejected first requests now stay out of model history after the 0.5.1 review reproduced accidental replay.
+- `npm run verify` passed 502 tests, repository checks and offline package installation.
+- Paid read-only test, official Astra low effort. Two matched pairs in AB and BA order, synthetic Chinese files, three steps per run, four correct answers. Input / cache read / cache write / output for 0.5.1 was 15027 / 0 / 13962 / 116, versus 15012 / 4946 / 9155 / 114 here. At [Standard reference prices](https://developers.openai.com/api/docs/models/gpt-6.3-astra) that is $0.152780 vs $0.1053764, specific to this short countdown task. One extra interrupted comparison outside the pairs reported 2907 / 0 / 2474 / 46 and one attempt without usage. No account bill was inspected.
+
 #### 2026-12-13 — ✅ 0.5.1 · A 400K context budget across sessions
 
 - Raised the default compaction trigger to 400,000 and derived character guards to 1,600,000. Invalid environment limits fall back safely. Small positive inputs show <1%.

@@ -119,9 +119,13 @@ their tool calls receive explicit unexecuted results and never run. Every
 completed or failed turn keeps assistant/tool pairing intact. Step limits reserve
 a follow-up model response; repeated unchanged calls and alternating no-progress
 cycles are bounded. Exact tool guarantees belong in [tools.md](tools.md).
-In the last six steps the wire projection adds a countdown to the latest
-prompt or tool result when space permits. The countdown stays out of recorded
-history, tool evidence and subsequent turns. The hard stop applies even if
+In the last six steps the wire projection adds a countdown if space
+permits. On the official Astra Responses endpoint (`src/astra.mjs`), a
+stable developer message starts the input and the countdown rides in
+top-level instructions. This preserves each user and tool boundary for
+[implicit cache lookup](https://developers.openai.com/api/docs/guides/prompt-caching).
+Other endpoints keep the countdown on the latest prompt or tool result.
+It stays out of recorded history and tool evidence. The hard stop applies even if
 the provider ignores the notice.
 Observed partial text is retained once on interruption or stream failure;
 incomplete tool arguments are not executed. Local `partial`/`truncated` message

@@ -1,13 +1,15 @@
-import { abortableDelay, streamModel } from "../llm.mjs";
+import { isAstraResponses } from "../astra.mjs";
+import { abortableDelay, buildRequestBody, streamModel } from "../llm.mjs";
 
-// Keep the changing counter near the end of the request so the provider can
-// reuse the earlier prefix. Never annotate the actual result or saved history.
-export function withStepNotice(messages, remaining, maxToolChars) {
-  if (remaining > 6) return messages;
-  const last = messages.at(-1);
-  const note = remaining === 1
+function countdown(remaining) {
+  return remaining === 1
     ? "Final model step. No more tools can run. Report completed and outstanding work accurately."
     : `${remaining} model steps left in this turn including this one. Reserve the last for the answer and leave time for requested checks.`;
+}
+
+/** Other providers may require a fixed system message. Only annotate a wire copy. */
+function withStepNotice(messages, note, maxToolChars) {
+  const last = messages.at(-1);
   if (last?.role === "tool") {
     const result = JSON.parse(last.content);
     const content = JSON.stringify({ ...result, argusStepNotice: note });
@@ -17,6 +19,18 @@ export function withStepNotice(messages, remaining, maxToolChars) {
   // The initial prompt or a steering message can also start a short window.
   if (last?.role !== "user" || typeof last.content !== "string") return messages;
   return [...messages.slice(0, -1), { ...last, content: last.content + "\n\n[Argus runtime] " + note }];
+}
+
+/** Measure the exact body we send. An optional hint may never block a request. */
+export function stepBody(config, messages, tools, { remaining, maxToolChars, maxRequestChars }) {
+  const plain = () => JSON.stringify(buildRequestBody(config, messages, tools));
+  if (remaining > 6) return plain();
+  const note = countdown(remaining);
+  const request = isAstraResponses(config)
+    ? buildRequestBody({ ...config, stepNotice: note }, messages, tools)
+    : buildRequestBody(config, withStepNotice(messages, note, maxToolChars), tools);
+  const body = JSON.stringify(request);
+  return body.length <= maxRequestChars ? body : plain();
 }
 
 /**

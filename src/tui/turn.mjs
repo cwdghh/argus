@@ -1,5 +1,6 @@
 /** TUI turn lifecycle: agent events, visible timing, and session persistence. */
 import { suffix } from "../graphemes.mjs";
+import { rejectedLocally } from "../agent/usage.mjs";
 import { checksPassed } from "../agent/evidence.mjs";
 import { runRecordedTurn } from "../turn.mjs";
 import { handleSteeringInput } from "./steering.mjs";
@@ -127,10 +128,16 @@ export async function submitTurn(tui) {
         ? "unverified" : result.outcome;
     }
     tui.history.push(...result.messages);
-    tui.historyTurnSizes.push(result.messages.length);
+    if (result.messages.length) tui.historyTurnSizes.push(result.messages.length);
     if (result.contextRevision) tui.contextRevision = result.contextRevision;
     tui.cwd = result.cwd;
     tui.lastTurnDurationMs = timing.durationMs;
+    if (rejectedLocally(timing)) {
+      tui.checkCommands.unshift(...designatedChecks);
+      tui.verifyCommands.unshift(...verifyCommands);
+      tui.pushBlock({ kind: "result", ok: false, summary: "Press ↑ to edit the unsent prompt." });
+      return;
+    }
     tui.lastTurnUsage = timing.usage;
     if (tui.session && ["limited", "interrupted"].includes(result.outcome)) {
       tui.pushBlock({ kind: "assistant", text: verifyCommands.length

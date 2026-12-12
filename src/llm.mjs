@@ -360,7 +360,9 @@ export async function* streamModel(config, body, { signal, onEvent }) {
     attemptId = item.attemptId;
     // Preserve usage even when this very frame fails protocol validation.
     const report = adapter === responses ? toChatUsage(item.json.response?.usage) : item.json.usage;
-    if (report) yield { type: "usage_report", attemptId, usage: report };
+    if (report) yield {
+      type: "usage_report", attemptId, usage: report, serviceTier: item.json.response?.service_tier,
+    };
     const folded = adapter.fold(state, item.json);
     state = folded.state;
     yield* folded.events;

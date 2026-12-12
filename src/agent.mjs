@@ -7,8 +7,8 @@ import { randomUUID } from "node:crypto";
 import { toolsFor } from "./tools.mjs";
 import { COMPACT_DEFAULTS, maybeCompact } from "./compact.mjs";
 import { createToolState } from "./tool-state.mjs";
-import { buildRequestBody } from "./llm.mjs";
-import { runModelStep, withStepNotice } from "./agent/model-step.mjs";
+import { pricingProfile } from "./astra.mjs";
+import { runModelStep, stepBody } from "./agent/model-step.mjs";
 import { executeToolCall } from "./agent/tool-call.mjs";
 import { lastRequestUsage, reportedRequestUsage, totalReportedUsage } from "./agent/usage.mjs";
 import { canonicalToolCall, detectCallLoop, LOOP_WINDOW, protocolSafeMessages, stableStringify } from "./agent/turn-state.mjs";
@@ -123,6 +123,9 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
         // updates completion and total. Never borrow input across retries.
         report.prompt_tokens ??= attempt.usage?.prompt_tokens ?? null;
         attempt.usage = report;
+        const profile = pricingProfile(config, event.serviceTier);
+        if (profile) attempt.pricing = profile;
+        else delete attempt.pricing;
         if (report.prompt_tokens != null) onEvent({ type: "usage", usage: report });
       }
     }
@@ -139,7 +142,7 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
     outcome,
     reason,
     message,
-    messages: protocolSafeMessages(turnMessages),
+    messages: reason === "request_size_limit" && requestAttempts.length === 0 ? [] : protocolSafeMessages(turnMessages),
     partial,
     finalText,
     cwd,
@@ -206,16 +209,13 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
       }
       steps++;
       const messages = [...sendHistory, ...turnMessages];
-      const outgoingMessages = withStepNotice(messages, maxSteps - steps + 1, maxToolResultChars);
-      // Measure the actual wire body. An optional hint must not be the
-      // difference between sending a request and hitting the size limit.
-      let body = JSON.stringify(buildRequestBody(config, outgoingMessages, toolList));
-      if (body.length > maxRequestChars && messages !== outgoingMessages) {
-        body = JSON.stringify(buildRequestBody(config, messages, toolList));
-      }
+      const body = stepBody(config, messages, toolList, {
+        remaining: maxSteps - steps + 1, maxToolChars: maxToolResultChars, maxRequestChars,
+      });
       if (body.length > maxRequestChars) {
         return finish("limited", "request_size_limit", {
-          message: `agent stopped before sending ${body.length} characters; the active request exceeds the ${maxRequestChars}-character context safety limit`,
+          message: `agent stopped before sending ${body.length} characters; the active request exceeds the ${maxRequestChars}-character context safety limit` +
+            (requestAttempts.length ? "" : ". Prompt excluded from future requests. Shorten it or start a fresh session."),
         });
       }
       const { message: reply, finishReason, aborted, partial } = await runModelStep(

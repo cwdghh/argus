@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { ASTRA_STANDARD, pricingProfile } from "../src/astra.mjs";
+import { stepBody } from "../src/agent/model-step.mjs";
 import { runTurn } from "../src/agent.mjs";
 import { buildBody, buildRequestBody } from "../src/llm.mjs";
 import { reportedRequestUsage, totalReportedUsage } from "../src/agent/usage.mjs";
@@ -12,6 +14,45 @@ const config = (srv, extra = {}) => ({
   model: "mock",
   systemPrompt: "s",
   ...extra,
+});
+
+const astra = { baseUrl: "https://api.openai.com/v1", model: "gpt-6.3-astra", apiStyle: "responses", systemPrompt: "stable" };
+
+test("Astra preserves each reusable input boundary across changing countdowns", () => {
+  const messages = [{ role: "user", content: "计算" }];
+  const options = { maxToolChars: 1000, maxRequestChars: 9000 };
+  let previous = [];
+  for (const remaining of [3, 2, 1]) {
+    const request = JSON.parse(stepBody(astra, messages, [], { ...options, remaining }));
+    assert.equal(request.store, false);
+    assert.deepEqual(request.input[0], { role: "developer", content: "stable" });
+    assert.deepEqual(request.input[1], messages[0]);
+    assert.deepEqual(request.input.slice(0, previous.length), previous);
+    assert.match(request.instructions, remaining === 1 ? /Final/ : new RegExp(remaining + " model steps"));
+    assert.doesNotMatch(JSON.stringify(request.input), /argusStepNotice|steps left|Final model/);
+    previous = request.input;
+    messages.push({ role: "assistant", response_items: [
+      { type: "reasoning", encrypted_content: "opaque" },
+      { type: "function_call", call_id: String(remaining), name: "read", arguments: "{}" },
+    ] }, { role: "tool", tool_call_id: String(remaining), content: '{"n":2}' });
+  }
+  const plain = JSON.stringify(buildRequestBody(astra, messages, []));
+  assert.equal(stepBody(astra, messages, [], { ...options, remaining: 1, maxRequestChars: plain.length }), plain);
+  assert.equal(stepBody(astra, messages, [], { ...options, remaining: 7 }), plain);
+});
+
+test("only standard official Astra attempts qualify for the price reference", () => {
+  assert.equal(pricingProfile(astra, "default"), ASTRA_STANDARD);
+  for (const tier of ["priority", "flex", "auto", null, undefined]) assert.equal(pricingProfile(astra, tier), null);
+  for (const change of [{ baseUrl: "https://example.com/v1" }, { model: "other" }, { apiStyle: "chat" }]) {
+    const other = { ...astra, ...change };
+    assert.equal(pricingProfile(other, "default"), null);
+    if (other.apiStyle === "responses") {
+      const body = buildRequestBody(other, [{ role: "user", content: "hi" }], []);
+      assert.equal(body.instructions, "stable");
+      assert.equal(body.input.length, 1);
+    }
+  }
 });
 
 test("buildBody adds cache markers only when contextCache is on", () => {

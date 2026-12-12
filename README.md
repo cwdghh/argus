@@ -223,6 +223,10 @@ An active turn can grow further. This setting does not increase the model’s
 window or cap spending. The character fallback and serialized request guard
 count characters, which vary widely per token across languages.
 
+If the local size guard rejects the very first request, its prompt stays
+in the local transcript and is excluded from later requests. Press ↑ in
+the same interactive session to shorten and resubmit it.
+
 Set `ARGUS_COMPACT_TOKENS` for a smaller model or to compact earlier.
 [Astra pricing](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
 changes above 272,000 input tokens **per request**, before this default kicks in.

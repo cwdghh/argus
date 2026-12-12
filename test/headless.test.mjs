@@ -164,6 +164,29 @@ test("headless: truncated and limited runs exit nonzero with saved status", asyn
   process.exitCode = 0;
 });
 
+test("locally rejected prompts stay out of subsequent requests after a limit change", async (t) => {
+  const received = [];
+  const srv = await createMockServer((i, body) => {
+    received.push(JSON.stringify(body));
+    return [{ content: "ok" }];
+  });
+  t.after(() => srv.close());
+  const config = { baseUrl: srv.url, apiKey: "", model: "mock", systemPrompt: "s" };
+  const session = new Session("local-limit", config);
+  const opts = { session, stdout() {}, stderr() {} };
+  await runHeadless({ ...config, maxRequestChars: 18000 }, "前".repeat(20000) + "UNSENT", opts);
+  assert.equal(process.exitCode, 1);
+  assert.equal(received.length, 0);
+  const limited = (await loadSession("local-limit")).turns[0];
+  assert.deepEqual(limited.messages, []);
+  assert.match(limited.blocks[0].text, /UNSENT/);
+  await runHeadless(config, "新问题", opts);
+  assert.equal(process.exitCode, 0);
+  assert.equal(received.length, 1);
+  assert.match(received[0], /新问题/);
+  assert.doesNotMatch(received[0], /UNSENT/);
+});
+
 test("headless: a session's stored model override is used for the request", async (t) => {
   const session = new Session("hs-model", { model: "base", systemPrompt: "s" });
   await session.setModel("deepseek-chat");

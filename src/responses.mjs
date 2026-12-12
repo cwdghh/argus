@@ -12,6 +12,8 @@
  * reasoning across calls. See GAPS.md §6 for Chat Completions limitations.
  */
 
+import { isAstraResponses } from "./astra.mjs";
+
 /**
  * Translate argus's provider-neutral message history into Responses input
  * items. Assistant replies recorded on this protocol carry `response_items`
@@ -41,7 +43,6 @@ export function messagesToInput(messages) {
     } else if (message.role === "tool") {
       input.push({ type: "function_call_output", call_id: message.tool_call_id, output: textOf(message.content) });
     }
-    // System text rides in the top-level `instructions`, not in the input.
   }
   return input;
 }
@@ -53,11 +54,20 @@ function textOf(content) {
 }
 
 /** Build the Responses request body for one model step. */
-export function buildResponsesBody({ model, systemPrompt, messages, tools, reasoningEffort }) {
+export function buildResponsesBody(config) {
+  const { model, systemPrompt, messages, tools, reasoningEffort, stepNotice } = config;
+  const input = messagesToInput(messages);
+  let instructions = systemPrompt;
+  if (isAstraResponses(config)) {
+    // Astra renders instructions after input. Keep the stable developer
+    // message in the reusable prefix and only the countdown outside it.
+    if (systemPrompt) input.unshift({ role: "developer", content: systemPrompt });
+    instructions = stepNotice;
+  }
   return {
     model,
-    instructions: systemPrompt,
-    input: messagesToInput(messages),
+    ...(instructions != null ? { instructions } : {}),
+    input,
     tools: tools.map((tool) => ({
       type: "function",
       name: tool.name,
