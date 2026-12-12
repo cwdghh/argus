@@ -10,9 +10,11 @@ documents; this file records remaining limits.
 
 ## 1. Streaming output
 
-Implemented at the current scope; see [architecture](docs/architecture.md).
-Open: whether incomplete tool-call arguments should be shown before valid JSON
-is available, and how much malformed-SSE tolerance is desirable.
+See [stream completion](docs/architecture.md#stream-completion). Providers
+must emit JSON on individual SSE data lines and signal completion. A server
+that ends with a bare socket close or splits a JSON object across multiple
+data lines needs separate compatibility work. Tool arguments stay hidden
+until a complete call is available.
 
 ## 2. Tool execution policy
 

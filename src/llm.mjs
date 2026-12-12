@@ -1,6 +1,6 @@
 /**
  * Streaming model clients built on fetch: OpenAI-compatible Chat Completions
- * (`streamChat`) and the OpenAI Responses API (`streamResponses`).
+ * and the OpenAI Responses API share one stream lifecycle.
  *
  * Both adapters yield `text_delta` / `thinking_delta` events and finally a
  * `done` event with the assembled assistant message, and accept an optional
@@ -135,7 +135,7 @@ function requestError(res, responseText) {
   return new Error(`LLM request failed (${res.status}): ${responseText.slice(0, 500)}`);
 }
 
-async function request({ baseUrl, path, apiKey, body, signal, requestTimeoutMs, maxRetries, quotaRetries, quotaRetryDelayMs, onEvent }) {
+async function request({ baseUrl, path, apiKey, model, body, signal, requestTimeoutMs, maxRetries, quotaRetries, quotaRetryDelayMs, onEvent }) {
   const timeoutMs = requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   const genericBudget = maxRetries ?? 0;
   const quotaBudget = quotaRetries ?? 0;
@@ -144,7 +144,7 @@ async function request({ baseUrl, path, apiKey, body, signal, requestTimeoutMs, 
 
   for (let generic = 0, quota = 0; ; ) {
     const attemptId = randomUUID();
-    onEvent?.({ type: "request_attempt", attemptId, model: body.model });
+    onEvent?.({ type: "request_attempt", attemptId, model });
     const timeoutSignal = AbortSignal.timeout(timeoutMs);
     const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
     let backoffMs;
@@ -156,7 +156,7 @@ async function request({ baseUrl, path, apiKey, body, signal, requestTimeoutMs, 
           "content-type": "application/json",
           ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
         },
-        body: JSON.stringify(body),
+        body,
         signal: requestSignal,
       });
       if (res.ok) return { response: res, timeoutSignal, attemptId };
@@ -282,220 +282,93 @@ async function readWithIdleTimeout(reader, idleTimeoutMs, signal) {
   });
 }
 
-/**
- * One streaming POST to an SSE endpoint, shared by both protocol adapters.
- *
- * Yields `{ kind: "json", json, attemptId }` for every complete `data:` JSON
- * payload and a final `{ kind: "aborted" }` when the caller's signal fires.
- * Returns at the `[DONE]` sentinel or when the server closes the stream.
- * Request errors, exhausted retries, and timeouts throw.
- *
- * The initial request uses `requestTimeoutMs` (default 600s) to cover slow
- * reasoning models. Once streaming begins, an idle timeout
- * (`streamIdleTimeoutMs`, default 300s) resets on each chunk so we only abort
- * if the server stops sending data.
- */
-async function* streamSse({
-  baseUrl,
-  path,
-  apiKey,
-  body,
-  signal,
-  requestTimeoutMs,
-  streamIdleTimeoutMs,
-  maxRetries,
-  quotaRetries,
-  quotaRetryDelayMs,
-  onEvent,
-}) {
-  let timeoutSignal = null;
+/** A socket close does not by itself complete a model response. */
+async function* streamSse(options) {
+  const { signal, streamIdleTimeoutMs = DEFAULT_STREAM_IDLE_TIMEOUT_MS } = options;
+  let timeoutSignal;
+  let reader;
   try {
-    const requested = await request({
-      baseUrl,
-      path,
-      apiKey,
-      body,
-      signal,
-      requestTimeoutMs,
-      maxRetries,
-      quotaRetries,
-      quotaRetryDelayMs,
-      onEvent,
-    });
-    const res = requested.response;
+    const requested = await request(options);
     timeoutSignal = requested.timeoutSignal;
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    const idleTimeoutMs = streamIdleTimeoutMs ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS;
+    reader = requested.response.body.getReader();
+    const decoder = new TextDecoder("utf-8", { fatal: true });
     let buffer = "";
-
     while (true) {
-      const { done, value } = await readWithIdleTimeout(reader, idleTimeoutMs, signal);
-      if (done) return;
-
-      // Frame the chunk into complete `data:` lines; keep the trailing partial
-      // line for the next chunk.
+      const { done, value } = await readWithIdleTimeout(reader, streamIdleTimeoutMs, signal);
+      if (done) {
+        if (buffer.trim()) throw new Error("LLM stream closed in a partial frame");
+        return;
+      }
       const { lines, rest } = decodeSseChunk(buffer, decoder.decode(value, { stream: true }));
       buffer = rest;
-
       for (const line of lines) {
         const data = ssePayload(line);
-        if (data == null) continue; // comments, heartbeats, events without data
-        if (data === "[DONE]") return;
-
-        let json;
-        try {
-          json = JSON.parse(data);
-        } catch {
-          continue; // ignore partial/heartbeat lines
+        if (!data) continue;
+        if (data === "[DONE]") {
+          yield { kind: "sentinel" };
+          return;
         }
+        let json;
+        try { json = JSON.parse(data); }
+        catch { throw new Error("LLM stream contained malformed JSON"); }
         yield { kind: "json", json, attemptId: requested.attemptId };
       }
     }
   } catch (err) {
     if (err.eventCallbackError) throw err;
     if (timeoutSignal?.aborted && !signal?.aborted) {
-      throw new Error(`LLM request timed out after ${requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS}ms`);
+      throw new Error(`LLM request timed out after ${options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS}ms`);
     }
-    if (/LLM stream idle timeout after/.test(err?.message ?? "")) {
-      throw err;
+    if (!signal?.aborted && err?.name !== "AbortError") throw err;
+    yield { kind: "aborted" };
+  } finally {
+    // A provider can leave the socket open after its terminal event.
+    if (reader) {
+      await reader.cancel().catch(() => {});
+      reader.releaseLock();
     }
-    if (signal?.aborted || err?.name === "AbortError") {
-      yield { kind: "aborted" };
-      return;
-    }
-    throw err;
   }
 }
 
-/**
- * Streaming chat. Yields:
- *   { type: "text_delta" | "thinking_delta", delta }   as content arrives
- *   { type: "done", message, finishReason, usage }     at the end
- *
- * Tool calls are streamed in pieces (id + name + chunks of arguments); we
- * aggregate them and emit them only in the `done` event, fully assembled.
- *
- * If `signal` aborts at any point (even during the initial request), we stop
- * and yield a final `{ type: "done", aborted: true, message }`.
- */
-export async function* streamChat({
-  baseUrl,
-  apiKey,
-  model,
-  systemPrompt,
-  messages,
-  tools,
-  signal,
-  requestTimeoutMs,
-  streamIdleTimeoutMs,
-  maxRetries,
-  contextCache,
-  quotaRetries,
-  quotaRetryDelayMs,
-  onEvent,
-  // A prebuilt body (agent.mjs measures the payload it sends, so it builds the
-  // body once and hands it over; without it, the body is built here as ever).
-  requestBody = null,
-}) {
-  const body = requestBody ?? buildBody({ model, systemPrompt, messages, tools, contextCache });
-  let state = createChatStreamState();
-  let attemptId = null;
-  let aborted = false;
+const chat = {
+  path: CHAT_PATH, build: buildBody, start: createChatStreamState, fold: foldChatDelta, assemble: assembleChatMessage,
+};
+const responses = {
+  path: RESPONSES_PATH, build: buildResponsesBody, start: createResponsesStreamState,
+  fold: foldResponsesEvent, assemble: assembleResponsesMessage,
+};
 
-  for await (const item of streamSse({
-    baseUrl,
-    path: CHAT_PATH,
-    apiKey,
-    body,
-    signal,
-    requestTimeoutMs,
-    streamIdleTimeoutMs,
-    maxRetries,
-    quotaRetries,
-    quotaRetryDelayMs,
-    onEvent,
-  })) {
-    if (item.kind === "aborted") {
-      aborted = true;
-      break;
-    }
-    attemptId = item.attemptId;
-    const folded = foldChatDelta(state, item.json);
-    state = folded.state;
-    if (item.json.usage) yield { type: "usage_report", attemptId, usage: item.json.usage };
-    for (const event of folded.events) yield event;
-  }
-
-  // `[DONE]`, a cleanly closed stream, or an abort: emit the assembled result.
-  yield {
-    type: "done",
-    attemptId,
-    ...(aborted ? { aborted: true } : {}),
-    finishReason: state.finishReason,
-    usage: state.usage,
-    message: assembleChatMessage(state),
-  };
+function protocol(config) {
+  return config.apiStyle === "responses" ? responses : chat;
 }
 
-/**
- * Streaming Responses API (stateless). Same event surface as `streamChat`;
- * the assembled message additionally carries `response_items`, the raw output
- * items later requests replay (reasoning with encrypted content, function
- * calls, messages).
- */
-export async function* streamResponses({
-  baseUrl,
-  apiKey,
-  model,
-  systemPrompt,
-  messages,
-  tools,
-  signal,
-  requestTimeoutMs,
-  streamIdleTimeoutMs,
-  maxRetries,
-  quotaRetries,
-  quotaRetryDelayMs,
-  onEvent,
-  reasoningEffort,
-  requestBody = null,
-}) {
-  const body = requestBody ?? buildResponsesBody({ model, systemPrompt, messages, tools, reasoningEffort });
-  let state = createResponsesStreamState();
+export function buildRequestBody(config, messages, tools) {
+  return protocol(config).build({ ...config, messages, tools });
+}
+
+/** Consume only a measured request body. Retries reuse the same string. */
+export async function* streamModel(config, body, { signal, onEvent }) {
+  const adapter = protocol(config);
+  let state = adapter.start();
   let attemptId = null;
   let aborted = false;
-
-  for await (const item of streamSse({
-    baseUrl,
-    path: RESPONSES_PATH,
-    apiKey,
-    body,
-    signal,
-    requestTimeoutMs,
-    streamIdleTimeoutMs,
-    maxRetries,
-    quotaRetries,
-    quotaRetryDelayMs,
-    onEvent,
-  })) {
-    if (item.kind === "aborted") {
-      aborted = true;
-      break;
-    }
+  let sentinel = false;
+  for await (const item of streamSse({ ...config, path: adapter.path, body, signal, onEvent })) {
+    if (item.kind === "aborted") { aborted = true; break; }
+    if (item.kind === "sentinel") { sentinel = true; break; }
     attemptId = item.attemptId;
-    const folded = foldResponsesEvent(state, item.json);
+    const folded = adapter.fold(state, item.json);
     state = folded.state;
     if (folded.usageReport) yield { type: "usage_report", attemptId, usage: folded.usageReport };
-    for (const event of folded.events) yield event;
+    yield* folded.events;
+    // Chat can send a final usage chunk after finish_reason.
+    if (adapter === responses && state.finishReason) break;
   }
-
+  if (!aborted && !state.finishReason && !(adapter === chat && sentinel)) {
+    throw new Error("LLM stream ended without a completion marker");
+  }
   yield {
-    type: "done",
-    attemptId,
-    ...(aborted ? { aborted: true } : {}),
-    finishReason: state.finishReason,
-    usage: state.usage,
-    message: assembleResponsesMessage(state),
+    type: "done", attemptId, aborted, finishReason: state.finishReason,
+    usage: state.usage, message: adapter.assemble(state),
   };
 }

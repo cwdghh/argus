@@ -8,6 +8,25 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ Require a complete stream before dispatch
+
+- Replaced the two network event loops with one reader and protocol-specific
+  folding. Send the measured request string directly, including on retries.
+  Use the final Responses item list for both execution and replay, fill
+  missing terminal text and release the reader at completion.
+- Seven new local HTTP cases failed against eea8692 and passed after the
+  change. They covered a clean close with no completion marker on both
+  protocols, partial text, malformed data, terminal-only output, an open
+  socket and an incomplete response. Added three cases for superseded
+  calls, completed-item fallback and Chat errors or filtering.
+- `npm run verify` passed 452/452 tests (113 modules, 19 live documents).
+  `git diff --check` and the workspace integrity check passed.
+- One paid Astra xhigh Responses turn in a disposable Git fixture with a
+  four-step limit ran the designated check once. Reported usage was 2,118
+  input and 45 output tokens. Offline current review exited 0 on identical
+  code and 2 after a separate edit, identifying status and working tree
+  changes while preserving the passed handoff. No full provider rerun.
+
 #### 2026-12-13 — ✅ Numbered trails and current verification
 
 - Added local turn selection and continuation links. The session reader

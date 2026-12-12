@@ -7,7 +7,8 @@ import { randomUUID } from "node:crypto";
 import { toolsFor } from "./tools.mjs";
 import { COMPACT_DEFAULTS, maybeCompact } from "./compact.mjs";
 import { createToolState } from "./tool-state.mjs";
-import { buildRequestBody, runModelStep, withStepNotice } from "./agent/model-step.mjs";
+import { buildRequestBody } from "./llm.mjs";
+import { runModelStep, withStepNotice } from "./agent/model-step.mjs";
 import { executeToolCall } from "./agent/tool-call.mjs";
 import { accumulateUsage, reportedRequestUsage, totalReportedUsage } from "./agent/usage.mjs";
 import { canonicalToolCall, detectCallLoop, LOOP_WINDOW, protocolSafeMessages, stableStringify } from "./agent/turn-state.mjs";
@@ -210,22 +211,17 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
       const outgoingMessages = withStepNotice(messages, maxSteps - steps + 1, maxToolResultChars);
       // Measure the actual wire body. An optional hint must not be the
       // difference between sending a request and hitting the size limit.
-      let body = buildRequestBody(config, outgoingMessages, toolList);
-      let outgoingChars = JSON.stringify(body).length;
-      if (outgoingChars > maxRequestChars && messages !== outgoingMessages) {
-        body = buildRequestBody(config, messages, toolList);
-        outgoingChars = JSON.stringify(body).length;
+      let body = JSON.stringify(buildRequestBody(config, outgoingMessages, toolList));
+      if (body.length > maxRequestChars && messages !== outgoingMessages) {
+        body = JSON.stringify(buildRequestBody(config, messages, toolList));
       }
-      if (outgoingChars > maxRequestChars) {
+      if (body.length > maxRequestChars) {
         return finish("limited", "request_size_limit", {
-          message: `agent stopped before sending ${outgoingChars} characters; the active request exceeds the ${maxRequestChars}-character context safety limit`,
+          message: `agent stopped before sending ${body.length} characters; the active request exceeds the ${maxRequestChars}-character context safety limit`,
         });
       }
       const { message: reply, finishReason, usage: stepUsage, attemptId, aborted, partial } = await runModelStep(
-        config,
-        outgoingMessages,
-        toolList,
-        { body, onEvent: emit, signal, stepRetries }
+        config, body, { onEvent: emit, signal, stepRetries }
       );
       recordStepUsage(attemptId, stepUsage);
       await flushSnapshot();

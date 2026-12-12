@@ -37,16 +37,20 @@ function tokenLabel(item) {
   return String(item.tokens) + (item.complete ? "" : "+");
 }
 
+function countLabel(count, noun) {
+  return count + " " + noun + (count === 1 ? "" : "s");
+}
+
 export function formatTrail(trail) {
   const rows = trail.turns.map((turn) => {
     const parent = turn.continuedFrom ? ` ← #${turn.continuedFrom}` : "";
     const check = turn.verification === "not_requested" ? "" : " · verify " + turn.verification;
     const risk = turn.uncertain ? ` · ${turn.uncertain} uncertain at stop` : "";
-    const tools = turn.toolCalls == null ? "" : ` · ${turn.toolCalls} calls, ${turn.toolErrors} errors`;
-    const files = turn.fileActions == null ? "" : ` · ${turn.fileActions} file actions`;
+    const tools = turn.toolCalls == null ? "" : " · " + countLabel(turn.toolCalls, "call") + ", " + countLabel(turn.toolErrors, "error");
+    const files = turn.fileActions == null ? "" : " · " + countLabel(turn.fileActions, "file action");
     return `#${turn.number}${parent}  ${turn.outcome}${check}${risk}${tools}${files} · ${tokenLabel(turn)} tokens`;
   });
-  const summary = `${trail.turns.length} turns · ${tokenLabel(trail)} reported tokens`;
+  const summary = `${countLabel(trail.turns.length, "turn")} · ${tokenLabel(trail)} reported tokens`;
   return [summary, ...rows, ...(!trail.complete ? ["+ partial count, — unavailable"] : [])].join("\n");
 }
 

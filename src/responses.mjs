@@ -79,14 +79,14 @@ export function buildResponsesBody({ model, systemPrompt, messages, tools, reaso
 
 /** The initial state for a Responses stream. */
 export function createResponsesStreamState() {
-  return { content: "", finishReason: null, usage: null, toolCalls: new Map(), items: [], doneItems: new Map() };
+  return { content: "", finishReason: null, usage: null, items: [], doneItems: new Map() };
 }
 
 /**
  * Fold one parsed Responses SSE event into the streaming state.
  *
- * Tool calls stream as an added function_call item followed by argument
- * deltas; they are aggregated here and emitted assembled in the done message.
+ * Keep completed output items for providers that omit the output array.
+ * The final list owns both the executed calls and subsequent replay.
  * `response.completed` (or `response.incomplete`) carries the authoritative
  * output items and usage; `response.failed` and `error` events throw.
  *
@@ -94,7 +94,7 @@ export function createResponsesStreamState() {
  */
 export function foldResponsesEvent(state, event) {
   const events = [];
-  let { content, finishReason, usage, toolCalls, items, doneItems } = state;
+  let { content, finishReason, usage, items, doneItems } = state;
   let usageReport = null;
 
   switch (event.type) {
@@ -108,50 +108,36 @@ export function foldResponsesEvent(state, event) {
     case "response.reasoning_text.delta":
       if (event.delta) events.push({ type: "thinking_delta", delta: event.delta });
       break;
-    case "response.output_item.added":
-      if (event.item?.type === "function_call") {
-        toolCalls = updateCall(toolCalls, event.output_index, (cur) => ({
-          id: event.item.call_id ?? event.item.id ?? cur.id,
-          name: event.item.name ?? cur.name,
-          arguments: event.item.arguments || cur.arguments,
-        }));
-      }
-      break;
-    case "response.function_call_arguments.delta":
-      toolCalls = updateCall(toolCalls, event.output_index, (cur) => ({
-        ...cur,
-        arguments: cur.arguments + (event.delta ?? ""),
-      }));
-      break;
-    case "response.function_call_arguments.done":
-      toolCalls = updateCall(toolCalls, event.output_index, (cur) => ({
-        ...cur,
-        arguments: typeof event.arguments === "string" ? event.arguments : cur.arguments,
-      }));
-      break;
     case "response.output_item.done":
       if (event.item) {
         doneItems = new Map(doneItems);
         doneItems.set(event.output_index ?? doneItems.size, event.item);
-        if (event.item.type === "function_call") {
-          toolCalls = updateCall(toolCalls, event.output_index, (cur) => ({
-            id: event.item.call_id ?? event.item.id ?? cur.id,
-            name: event.item.name ?? cur.name,
-            arguments: typeof event.item.arguments === "string" ? event.item.arguments : cur.arguments,
-          }));
-        }
       }
       break;
     case "response.completed":
     case "response.incomplete": {
       const response = event.response ?? {};
-      if (Array.isArray(response.output) && response.output.length > 0) items = response.output;
+      const incomplete = event.type === "response.incomplete" || response.status === "incomplete";
+      if (!incomplete && response.status && response.status !== "completed") {
+        throw new Error("LLM response did not complete");
+      }
+      // The terminal output is also what the next request replays. Execute
+      // calls from this same list, never an abandoned draft seen in a delta.
+      items = Array.isArray(response.output) ? response.output : orderedItems(doneItems);
+      const calls = items.filter((item) => item?.type === "function_call");
+      if (!incomplete && calls.some((item) => item.status && item.status !== "completed")) {
+        throw new Error("LLM response contained an unfinished tool call");
+      }
+      const finalText = outputText(items);
+      if (finalText.startsWith(content) && finalText.length > content.length) {
+        events.push({ type: "text_delta", delta: finalText.slice(content.length) });
+        content = finalText;
+      }
       if (response.usage) {
         usage = toChatUsage(response.usage);
         usageReport = usage;
       }
-      if (response.status === "incomplete") finishReason = "length";
-      else finishReason = items.some((item) => item?.type === "function_call") ? "tool_calls" : "stop";
+      finishReason = incomplete ? "length" : calls.length ? "tool_calls" : "stop";
       break;
     }
     case "response.failed": {
@@ -164,14 +150,7 @@ export function foldResponsesEvent(state, event) {
       break; // created/in_progress/queued/content-part/bookkeeping events
   }
 
-  return { state: { content, finishReason, usage, toolCalls, items, doneItems }, events, usageReport };
-}
-
-function updateCall(toolCalls, index, update) {
-  const key = index ?? 0;
-  const next = new Map(toolCalls);
-  next.set(key, update(toolCalls.get(key) ?? { id: "", name: "", arguments: "" }));
-  return next;
+  return { state: { content, finishReason, usage, items, doneItems }, events, usageReport };
 }
 
 /**
@@ -180,23 +159,22 @@ function updateCall(toolCalls, index, update) {
  * replay them; Chat mode strips this local metadata from the wire.
  */
 export function assembleResponsesMessage(state) {
-  const items =
-    state.items.length > 0
-      ? state.items
-      : [...state.doneItems.entries()].sort(([a], [b]) => a - b).map(([, item]) => item);
-  const content = state.content || outputText(items);
-  const message = { role: "assistant", content: content || null };
-  if (state.toolCalls.size > 0) {
-    message.tool_calls = [...state.toolCalls.entries()]
-      .sort(([a], [b]) => a - b)
-      .map(([, call]) => ({
-        id: call.id,
-        type: "function",
-        function: { name: call.name, arguments: call.arguments },
-      }));
+  const { items } = state;
+  const message = { role: "assistant", content: state.content || null };
+  const calls = items.filter((item) => item?.type === "function_call");
+  if (calls.length) {
+    message.tool_calls = calls.map((call) => ({
+      id: call.call_id ?? call.id,
+      type: "function",
+      function: { name: call.name, arguments: call.arguments },
+    }));
   }
   if (items.length > 0) message.response_items = items;
   return message;
+}
+
+function orderedItems(items) {
+  return [...items.entries()].sort(([a], [b]) => a - b).map(([, item]) => item);
 }
 
 function outputText(items) {

@@ -21,7 +21,8 @@ export function decodeSseChunk(buffer, text) {
   const combined = buffer + text;
   const lines = [];
   let start = 0;
-  for (let i = 0; i < combined.length; i++) {
+  // The retained prefix was already scanned and contains no newline.
+  for (let i = buffer.length; i < combined.length; i++) {
     if (combined[i] === "\n") {
       lines.push(combined.slice(start, i).replace(/\r$/, ""));
       start = i + 1;
@@ -56,12 +57,17 @@ export function createChatStreamState() {
  *   and the display events (`text_delta` / `thinking_delta`) to emit
  */
 export function foldChatDelta(state, json) {
+  if (json.error) throw new Error(`LLM stream error: ${json.error.message ?? json.error.code ?? "unknown error"}`);
   const events = [];
   let { content, finishReason, toolCalls, usage } = state;
   if (json.usage) usage = json.usage; // final chunk carries totals when stream_options.include_usage is set
 
   const choice = json.choices?.[0];
-  if (!choice) return { state: { content, finishReason, toolCalls, usage }, events };
+  if (!choice) return { state: { content, finishReason, toolCalls, usage }, events, usageReport: json.usage };
+  if (finishReason && Object.keys(choice.delta ?? {}).length) throw new Error("LLM stream sent data after finishing");
+  if (choice.finish_reason && !["stop", "tool_calls", "length", "function_call"].includes(choice.finish_reason)) {
+    throw new Error("LLM stream stopped with an unsupported finish reason");
+  }
   if (choice.finish_reason) finishReason = choice.finish_reason;
 
   const delta = choice.delta ?? {};
@@ -84,7 +90,7 @@ export function foldChatDelta(state, json) {
     }
   }
 
-  return { state: { content, finishReason, toolCalls, usage }, events };
+  return { state: { content, finishReason, toolCalls, usage }, events, usageReport: json.usage };
 }
 
 /**

@@ -1,5 +1,4 @@
-import { abortableDelay, buildBody, streamChat, streamResponses } from "../llm.mjs";
-import { buildResponsesBody } from "../responses.mjs";
+import { abortableDelay, streamModel } from "../llm.mjs";
 
 // Keep the changing counter near the end of the request so the provider can
 // reuse the earlier prefix. Never annotate the actual result or saved history.
@@ -20,27 +19,6 @@ export function withStepNotice(messages, remaining, maxToolChars) {
   return [...messages.slice(0, -1), { ...last, content: last.content + "\n\n[Argus runtime] " + note }];
 }
 
-/** Build the request body once per step (measured and sent, never twice). */
-export function buildRequestBody(config, messages, toolList) {
-  if (config.apiStyle === "responses") {
-    return buildResponsesBody({
-      model: config.model,
-      systemPrompt: config.systemPrompt,
-      messages,
-      tools: toolList,
-      reasoningEffort: config.reasoningEffort,
-    });
-  }
-  return buildBody({
-    model: config.model,
-    systemPrompt: config.systemPrompt,
-    messages,
-    tools: toolList,
-    contextCache: config.contextCache,
-    reasoningEffort: config.reasoningEffort,
-  });
-}
-
 /**
  * One model step, retried at the loop level when the stream died before any
  * visible text arrived (a disconnect ahead of the first token, or a body that
@@ -50,7 +28,7 @@ export function buildRequestBody(config, messages, toolList) {
  * retries inside llm.mjs already cover the initial POST; this wraps the whole
  * step on top of that for mid-body failures.
  */
-export async function runModelStep(config, outgoingMessages, toolList, { body, onEvent, signal, stepRetries }) {
+export async function runModelStep(config, body, { onEvent, signal, stepRetries }) {
   for (let attempt = 0; ; attempt++) {
     let sawContent = false;
     const forward = (ev) => {
@@ -64,7 +42,7 @@ export async function runModelStep(config, outgoingMessages, toolList, { body, o
     };
     try {
       return {
-        ...(await streamAssistant(config, outgoingMessages, toolList, forward, signal, body)),
+        ...(await streamAssistant(config, body, forward, signal)),
         sawContent,
       };
     } catch (err) {
@@ -85,32 +63,9 @@ export async function runModelStep(config, outgoingMessages, toolList, { body, o
  * arrive and returning the fully-assembled assistant message. `body` is the
  * prebuilt request body passed down so measurement and send share one object.
  */
-async function streamAssistant(config, messages, toolList, onEvent, signal, body = null) {
+async function streamAssistant(config, body, onEvent, signal) {
   onEvent({ type: "assistant_start" });
-  const stream =
-    config.apiStyle === "responses"
-      ? streamResponses({
-          ...config,
-          messages,
-          tools: toolList,
-          signal,
-          streamIdleTimeoutMs: config.streamIdleTimeoutMs,
-          // Surface retry backoffs (notably the long quota waits) through the
-          // same event channel as everything else.
-          onEvent,
-          ...(body ? { requestBody: body } : {}),
-        })
-      : streamChat({
-          ...config,
-          messages,
-          tools: toolList,
-          signal,
-          streamIdleTimeoutMs: config.streamIdleTimeoutMs,
-          // Surface retry backoffs (notably the long quota waits) through the
-          // same event channel as everything else.
-          onEvent,
-          ...(body ? { requestBody: body } : {}),
-        });
+  const stream = streamModel(config, body, { signal, onEvent });
   let message = null;
   let finishReason = null;
   let usage = null;
