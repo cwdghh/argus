@@ -89,7 +89,7 @@ test("a project .env (loaded first) beats the home .env", () => {
   }
 });
 
-test("ARGUS_MAX_REQUEST_CHARS sets the request payload cap; small or bad values fall back", () => {
+test("an explicit request cap cannot silently fall back to a larger default", () => {
   const saved = process.env.ARGUS_MAX_REQUEST_CHARS;
   try {
     delete process.env.ARGUS_MAX_REQUEST_CHARS;
@@ -97,10 +97,14 @@ test("ARGUS_MAX_REQUEST_CHARS sets the request payload cap; small or bad values 
     assert.ok(Number.isInteger(fallback) && fallback >= 500, `a sane default (got ${fallback})`);
     process.env.ARGUS_MAX_REQUEST_CHARS = "12345";
     assert.equal(getConfig().maxRequestChars, 12345);
-    process.env.ARGUS_MAX_REQUEST_CHARS = "499";
-    assert.equal(getConfig().maxRequestChars, fallback, "below the 500 hard floor uses the default");
-    process.env.ARGUS_MAX_REQUEST_CHARS = "bogus";
-    assert.equal(getConfig().maxRequestChars, fallback);
+    process.env.ARGUS_MAX_REQUEST_CHARS = "500";
+    assert.equal(getConfig().maxRequestChars, 500);
+    for (const bad of ["10", "499", "bogus", "-1", "500.1", "Infinity", "9007199254740992"]) {
+      process.env.ARGUS_MAX_REQUEST_CHARS = bad;
+      const config = getConfig();
+      assert.equal(config.maxRequestChars, 0);
+      assert.throws(() => validateConfig(config), /ARGUS_MAX_REQUEST_CHARS.*at least 500/);
+    }
   } finally {
     if (saved === undefined) delete process.env.ARGUS_MAX_REQUEST_CHARS;
     else process.env.ARGUS_MAX_REQUEST_CHARS = saved;

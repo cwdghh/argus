@@ -28,7 +28,7 @@ export async function runDoctor(config, { fetchImpl = fetch, write = (line) => p
     : configError;
   checks.push({ name: "Configuration", ok: configError === null, detail: safeError ?? `${config.model} (credential value hidden)` });
 
-  let endpoint = "invalid URL";
+  let endpoint = "skipped due to configuration error";
   let reachable = false;
   if (!configError || configError.includes("API_KEY")) {
     try {

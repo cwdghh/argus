@@ -241,6 +241,10 @@ An active turn can grow further. This setting does not increase the model’s
 window or cap spending. The character fallback and serialized request guard
 count characters, which vary widely per token across languages.
 
+If set, `ARGUS_MAX_REQUEST_CHARS` must be an integer of at least 500.
+Invalid values stop live runs before the first request. Offline review
+continues to work. Unset this variable to inherit the character budget.
+
 The summary is used only when it shrinks the serialized request and fits
 the safety limit. A local stop before sending costs zero tokens. A provider
 can also reject an oversized first request. If the provider explicitly

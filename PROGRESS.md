@@ -8,6 +8,11 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.5.6 · Respect explicit request limits
+
+- The 0.5.5 reviewer reproduced a silent fallback to a 1.6M character limit after setting a 10-character cap. Reject malformed explicit limits before live execution. Doctor reports the configuration failure without probing the endpoint. Offline usage stays available. Added reasoning within each numbered request row.
+- `npm run verify` passed 517 tests, local checks and offline installed-package verification. The new CLI regression counts requests across a valid run, invalid configuration, doctor and offline history.
+
 #### 2026-12-13 — ✅ 0.5.5 · Explain each request and preserve literal diagnostics
 
 - Added request rows to numbered usage reports with cache counts, tier and pricing gaps. New estimates require a matching response model and Standard service tier. Preserved literal identifiers and paths in user text, tool output and diagnostics after independent 0.5.4 testing. Shortened the usage view for narrow terminals.

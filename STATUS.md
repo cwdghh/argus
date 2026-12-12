@@ -15,7 +15,8 @@ define the scope. This checkout runs directly on Node. The package is private.
   prefix available for recovery.
 - The [context budget](README.md#context-budget) is shared by live and
   resumed sessions. Rejected first prompts can be edited without losing
-  pending steering or earlier continuation decisions.
+  pending steering or earlier continuation decisions. A malformed explicit
+  request limit blocks live runs while offline review stays available.
 - Official Astra requests preserve [cache boundaries](docs/architecture.md)
   across tool calls, including when the remaining step count changes.
 - [Local review](README.md#review-later) connects past turns, shows reported

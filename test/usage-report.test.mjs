@@ -82,6 +82,8 @@ test("a turn identifies price gaps, with a compact layout at 44 columns", () => 
   const report = usageSummary([turn(...rows)], { number: 2 });
   assert.equal(report.breakdown[0].context, "long");
   assert.equal(report.breakdown[0].cacheRead, 250000);
+  assert.equal(report.breakdown[0].reasoning, 2);
+  assert.equal(report.breakdown[2].reasoning, null);
   assert.deepEqual(report.breakdown.map((row) => row.unavailable),
     [null, "no_cache", "no_usage", "tier_unconfirmed"]);
   for (const line of formatUsage(report).split("\n")) assert.ok(line.length <= 44, line);

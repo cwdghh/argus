@@ -87,6 +87,7 @@ function requestRow(attempt, index) {
   return {
     number: index + 1, input: count(u?.prompt_tokens), output: count(u?.completion_tokens),
     cacheRead: count(u?.cached_tokens), cacheWrite: count(u?.cache_creation_input_tokens),
+    reasoning: count(u?.reasoning_tokens),
     context: !cost ? null : cost.longContext ? "long" : "short",
     estimatedUsd: cost ? cost.units / 1e7 : null, unavailable: cost ? null : priceIssue(attempt),
   };
@@ -118,8 +119,9 @@ export function formatUsage(report) {
     for (const row of report.breakdown) {
       const rate = row.unavailable ? missingPrice[row.unavailable] : row.context + " · " + usd(row.estimatedUsd);
       lines.push("#" + row.number + "  " + rate);
-      lines.push("    ↑" + tokens(row.input) + " ↓" + tokens(row.output) +
-        "  ≡" + tokens(row.cacheRead) + " ✚" + tokens(row.cacheWrite));
+      const io = "    ↑" + tokens(row.input) + " ↓" + tokens(row.output) + " ✶" + tokens(row.reasoning);
+      const cache = "≡" + tokens(row.cacheRead) + " ✚" + tokens(row.cacheWrite);
+      lines.push(io.length + cache.length <= 42 ? io + "  " + cache : io + "\n    " + cache);
     }
   } else if (!cost.complete) lines.push("See a turn for pricing details.");
   return lines.join("\n");

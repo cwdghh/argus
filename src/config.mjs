@@ -103,11 +103,9 @@ export function getConfig() {
     quotaRetries: nonNegativeInt(process.env.ARGUS_QUOTA_RETRIES, 2),
     quotaRetryDelayMs: positiveInt(process.env.ARGUS_QUOTA_RETRY_DELAY_MS, 10_000, 1),
     maxSteps: positiveInt(process.env.ARGUS_MAX_STEPS, 100),
-    // Hard cap on one request's serialized payload, checked before every model
-    // step. Previously this silently reused the compaction char budget; it is
-    // now its own explicit knob (`ARGUS_MAX_REQUEST_CHARS`, keep >= 500) so a
-    // request can fail fast instead of being sent over a window it cannot fit.
-    maxRequestChars: positiveInt(process.env.ARGUS_MAX_REQUEST_CHARS, COMPACT_DEFAULTS.compactAtChars, 500),
+    // Keep an invalid explicit cap closed even in callers that skip validateConfig.
+    maxRequestChars: process.env.ARGUS_MAX_REQUEST_CHARS == null
+      ? COMPACT_DEFAULTS.compactAtChars : positiveInt(process.env.ARGUS_MAX_REQUEST_CHARS, 0, 500),
     maxToolResultChars: positiveInt(process.env.ARGUS_MAX_TOOL_RESULT_CHARS, 50_000, 500),
     // Bound cumulative tool output inside one active turn; next-turn
     // compaction cannot help until that turn finishes.
@@ -129,6 +127,10 @@ export function getConfig() {
 
 /** Fail early with a useful message instead of deep inside fetch. */
 export function validateConfig(config) {
+  if (config.maxRequestChars === 0) {
+    throw new Error("ARGUS_MAX_REQUEST_CHARS must be a safe integer of at least 500. " +
+      "Remove the setting to inherit ARGUS_COMPACT_AT.");
+  }
   if (!String(config.model ?? "").trim()) throw new Error("ARGUS_MODEL must not be empty");
   let url;
   try {

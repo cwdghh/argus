@@ -149,3 +149,29 @@ test("offline discovery scopes projects without displaying their messages or nee
     assert.throws(() => parseArgs(args));
   }
 });
+
+test("invalid request limits stop before I/O and still allow offline usage review", async (t) => {
+  const { root } = fixture(t);
+  const srv = await createMockServer(() => [{ content: "ok" }]);
+  t.after(() => srv.close());
+  const cli = fileURLToPath(new URL("../src/main.mjs", import.meta.url));
+  const env = { ...process.env, ARGUS_HOME: join(root, "home"), ARGUS_API_KEY: "", OPENAI_API_KEY: "",
+    ARGUS_BASE_URL: srv.url, ARGUS_API_STYLE: "chat", ARGUS_MODEL: "mock", ARGUS_MAX_REQUEST_CHARS: "18000" };
+  const run = (...args) => new Promise((resolve) => {
+    execFile(process.execPath, [cli, ...args], { cwd: root, env, timeout: 10000 },
+      (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr }));
+  });
+  assert.equal((await run("--session", "限额", "first")).code, 0);
+  env.ARGUS_MAX_REQUEST_CHARS = "10";
+  const result = await run("--session", "限额", "keep private");
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /ARGUS_MAX_REQUEST_CHARS.*at least 500/);
+  assert.doesNotMatch(result.stderr, /keep private/);
+  const doctor = await run("doctor");
+  assert.equal(doctor.code, 1);
+  assert.match(doctor.stdout, /skipped due to configuration error/);
+  const usage = await run("--usage", "--session", "限额", "--json");
+  assert.equal(usage.code, 0);
+  assert.equal(JSON.parse(usage.stdout).requests, 1);
+  assert.equal(srv.calls(), 1);
+});
