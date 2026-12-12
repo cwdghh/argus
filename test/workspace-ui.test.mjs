@@ -118,3 +118,11 @@ test("a long diff gives a narrowing hint, a queued check stays visible", async (
   await tui.runCommand("/verify clear");
   assert.doesNotMatch(tui.buildFrame().at(-3), /Verify next turn/);
 });
+
+test("per-invocation step limits are positive integers and are irrelevant to offline review", () => {
+  assert.equal(parseArgs(["--max-steps", "8", "go"]).maxSteps, 8);
+  for (const value of ["", "0", "1.5", "-1", "Infinity", "1e3", "999999999999999999"]) {
+    assert.throws(() => parseArgs(["--max-steps", value]), /positive integer/);
+  }
+  assert.throws(() => parseArgs(["--review", "--session", "task", "--max-steps", "2"]), /no prompt/);
+});

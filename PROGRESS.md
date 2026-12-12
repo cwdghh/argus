@@ -8,6 +8,29 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ Step limits, turn costs and directory continuity
+
+- Added per-invocation `--max-steps`, a late-turn countdown and continuation
+  hints. Separated aggregate reported usage from active context in `/status`
+  and surfaced tool counts in the text review. Set the supervised shell's
+  initial PWD explicitly and preserved whitespace in the returned path.
+- Live field exercise on an isolated source export of 4114327 with local-only
+  fixture instructions, a pre-edited review module and an untracked note.
+  Under a deliberate 17-step ceiling, Astra inspected with 16 calls and
+  stopped before its next tool. The required test was correctly unmet.
+  A directed continuation with seven steps and the same required check used
+  two edits, one write and a successful test. The earlier changes survived.
+  Separate assertions checked resumed and partial totals, zero, missing values,
+  error counts and context size. Reviewed and incorporated the display and
+  test changes. This took two runs (174,248 and 147,963 reported tokens).
+- Full verification in that copy exposed three path failures when macOS
+  inherited a /var alias of /private/var. After the PWD fix the copy passed
+  429/429. Here `npm run verify` passed 432/432 (104 modules, 19 documents)
+  and `git diff --check` passed. A separate live four-step smoke passed the
+  exact invoice test. No large-task comparison of the new countdown yet.
+- Workspace checker reported four missing links in the separate
+  operator-dynamics project and none here. No unrelated documents changed.
+
 #### 2026-12-13 — ✅ Project selection, local review and Astra repeat
 
 - Added `--cwd`, explicit bounded `--stdin`, and a local `/diff [path]`.

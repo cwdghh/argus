@@ -39,12 +39,21 @@ function displayPath(path, cwd) {
   return !short || isAbsolute(short) || short.split(sep)[0] === ".." ? path : short;
 }
 
+export function formatReportedTokens(usage) {
+  if (usage?.total_tokens == null) return null;
+  return `${usage.total_tokens}${usage.complete ? "" : " (partial)"}`;
+}
+
 export function formatReview(report, cwd) {
   const lines = [
     `Turn: ${report.outcome}${report.reason ? " (" + report.reason + ")" : ""}`,
     `Model: ${report.model ?? "unknown"}`,
   ];
   if (report.durationMs != null) lines.push(`Time: ${formatDuration(report.durationMs)}`);
+  const tools = [];
+  if (report.tools?.calls != null) tools.push(`Tool calls: ${report.tools.calls}`);
+  if (report.tools?.errors != null) tools.push(`Result errors: ${report.tools.errors}`);
+  if (tools.length) lines.push(tools.join(" · "));
   if (report.initiallyDirty) lines.push("Workspace already had changes when the turn started.");
   if (report.files) {
     lines.push(`File tool actions: ${report.files.length} (excludes shell and external changes)`);
@@ -56,8 +65,7 @@ export function formatReview(report, cwd) {
     lines.push(`- ${check.command}: ${check.state} (${check.freshness} at handoff)`);
   }
   if (report.verification !== "not_requested") lines.push(`Required verification: ${report.verification}`);
-  if (report.usage?.total_tokens != null) {
-    lines.push(`Reported tokens: ${report.usage.total_tokens}${report.usage.complete ? "" : " (partial)"}`);
-  }
+  const tokens = formatReportedTokens(report.usage);
+  if (tokens != null) lines.push(`Reported tokens: ${tokens}`);
   return lines.join("\n");
 }

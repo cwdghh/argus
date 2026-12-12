@@ -99,6 +99,24 @@ With `--stdin`, up to 256 KiB of piped UTF-8 becomes the prompt or follows
 the positional prompt. Use only input you intend to send to the provider.
 The interactive `/diff` stays local.
 
+### Bound a task
+
+`--max-steps 12` overrides `ARGUS_MAX_STEPS` for this invocation. The final
+model step is reserved for a reply. A step can include multiple tools or
+request retries, so this limit cannot enforce a price or token budget.
+Use a named session to keep work if time runs out.
+
+```bash
+npm start -- --session fix --max-steps 12 --verify "npm test" "Fix the failing test"
+# Only if stopped early, inspect the saved turn first.
+npm start -- --session fix --review
+npm start -- --session fix --continue --verify "npm test"
+```
+
+In the TUI, `/status` distinguishes the last turn's total reported tokens
+across requests from the active context size. Partial accounting is labeled.
+Use `/review` for tool counts, errors and verification at handoff.
+
 ### Check the result
 
 - `--check "npm test"` observes the command if it runs. `--verify "npm test"`

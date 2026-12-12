@@ -13,7 +13,7 @@
 import { formatChars, formatDuration, formatTokens, toolLabel } from "../format.mjs";
 import { contextUsage } from "./frames.mjs";
 import { handleSteeringInput } from "./steering.mjs";
-import { formatReview, turnReview } from "../review.mjs";
+import { formatReportedTokens, formatReview, turnReview } from "../review.mjs";
 import { workspaceDiff } from "./git.mjs";
 
 function checkCommand(required) {
@@ -92,6 +92,8 @@ export const COMMANDS = [
     run(tui) {
       const turns = tui.history.filter((message) => message.role === "user").length;
       const { tokens: ctx, budget: ctxBudget, ratio: ctxRatio } = contextUsage(tui);
+      const timing = tui.blocks.findLast((block) => block.kind === "timing");
+      const reported = formatReportedTokens(timing?.requestUsage?.totals);
       tui.pushBlock({
         kind: "assistant",
         text:
@@ -102,6 +104,7 @@ export const COMMANDS = [
           (tui.config.readOnlyRoot ? `- Read-only root: \`${tui.config.readOnlyRoot}\`\n` : "") +
           `- Last turn: ${tui.lastTurnDurationMs == null ? "none yet" : formatDuration(tui.lastTurnDurationMs)}` +
           `${tui.lastTurnUsage ? ` (${formatTokens(tui.lastTurnUsage)})` : ""}\n` +
+          (reported == null ? "" : `- Reported tokens (last turn, across requests): ${reported}\n`) +
           `- Context: ${ctx == null ? "—" : formatChars(ctx)} / ${formatChars(ctxBudget)} tokens (${ctxRatio}%)\n` +
           `- Turns: ${turns}\n` +
           `- Limits: ${tui.config.maxSteps ?? 100} model steps, ${tui.config.maxRetries ?? 2} retries, ` +

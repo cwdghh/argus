@@ -6,8 +6,8 @@ work IDs, dependencies, and reusable session requests live in
 [the implementation briefs](docs/improvements-plan.md).
 [GAPS.md](GAPS.md) owns current open questions; history lives in [PROGRESS.md](PROGRESS.md).
 
-1. **Extend E0 beyond the six small fixtures.** Try a multi-module change in
-   a larger, already edited project with independent checks for unrelated
+1. **Extend E0 beyond the six small fixtures.** Repeat the first multi-module
+   exercise with a fixed step limit and compare discovery effort, unrelated
    changes and correctness. Keep the existing six tasks comparable with the
    [recorded runs](PROGRESS.md) after model, protocol, prompt or context
    changes. Record spread and failures alongside passes.

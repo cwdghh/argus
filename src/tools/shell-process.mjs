@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { StringDecoder } from "node:string_decoder";
 import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { argusHome } from "../config.mjs";
 
 const PREVIEW_BYTES = 1024 * 1024;
@@ -16,7 +16,7 @@ function extractCwd(stderr, marker) {
   const index = stderr.lastIndexOf(marker);
   if (index === -1) return { stderr, cwd: null };
   const end = stderr.indexOf("\n", index);
-  const cwd = stderr.slice(index + marker.length, end === -1 ? undefined : end).trim();
+  const cwd = stderr.slice(index + marker.length, end === -1 ? undefined : end);
   const before = stderr.slice(0, index).replace(/\n$/, "");
   const after = end === -1 ? "" : stderr.slice(end + 1);
   return { stderr: before + after, cwd: cwd || null };
@@ -64,7 +64,9 @@ export async function runShell(command, { cwd, signal, timeoutMs = 60_000, onOut
   const wrapped = `{\n${command}\n}; __argus_status=$?; printf '\\n${marker}%s\\n' "$PWD" >&2; exit $__argus_status`;
   const grouped = process.platform !== "win32";
   // Model-requested commands do not need the parent client's credentials.
-  const env = { ...process.env };
+  // A shell can keep the launcher's logical PWD when it aliases cwd.
+  // Start with the tool's path so an unrelated command cannot rename it.
+  const env = { ...process.env, PWD: resolve(cwd ?? process.cwd()) };
   delete env.ARGUS_API_KEY;
   delete env.OPENAI_API_KEY;
   const child = spawn("/bin/sh", ["-c", wrapped], {

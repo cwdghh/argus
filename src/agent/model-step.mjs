@@ -1,6 +1,25 @@
 import { abortableDelay, buildBody, streamChat, streamResponses } from "../llm.mjs";
 import { buildResponsesBody } from "../responses.mjs";
 
+// Keep the changing counter near the end of the request so the provider can
+// reuse the earlier prefix. Never annotate the actual result or saved history.
+export function withStepNotice(messages, remaining, maxToolChars) {
+  if (remaining > 6) return messages;
+  const last = messages.at(-1);
+  const note = remaining === 1
+    ? "Final model step. No more tools can run. Report completed and outstanding work accurately."
+    : `${remaining} model steps left in this turn including this one. Reserve the last for the answer and leave time for requested checks.`;
+  if (last?.role === "tool") {
+    const result = JSON.parse(last.content);
+    const content = JSON.stringify({ ...result, argusStepNotice: note });
+    if (content.length > maxToolChars) return messages;
+    return [...messages.slice(0, -1), { ...last, content }];
+  }
+  // The initial prompt or a steering message can also start a short window.
+  if (last?.role !== "user" || typeof last.content !== "string") return messages;
+  return [...messages.slice(0, -1), { ...last, content: last.content + "\n\n[Argus runtime] " + note }];
+}
+
 /** Build the request body once per step (measured and sent, never twice). */
 export function buildRequestBody(config, messages, toolList) {
   if (config.apiStyle === "responses") {

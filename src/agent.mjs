@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { toolsFor } from "./tools.mjs";
 import { COMPACT_DEFAULTS, maybeCompact } from "./compact.mjs";
 import { createToolState } from "./tool-state.mjs";
-import { buildRequestBody, runModelStep } from "./agent/model-step.mjs";
+import { buildRequestBody, runModelStep, withStepNotice } from "./agent/model-step.mjs";
 import { executeToolCall } from "./agent/tool-call.mjs";
 import { accumulateUsage, reportedRequestUsage, totalReportedUsage } from "./agent/usage.mjs";
 import { canonicalToolCall, detectCallLoop, LOOP_WINDOW, protocolSafeMessages, stableStringify } from "./agent/turn-state.mjs";
@@ -205,12 +205,16 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
         return finish("limited", "step_limit", { message: `agent stopped after ${maxSteps} model steps (ARGUS_MAX_STEPS)` });
       }
       steps++;
-      const outgoingMessages = [...sendHistory, ...turnMessages];
-      // Build the request body once per step: the same serialized payload is
-      // both measured against the char cap and sent, so the measurement can
-      // never drift from what actually goes over the wire.
-      const body = buildRequestBody(config, outgoingMessages, toolList);
-      const outgoingChars = JSON.stringify(body).length;
+      const messages = [...sendHistory, ...turnMessages];
+      const outgoingMessages = withStepNotice(messages, maxSteps - steps + 1, maxToolResultChars);
+      // Measure the actual wire body. An optional hint must not be the
+      // difference between sending a request and hitting the size limit.
+      let body = buildRequestBody(config, outgoingMessages, toolList);
+      let outgoingChars = JSON.stringify(body).length;
+      if (outgoingChars > maxRequestChars && messages !== outgoingMessages) {
+        body = buildRequestBody(config, messages, toolList);
+        outgoingChars = JSON.stringify(body).length;
+      }
       if (outgoingChars > maxRequestChars) {
         return finish("limited", "request_size_limit", {
           message: `agent stopped before sending ${outgoingChars} characters; the active request exceeds the ${maxRequestChars}-character context safety limit`,

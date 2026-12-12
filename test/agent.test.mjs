@@ -443,3 +443,23 @@ test("a frontend callback bug is not reported as a provider failure", async (t) 
   );
   assert.equal(srv.calls(), 0, "the callback error never triggered a network retry");
 });
+
+test("step notices count down on the wire without modifying history or the next turn", async (t) => {
+  const requests = [];
+  const srv = await createMockServer((i, body) => {
+    requests.push(body);
+    if (!i) return [{ tool_calls: [{ index: 0, id: "call", function: {
+      name: "read", arguments: JSON.stringify({ path: "package.json" }),
+    } }] }];
+    return [{ content: "done" }];
+  });
+  t.after(() => srv.close());
+  const run = await runTurn(config(srv), [], "inspect", undefined, { maxSteps: 2 });
+  assert.equal(run.outcome, "completed");
+  assert.match(requests[0].messages.at(-1).content, /2 model steps left/);
+  assert.match(JSON.parse(requests[1].messages.at(-1).content).argusStepNotice, /Final model step/);
+  assert.equal(run.messages[0].content, "inspect");
+  assert.doesNotMatch(JSON.stringify(run.messages), /argusStepNotice|Argus runtime/);
+  await runTurn(config(srv), run.messages, "next");
+  assert.doesNotMatch(JSON.stringify(requests[2]), /argusStepNotice|Argus runtime/);
+});

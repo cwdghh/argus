@@ -34,8 +34,9 @@ Working source in this checkout with offline tests and evaluation harnesses ([ev
 
 ## Next step
 
-The next qualification target is a larger pre-edited repository under an
-independent verifier. See the [daily workflow](README.md#interactive-use)
+The first larger pre-edited repository exercise needed continuation. Test
+whether a near-limit reminder helps finish similar tasks within one turn.
+See the [daily workflow](README.md#interactive-use)
 for trying a new target from this checkout.
 
 See [NEXT_STEPS.md](NEXT_STEPS.md) for the interruption, disk-full, concurrent-edit, and context retrieval checks.

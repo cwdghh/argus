@@ -1,9 +1,28 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runShell } from "../src/tools/shell-process.mjs";
+
+test("the launcher PWD alias cannot change the tool directory or trim a trailing space", async (t) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "argus-alias-")));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cwd = join(dir, "project ");
+  mkdirSync(cwd);
+  const alias = join(dir, "alias");
+  symlinkSync(cwd, alias);
+  const original = process.env.PWD;
+  try {
+    process.env.PWD = alias;
+    const result = await runShell("pwd", { cwd });
+    assert.equal(result.cwd, cwd);
+    assert.equal(result.stdout, cwd + "\n");
+  } finally {
+    if (original == null) delete process.env.PWD;
+    else process.env.PWD = original;
+  }
+});
 
 test("shell reports exit, output, and cwd independently", async (t) => {
   const cwd = mkdtempSync(join(tmpdir(), "argus-shell-"));

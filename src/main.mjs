@@ -43,6 +43,7 @@ Usage:
   argus "<prompt>" --json        emit one machine-readable result
   argus --review --session X     inspect the last saved turn offline (also --json)
   argus --model <id> [prompt]    override the saved model for this run
+  argus --max-steps <n> [prompt] limit each turn to n model steps including the answer
   argus --help                    show this help
   argus doctor                    check Node, configuration, and endpoint reachability
 
@@ -67,6 +68,13 @@ export function parseArgs(argv) {
     }
     else if (argv[i] === "--json") out.json = true;
     else if (argv[i] === "--review") out.review = true;
+    else if (argv[i] === "--max-steps") {
+      const steps = argv[++i];
+      if (!/^[1-9]\d*$/.test(steps) || !Number.isSafeInteger(Number(steps))) {
+        throw new Error("--max-steps requires a positive integer");
+      }
+      out.maxSteps = Number(steps);
+    }
     else if (argv[i] === "--model") {
       const model = argv[++i];
       if (!model?.trim() || model.startsWith("-")) throw new Error("--model requires a model ID");
@@ -105,7 +113,7 @@ export function parseArgs(argv) {
   if (out.continueRun && !out.name) throw new Error("--continue requires --session <name>");
   if (out.resolution && !out.continueRun) throw new Error("--resolve requires --continue");
   if (out.review && (!out.name || out.continueRun || positional.length || out.model || out.verifyCommands ||
-      out.checkCommands || out.directory || out.stdin || out.readOnly)) {
+      out.checkCommands || out.directory || out.stdin || out.readOnly || out.maxSteps)) {
     throw new Error("--review requires --session <name> and no prompt or run options");
   }
   if (out.readOnly && (out.checkCommands || out.verifyCommands)) throw new Error("--read-only cannot run shell checks");
@@ -132,7 +140,7 @@ export async function readStdinPrompt(input, prompt, maxBytes = 256 * 1024) {
 
 async function main() {
   const { forceNew, name, prompt: text, help, doctor, continueRun, resolution, checkCommands,
-    verifyCommands, readOnly, json, review, model, directory, stdin } = parseArgs(process.argv.slice(2));
+    verifyCommands, readOnly, json, review, model, directory, stdin, maxSteps } = parseArgs(process.argv.slice(2));
   if (help) {
     process.stdout.write(USAGE);
     return;
@@ -160,6 +168,7 @@ async function main() {
   if (!statSync(target).isDirectory()) throw new Error("--cwd requires a directory");
   const explicitCwd = directory || readOnly ? target : undefined;
   if (model) config.model = model;
+  if (maxSteps) config.maxSteps = maxSteps;
   if (readOnly) config.readOnlyRoot = target;
   if (doctor) {
     if (!await runDoctor(config)) process.exitCode = 1;

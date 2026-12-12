@@ -92,6 +92,10 @@ their tool calls receive explicit unexecuted results and never run. Every
 completed or failed turn keeps assistant/tool pairing intact. Step limits reserve
 a follow-up model response; repeated unchanged calls and alternating no-progress
 cycles are bounded. Exact tool guarantees belong in [tools.md](tools.md).
+In the last six steps the wire projection adds a countdown to the latest
+prompt or tool result when space permits. The countdown stays out of recorded
+history, tool evidence and subsequent turns. The hard stop applies even if
+the provider ignores the notice.
 Observed partial text is retained once on interruption or stream failure;
 incomplete tool arguments are not executed. Local `partial`/`truncated` message
 metadata is removed from outgoing provider requests; `response_items` is

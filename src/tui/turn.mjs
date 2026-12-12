@@ -160,6 +160,11 @@ export async function submitTurn(tui) {
       const detail = result.message ?? (outcome === "truncated" ? "model output reached its limit" : outcome);
       if (outcome === "failed") tui.pushBlock({ kind: "error", text: detail });
       else tui.pushBlock({ kind: "result", ok: false, summary: outcome === "interrupted" ? "⏹ interrupted" : `${outcome}: ${detail}` });
+      if (tui.session && ["limited", "interrupted"].includes(outcome)) {
+        tui.pushBlock({ kind: "assistant", text: verifyCommands.length
+          ? "Use /verify again for required checks, then /continue to resume."
+          : "Use /continue to resume from this turn." });
+      }
     }
     const evidenceSummary = summarizeEvidence(result.evidence);
     if (evidenceSummary) tui.pushBlock({ kind: "result", ok: checksPassed(result.evidence.checks),

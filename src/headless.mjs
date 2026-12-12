@@ -174,6 +174,10 @@ async function runHeadlessOnce(config, prompt, {
     if (result.outcome === "failed") blocks.push({ kind: "error", text: detail });
     else blocks.push({ kind: "result", ok: false, summary: `${result.outcome}: ${detail}` });
     writeErr(`\n${result.outcome === "failed" ? "error" : result.outcome}: ${detail}\n`);
+    if (session && ["limited", "interrupted"].includes(result.outcome)) {
+      writeErr(`Resume with --continue --session ${session.name}` +
+        (verifyCommands?.length ? " and repeat --verify for checks you still require" : "") + "\n");
+    }
   }
   const evidenceSummary = summarizeEvidence(result?.evidence);
   if (evidenceSummary) {
