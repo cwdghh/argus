@@ -97,7 +97,7 @@ export const COMMANDS = [
     description: "show the active session, model, cwd, context, and limits",
     run(tui) {
       const turns = tui.history.filter((message) => message.role === "user").length;
-      const { tokens: ctx, budget: ctxBudget, ratio: ctxRatio } = contextUsage(tui);
+      const { tokens: ctx, budget: ctxBudget, label: ctxRatio } = contextUsage(tui);
       const timing = tui.blocks.findLast((block) => block.kind === "timing");
       const reported = formatReportedTokens(timing?.requestUsage?.totals);
       tui.pushBlock({
@@ -111,7 +111,7 @@ export const COMMANDS = [
           `- Last turn: ${tui.lastTurnDurationMs == null ? "none yet" : formatDuration(tui.lastTurnDurationMs)}` +
           `${formatTokens(tui.lastTurnUsage) ? ` (last request ${formatTokens(tui.lastTurnUsage)})` : ""}\n` +
           (reported == null ? "" : `- Reported tokens (last turn, across requests): ${reported}\n`) +
-          `- Context: ${ctx == null ? "—" : formatChars(ctx)} / ${formatChars(ctxBudget)} tokens (${ctxRatio}%)\n` +
+          `- Context: ${ctx == null ? "—" : formatChars(ctx)} / ${formatChars(ctxBudget)} tokens (${ctxRatio})\n` +
           `- Turns: ${turns}\n` +
           `- Limits: ${tui.config.maxSteps ?? 100} model steps, ${tui.config.maxRetries ?? 2} retries, ` +
           `${tui.config.requestTimeoutMs ?? 600_000}ms/request, ` +

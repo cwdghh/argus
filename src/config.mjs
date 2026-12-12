@@ -36,7 +36,7 @@ export function loadHomeEnv() {
 
 function positiveInt(value, fallback, minimum = 1) {
   const n = Number(value);
-  return Number.isInteger(n) && n >= minimum ? n : fallback;
+  return Number.isSafeInteger(n) && n >= minimum ? n : fallback;
 }
 
 function nonNegativeInt(value, fallback) {

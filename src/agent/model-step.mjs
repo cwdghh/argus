@@ -68,8 +68,6 @@ async function streamAssistant(config, body, onEvent, signal) {
   const stream = streamModel(config, body, { signal, onEvent });
   let message = null;
   let finishReason = null;
-  let usage = null;
-  let attemptId = null;
   let aborted = false;
   let partialText = "";
   let partialReasoning = "";
@@ -82,14 +80,10 @@ async function streamAssistant(config, body, onEvent, signal) {
         partialReasoning += ev.delta;
         onEvent({ type: "thinking_delta", delta: ev.delta });
       } else if (ev.type === "usage_report") {
-        usage = ev.usage;
-        attemptId = ev.attemptId;
-        onEvent({ type: "request_usage", attemptId, usage });
+        onEvent({ ...ev, type: "request_usage" });
       } else if (ev.type === "done") {
         message = ev.message;
         finishReason = ev.finishReason;
-        usage = ev.usage ?? null;
-        attemptId = ev.attemptId;
         aborted = ev.aborted === true;
       }
     }
@@ -111,5 +105,5 @@ async function streamAssistant(config, body, onEvent, signal) {
     throw err;
   }
   onEvent({ type: "assistant_stop" });
-  return { message, finishReason, usage, attemptId, aborted, partial: { text: partialText, reasoning: partialReasoning } };
+  return { message, finishReason, aborted, partial: { text: partialText, reasoning: partialReasoning } };
 }

@@ -96,8 +96,8 @@ test("footer shows the real provider-reported request tokens as context", () => 
   t.lastTurnUsage = { prompt_tokens: 1600, completion_tokens: 412, total_tokens: 2012, reasoning_tokens: 0, cached_tokens: 0 };
   const f = strip(t.footer());
   assert.ok(
-    f.includes(`${formatChars(1600)} / ${formatChars(200000)} (1%)`),
-    `context meter reports the last request's real prompt tokens against the 200k token budget: ${f}`,
+    f.includes(`${formatChars(1600)} / ${formatChars(400000)} (<1%)`),
+    `context meter reports the last request's real prompt tokens against the 400k token budget: ${f}`,
   );
   assert.ok(f.includes("git main"), "git stays in the right-hand meta area");
 });
@@ -109,7 +109,7 @@ test("before any request, the footer shows no made-up context but keeps the uppe
   t.git = { branch: "main", dirty: false, dirtyCount: 0 };
   t.cwd = "/workspace/argus";
   const f = strip(t.footer());
-  assert.ok(f.includes("— / 200.0K (0%)"), `no made-up context before a real request, limit shown: ${f}`);
+  assert.ok(f.includes("— / 400.0K (0%)"), `no made-up context before a real request, limit shown: ${f}`);
   assert.ok(!f.includes("2 / "), "and no empty-array artifact either");
 });
 
@@ -262,13 +262,18 @@ test("resuming a session applies its stored model; /new resets to the default", 
         cwd: "/saved",
         model: "deepseek-chat",
         history: [],
-        blocks: [],
+        blocks: [{ kind: "timing", usage: { prompt_tokens: 1200 } }],
       }),
     }
   );
+  t.turnUsage = { prompt_tokens: 195000 };
   await t.runCommand("/resume saved");
+  assert.equal(t.turnUsage, null);
+  assert.equal(t.lastTurnUsage.prompt_tokens, 1200);
   assert.equal(t.config.model, "deepseek-chat", "the session's stored override wins");
   await t.runCommand("/new");
+  assert.equal(t.lastTurnUsage, null);
+  assert.equal(t.turnUsage, null);
   assert.equal(t.config.model, "env-default", "fresh sessions go back to the env default");
 });
 
@@ -535,7 +540,7 @@ test("/status and timing rows show real token usage", async () => {
 
   await t.runCommand("/status");
   assert.ok(t.blocks.at(-1).text.includes("↑1.6K ↓412"), "/status shows last-turn usage");
-  assert.ok(t.blocks.at(-1).text.includes("Context: 1.6K / 200.0K tokens (1%)"), "/status reports real context against the 200k token budget");
+  assert.ok(t.blocks.at(-1).text.includes("Context: 1.6K / 400.0K tokens (<1%)"), "/status reports real context against the 400k token budget");
 });
 
 test("Tab never completes plain text without an @ or / token", () => {

@@ -10,7 +10,7 @@ import { createToolState } from "./tool-state.mjs";
 import { buildRequestBody } from "./llm.mjs";
 import { runModelStep, withStepNotice } from "./agent/model-step.mjs";
 import { executeToolCall } from "./agent/tool-call.mjs";
-import { reportedRequestUsage, totalReportedUsage } from "./agent/usage.mjs";
+import { lastRequestUsage, reportedRequestUsage, totalReportedUsage } from "./agent/usage.mjs";
 import { canonicalToolCall, detectCallLoop, LOOP_WINDOW, protocolSafeMessages, stableStringify } from "./agent/turn-state.mjs";
 import { createEvidence, verificationPrompt } from "./agent/evidence.mjs";
 import { workspaceFingerprint } from "./agent/workspace.mjs";
@@ -106,7 +106,7 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
   onEvent({ type: "user", text: userMessage });
 
   // Most recently observed prompt and its own output. Attempt totals live separately.
-  let usage = null;
+  const currentUsage = () => lastRequestUsage({ requestUsage: { attempts: requestAttempts } });
 
   const emit = (event) => {
     if (event.type === "text_delta") pendingText += event.delta;
@@ -119,11 +119,11 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
       const attempt = requestAttempts.at(-1);
       const report = reportedRequestUsage(event.usage);
       if (attempt && attempt.id === event.attemptId && report) {
+        // The prompt is fixed for this attempt, even if a later delta only
+        // updates completion and total. Never borrow input across retries.
+        report.prompt_tokens ??= attempt.usage?.prompt_tokens ?? null;
         attempt.usage = report;
-        if (report.prompt_tokens != null) {
-          usage = report;
-          onEvent({ type: "usage", usage });
-        }
+        if (report.prompt_tokens != null) onEvent({ type: "usage", usage: report });
       }
     }
     onEvent(event);
@@ -143,7 +143,7 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
     partial,
     finalText,
     cwd,
-    usage,
+    usage: currentUsage(),
     requestUsage: { attempts: requestAttempts, totals: totalReportedUsage(requestAttempts) },
     toolAttempts,
     evidence: await evidence.result(),
@@ -374,7 +374,7 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
     // Programming failures still throw with the completed audit trail.
     err.turnMessages = protocolSafeMessages(turnMessages);
     err.cwd = cwd;
-    err.usage = usage;
+    err.usage = currentUsage();
     err.runId = runId;
     err.requestUsage = { attempts: requestAttempts, totals: totalReportedUsage(requestAttempts) };
     err.toolAttempts = toolAttempts;

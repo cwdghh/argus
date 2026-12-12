@@ -153,6 +153,7 @@ export async function submitTurn(tui) {
       : error.message });
   } finally {
     tui._renderStamp++;
+    tui.turnUsage = null;
     tui.abortController = null;
     tui.activeRunId = null;
     tui.aborting = false;

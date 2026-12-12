@@ -205,7 +205,7 @@ test("headless: resumed session uses its persisted cwd", async (t) => {
 
 test("headless: persisted usage drives real-token compaction on a resumed run", async (t) => {
   // Seed a session with 12 turns whose last timing block reports a real
-  // context at/over the 200k-token budget (prompt 199900 + completion 150).
+  // context at/over the 400k-token budget (prompt 399900 + completion 150).
   const config = { apiKey: "", model: "mock", systemPrompt: "s" };
   const session = new Session("hs-compact", config);
   const mkTurn = (n) => ({
@@ -221,7 +221,7 @@ test("headless: persisted usage drives real-token compaction on a resumed run", 
         kind: "timing",
         summary: "completed in 100ms",
         durationMs: 100,
-        usage: { prompt_tokens: 199_900, completion_tokens: 150, total_tokens: 200_050, reasoning_tokens: 0, cached_tokens: 0 },
+        usage: { prompt_tokens: 399_900, completion_tokens: 150, total_tokens: 400_050, reasoning_tokens: 0, cached_tokens: 0 },
       },
     ],
   });

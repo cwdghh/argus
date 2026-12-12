@@ -214,6 +214,20 @@ export NO_PROXY=localhost,127.0.0.1
 npm start
 ```
 
+### Context budget
+
+The default is **400,000 tokens**. The meter shows the latest reported input.
+Before the next turn, argus adds that request’s output once and summarizes
+older history if the threshold is reached. The newest turns stay intact.
+An active turn can grow further. This setting does not increase the model’s
+window or cap spending. The character fallback and serialized request guard
+count characters, which vary widely per token across languages.
+
+Set `ARGUS_COMPACT_TOKENS` for a smaller model or to compact earlier.
+[Astra pricing](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
+changes above 272,000 input tokens **per request**, before this default kicks in.
+See [.env.example](.env.example) for retention and request limits.
+
 ## Safety and limits
 
 Use trusted repositories and providers. Read-only restricts model tools for

@@ -8,6 +8,12 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.5.1 · A 400K context budget across sessions
+
+- Raised the default compaction trigger to 400,000 and derived character guards to 1,600,000. Invalid environment limits fall back safely. Small positive inputs show <1%.
+- Reproduced 0.5.0 review findings with regression tests. Reset transient usage on session switches, keep a repeated usage update tied to the same prompt, and suppress overflowing trail sums.
+- `npm run verify` passed 499 tests, repository checks and the offline installed-package smoke test. Boundary cases use synthetic counts.
+
 #### 2026-12-13 — ✅ 0.5.0 · Reconcile context and request usage
 
 - Separated the last request from summed turn usage across execution and

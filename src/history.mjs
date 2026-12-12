@@ -25,9 +25,12 @@ export async function readTrail(session) {
   const turns = saved.turns.map(({ runId, parentRunId, ...entry }) => {
     const continuedFrom = numbers.get(parentRunId) ?? null;
     if (runId) numbers.set(runId, entry.number);
-    if (entry.tokens != null) total = (total ?? 0) + entry.tokens;
+    if (entry.tokens != null) {
+      total = Number.isSafeInteger(entry.tokens) && entry.tokens >= 0 ? (total ?? 0) + entry.tokens : NaN;
+    }
     return { ...entry, continuedFrom };
   });
+  if (!Number.isSafeInteger(total)) total = null;
   const complete = total != null && turns.every((turn) => turn.complete && turn.tokens != null);
   return { version: 1, session, turns, tokens: total, complete, warnings: saved.meta.warnings ?? [] };
 }

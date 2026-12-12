@@ -76,15 +76,15 @@ export function contextTokens(s) {
  *   - tokens = the real, provider-reported prompt tokens of the most recent
  *              request (null only until any request in the session has
  *              reported usage — the meter then shows "— / budget");
- *   - budget = the real-token compaction budget — the upper limit argus
- *              actually enforces (`ARGUS_COMPACT_TOKENS`, default 200k);
+ *   - budget = the real-token compaction budget — see `ARGUS_COMPACT_TOKENS`;
  *   - ratio  = tokens / budget as a clamped percentage.
  */
 export function contextUsage(s) {
   const tokens = contextTokens(s);
   const budget = compactBudgetTokens();
   const ratio = Math.min(100, Math.max(0, Math.round(((tokens ?? 0) / budget) * 100)));
-  return { tokens, budget, ratio };
+  const label = tokens > 0 && tokens < budget / 100 ? "<1%" : ratio + "%";
+  return { tokens, budget, ratio, label };
 }
 
 /** Prefer the project name to a nearly illegible slice of an absolute path. */
@@ -121,13 +121,13 @@ export function footerText(s) {
     const room = Math.min(32, free - reserve - 4 - dispWidth(suffix));
     if (room >= 4) add("git " + truncateMiddle(git.branch, room) + suffix, git.dirty ? theme.warning : theme.good);
   }
-  const { tokens, budget, ratio } = contextUsage(s);
-  const meter = (tokens == null ? "—" : formatChars(tokens)) + " / " + formatChars(budget) + " (" + ratio + "%)";
+  const { tokens, budget, ratio, label } = contextUsage(s);
+  const meter = (tokens == null ? "—" : formatChars(tokens)) + " / " + formatChars(budget) + " (" + label + ")";
   const cost = (text) => dispWidth(text) + (fields.length ? 3 : 0);
   if (s.config.model && cost(s.config.model) + reserve <= free) add(s.config.model, theme.text);
   const contextInk = ratio >= 90 ? theme.bad : ratio >= 75 ? theme.warning : theme.dim;
   if (cost(meter) + reserve <= free) add(meter, contextInk);
-  else if (tokens != null && cost(ratio + "% ctx") + reserve <= free) add(ratio + "% ctx", contextInk);
+  else if (tokens != null && cost(label + " ctx") + reserve <= free) add(label + " ctx", contextInk);
   const room = free - (fields.length ? 3 : 0);
   if (room >= 4) add(projectPath(s.cwd, room), theme.dim);
   const right = fields.join(styleText(" · ", { fg: theme.rail }));

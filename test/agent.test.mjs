@@ -157,9 +157,9 @@ test("real last-request tokens trigger compaction before the next turn", async (
     history,
     "new",
     (e) => ev.push(e.type),
-    { lastTokens: 200_000, keepTurns: 3 }
+    { lastTokens: 400_000, keepTurns: 3 }
   );
-  assert.ok(ev.includes("compacted"), "a real 200k-token context compacts before the next turn");
+  assert.ok(ev.includes("compacted"), "a real 400k-token context compacts before the next turn");
   assert.ok(
     lastBody.messages.some((m) => m.role === "assistant" && /context digest/.test(m.content)),
     "the compacted summary reaches the model",
@@ -412,6 +412,20 @@ test("repeated usage chunks count once for one request", async (t) => {
   assert.equal(result.requestUsage.attempts.length, 1);
   assert.equal(result.requestUsage.totals.total_tokens, 12);
   assert.equal(result.requestUsage.totals.complete, true);
+});
+
+test("a partial final usage delta leaves live and reloaded context identical", async (t) => {
+  const srv = await createMockServer(() => [
+    { usage: { prompt_tokens: 1200, completion_tokens: 40, total_tokens: 1240 } },
+    { usage: { completion_tokens: 50, total_tokens: 1250 } },
+    { content: "ok" },
+  ]);
+  t.after(() => srv.close());
+  const result = await runTurn(config(srv), [], "hi");
+  assert.deepEqual(result.usage, lastRequestUsage(result));
+  assert.equal(result.usage.prompt_tokens, 1200);
+  assert.equal(result.usage.completion_tokens, 50);
+  assert.equal(result.requestUsage.totals.total_tokens, 1250);
 });
 
 test("a frontend callback bug is not reported as a provider failure", async (t) => {

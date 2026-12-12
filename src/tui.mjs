@@ -321,6 +321,7 @@ export class MinimalTui {
     this.verifyCommands = reloading ? [...new Set([...(retry?.verify ?? []), ...this.verifyCommands])] : [];
     this.blocks = [...(next.blocks ?? []), { kind: "result", ok: true, summary }];
     this._renderStamp++;
+    this.turnUsage = null;
     this.lastTurnDurationMs = [...(next.blocks ?? [])].reverse().find((block) => block.kind === "timing")?.durationMs ?? null;
     this.lastTurnUsage = lastRequestUsage(this.blocks.findLast((block) => block.kind === "timing"));
     this.editor.history = next.prompts ?? userPrompts(this.history);

@@ -13,6 +13,8 @@ define the scope. This checkout runs directly on Node. The package is private.
 - [Interactive and scripted use](README.md#interactive-use) share a single
   execution and session publication path. A failed save leaves the synced
   prefix available for recovery.
+- The [context budget](README.md#context-budget) is shared by live and
+  resumed sessions. A session switch resets in-flight counters.
 - [Local review](README.md#review-later) connects past turns, shows reported
   usage from the request ledger and compares a verified handoff with the selected working tree.
 - [Concurrent conversations](README.md#work-on-several-projects) run within

@@ -64,18 +64,24 @@ test("agent emits compacted event and sends summary", async (t) => {
   assert.deepEqual(users, ["user 7", "user 8", "user 9", "new"]);
 });
 
-test("compaction defaults resolve environment values lazily and default to 200k real tokens", () => {
+test("compaction defaults resolve environment values lazily and default to 400k real tokens", () => {
   const origTokens = process.env.ARGUS_COMPACT_TOKENS;
   const origChars = process.env.ARGUS_COMPACT_AT;
   delete process.env.ARGUS_COMPACT_TOKENS;
   delete process.env.ARGUS_COMPACT_AT;
   try {
-    assert.equal(COMPACT_DEFAULTS.compactAtTokens, 200_000, "default budget is 200k real tokens");
+    assert.equal(COMPACT_DEFAULTS.compactAtTokens, 400_000, "default budget is 400k real tokens");
     assert.equal(
       COMPACT_DEFAULTS.compactAtChars,
-      200_000 * 4,
-      "the char safety net derives from the token limit (200k tokens ≈ 800k chars)",
+      400_000 * 4,
+      "the char safety net derives from the token limit (400k tokens ≈ 1600k chars)",
     );
+    for (const bad of ["-1", "0", "1.5", "Infinity", "9007199254740992"]) {
+      process.env.ARGUS_COMPACT_TOKENS = bad;
+      process.env.ARGUS_COMPACT_AT = bad;
+      assert.equal(COMPACT_DEFAULTS.compactAtTokens, 400_000);
+      assert.equal(COMPACT_DEFAULTS.compactAtChars, 1_600_000);
+    }
     process.env.ARGUS_COMPACT_TOKENS = "12345";
     assert.equal(COMPACT_DEFAULTS.compactAtTokens, 12345);
     assert.equal(COMPACT_DEFAULTS.compactAtChars, 12345 * 4);
@@ -128,19 +134,19 @@ test("the char safety net compacts at or over the measured budget", () => {
   assert.equal(over.dropped, 1, "the oldest turn is dropped");
 });
 
-test("real tokens drive compaction: at/over the 200k limit compacts", () => {
+test("real tokens drive compaction: at/over the 400k limit compacts", () => {
   const history = [].concat(...Array.from({ length: 10 }, (_, i) => turn(i)));
-  const under = maybeCompact(history, { lastTokens: 199_999, keepTurns: 3 });
-  assert.equal(under.compacted, false, "below the 200k limit: no compaction");
-  const at = maybeCompact(history, { lastTokens: 200_000, keepTurns: 3 });
+  const under = maybeCompact(history, { lastTokens: 399_999, keepTurns: 3 });
+  assert.equal(under.compacted, false, "below the 400k limit: no compaction");
+  const at = maybeCompact(history, { lastTokens: 400_000, keepTurns: 3 });
   assert.equal(at.compacted, true, "at the limit: compact");
   assert.equal(at.dropped, 7);
 });
 
 test("the real report beats the char path when both are known", () => {
   const history = [].concat(...Array.from({ length: 10 }, (_, i) => turn(i)));
-  const big = maybeCompact(history, { lastTokens: 200_000, compactAtChars: 1_000_000, keepTurns: 3 });
-  assert.equal(big.compacted, true, "a tiny payload must not block a real 200k-token context");
+  const big = maybeCompact(history, { lastTokens: 400_000, compactAtChars: 1_000_000, keepTurns: 3 });
+  assert.equal(big.compacted, true, "a tiny payload must not block a real 400k-token context");
   const small = maybeCompact(history, { lastTokens: 1_000, compactAtChars: 1, keepTurns: 3 });
   assert.equal(small.compacted, false, "a real small context wins even when the payload looks big");
 });

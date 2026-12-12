@@ -40,6 +40,14 @@ test("trail follows continuation links, preserves unknowns and keeps local inspe
   assert.equal(trail.turns[1].toolCalls, null);
   assert.equal(trail.tokens, 15);
   assert.equal(trail.complete, false);
+  const huge = new Session("overflow", { model: "mock" });
+  for (const tokens of [Number.MAX_SAFE_INTEGER, 1240, 5]) {
+    await huge.appendTurn({ messages: [], blocks: [{ kind: "timing",
+      requestUsage: { totals: { total_tokens: tokens, complete: true } } }] });
+  }
+  const overflow = await readTrail("overflow");
+  assert.equal(overflow.tokens, null);
+  assert.equal(overflow.complete, false);
   assert.doesNotMatch(JSON.stringify(trail), /private instructions/);
   assert.equal((await readReview("test", { number: 2 })).report.outcome, "unfinished");
   const tui = new MinimalTui({ model: "mock" }, { session, sessionName: "test" });

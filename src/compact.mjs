@@ -1,22 +1,21 @@
 /** Bounded, lower-trust context projection with source provenance. */
 import { createHash } from "node:crypto";
-// Getters are intentional: the standalone `argus` executable loads `.env`
-// after module imports have begun, so environment-backed defaults must be lazy.
+function positiveLimit(value, fallback) {
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : fallback;
+}
+
+// The executable loads .env after imports. Resolve all three budgets lazily.
 export const COMPACT_DEFAULTS = {
-  // The primary compaction limit: real, provider-reported tokens. Defaults to
-  // 200k tokens, leaving plenty of headroom under large-window models.
   get compactAtTokens() {
-    return Number(process.env.ARGUS_COMPACT_TOKENS) || 200_000;
+    return positiveLimit(process.env.ARGUS_COMPACT_TOKENS, 400_000);
   },
-  // Safety net in measured chars, used only when no real usage has been
-  // reported yet. Defaults to the token limit via the documented ~4 chars per
-  // token convention (200k tokens ≈ 800k chars) so it can never be looser
-  // than the primary trigger unless the user explicitly tunes it.
+  // This is a character guard, not a tokenizer. The ratio varies by language.
   get compactAtChars() {
-    return Number(process.env.ARGUS_COMPACT_AT) || this.compactAtTokens * 4;
+    return positiveLimit(process.env.ARGUS_COMPACT_AT, Math.min(Number.MAX_SAFE_INTEGER, this.compactAtTokens * 4));
   },
   get keepTurns() {
-    return Number(process.env.ARGUS_COMPACT_KEEP) || 8;
+    return positiveLimit(process.env.ARGUS_COMPACT_KEEP, 8);
   },
 };
 
@@ -36,9 +35,11 @@ export function compactBudgetTokens() {
 /** Proxy for the next context: the last observed request plus its own reply.
  * Earlier tool calls already occur in that prompt. */
 export function nextContextTokens(usage) {
-  if (!usage || !Number.isFinite(usage.prompt_tokens)) return null;
-  const completion = Number.isFinite(usage.completion_tokens) ? usage.completion_tokens : 0;
-  return usage.prompt_tokens + completion;
+  const input = usage?.prompt_tokens;
+  if (!Number.isSafeInteger(input) || input < 0) return null;
+  const output = usage.completion_tokens;
+  const sum = input + (Number.isSafeInteger(output) && output >= 0 ? output : 0);
+  return Number.isSafeInteger(sum) ? sum : null;
 }
 
 /** Split a flat message list into turns (each starts at a user message). */
