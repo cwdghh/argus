@@ -184,3 +184,78 @@ test("SIGTERM cancels every running tab and resolves pending approvals", async (
   assert.equal(await decision, false);
   assert.equal(count, 2);
 });
+
+test("batched tab keys cannot submit a draft, approve a command or leak a digit", async (t) => {
+  const { first, tabs } = await fixture(t);
+  first.editor.insert("甲草稿");
+  await tabs.open(first, "乙");
+  const second = tabs.active;
+  second.editor.insert("乙草稿");
+  for (const tab of tabs.items) tab.submit = () => assert.fail("unexpected submission");
+  second.onData(Buffer.from("\x141\r"));
+  assert.equal(tabs.active, first);
+  first.onData(Buffer.from("\x14"));
+  first.onData(Buffer.from("2\r"));
+  assert.equal(tabs.active, second);
+  assert.equal(first.editor.buffer, "甲草稿");
+  assert.equal(second.editor.buffer, "乙草稿");
+  const approval = first.confirm("needs approval");
+  second.onData(Buffer.from("\x141y"));
+  assert.ok(first.pendingConfirm);
+  first.resolveConfirm(false);
+  assert.equal(await approval, false);
+});
+
+test("stale turn reload restores an unsent draft and both check queues without replay", async (t) => {
+  const { first, a } = await fixture(t, { baseUrl: "http://127.0.0.1:1" });
+  const rival = new Session("甲", first.config);
+  await rival.setCwd(a);
+  first.verifyCommands = ["npm test"];
+  first.checkCommands = ["npm run check"];
+  first.insertText("我的未发送草稿");
+  await first.submit();
+  assert.ok(first.recoveryRequired);
+  first.resumeSession = async () => ({ sessionName: "甲", cwd: a, session: rival });
+  await first.runCommand("/resume 甲");
+  assert.equal(first.editor.buffer, "我的未发送草稿");
+  assert.equal(first.editor.history.at(-1), "我的未发送草稿");
+  assert.deepEqual(first.verifyCommands, ["npm test"]);
+  assert.deepEqual(first.checkCommands, ["npm run check"]);
+  assert.equal((await loadSession("甲")).turns.length, 0);
+});
+
+test("deletion binds to the confirmed revision and checks open tabs again", async (t) => {
+  const { deleteSession, deletionStamp } = await import("../src/session/index.mjs");
+  const { first, tabs, a } = await fixture(t);
+  const target = new Session("待复核", first.config);
+  await target.setCwd(a);
+  const expected = await deletionStamp(target.name);
+  await target.setModel("changed");
+  await assert.rejects(deleteSession(target.name, { expected }), /changed/);
+  first.deletionStamp = deletionStamp;
+  first.deleteSession = (name, exclude, expected) => deleteSession(name, { expected, exclude });
+  const shown = Promise.withResolvers();
+  const decision = Promise.withResolvers();
+  first.confirm = () => { shown.resolve(); return decision.promise; };
+  const result = first.runCommand("/delete 待复核");
+  await shown.promise;
+  await tabs.open(first, target.name);
+  tabs.focus(first);
+  decision.resolve(true);
+  await result;
+  assert.match(first.blocks.at(-1).text, /another tab/);
+  assert.equal((await loadSession(target.name)).meta.model, "changed");
+});
+
+test("aliases of a session file share one tab and cannot bypass delete protection", async (t) => {
+  const { link } = await import("node:fs/promises");
+  const { sessionsDir, deleteSession } = await import("../src/session/index.mjs");
+  const { first, tabs, a } = await fixture(t);
+  await first.session.setCwd(a);
+  await link(first.session.file, join(sessionsDir(), "alias.jsonl"));
+  await tabs.open(first, "alias");
+  assert.equal(tabs.items.length, 1);
+  assert.equal(tabs.active, first);
+  await assert.rejects(deleteSession("alias", { exclude: first.sessionName }), /active/);
+  assert.ok(await loadSession("甲"));
+});

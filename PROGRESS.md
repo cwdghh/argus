@@ -8,6 +8,20 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.4.0 · Reopen projects and verify an installable archive
+
+- Independent 0.3.0 trial reproduced a batched shortcut sending a draft,
+  loss of an unsent turn after reload and a deletion decision outliving a
+  changed or reopened target. Bound deletion to the observed file, protected
+  aliases, restored unsent text and checks locally and isolated picker input.
+- Added offline session discovery, multi-tab reopening, version reporting
+  and the [private archive check](docs/conventions.md#verification).
+- `npm run verify` passed 477 tests plus offline package installation and
+  executable checks. Reopened both mock projects in tmux, sent Ctrl+T,
+  digit and Return in one batch in each direction and verified both Chinese
+  drafts remained intact. Folder filtering returned only the requested task.
+  The previous two version commits passed their GitHub verification runs.
+
 #### 2026-12-13 — ✅ 0.3.0 · Concurrent conversations
 
 - Independent trial of the 0.2.0 archive reproduced cross-project name reuse,

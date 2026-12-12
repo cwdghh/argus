@@ -1,7 +1,15 @@
 {
   "name": "argus-minimal-agent",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
+  "files": [
+    "src/**/*.mjs",
+    ".env.example",
+    "docs/architecture.md",
+    "docs/sessions.md",
+    "docs/tools.md",
+    "GAPS.md"
+  ],
   "type": "module",
   "bin": {
     "argus": "src/main.mjs"
@@ -14,7 +22,8 @@
     "eval:coding": "node --env-file-if-exists=.env eval/coding.mjs",
     "eval:context": "node --env-file-if-exists=.env eval/context.mjs",
     "check": "node scripts/check.mjs",
-    "verify": "npm run check && npm test"
+    "bundle": "node scripts/bundle.mjs",
+    "verify": "npm run check && npm test && npm run bundle"
   },
   "engines": {
     "node": ">=22.9.0"

@@ -5,6 +5,9 @@ export const USAGE = `argus — minimal coding agent
 
 Usage:
   argus                           start the TUI (resume latest session)
+  argus --version                 show the installed version
+  argus --sessions [--cwd dir]    list saved names and project folders offline
+  argus --open A --open B         reopen saved conversations in separate tabs
   argus --new                     start a fresh TUI session
   argus --read-only [prompt]      inspect this folder with read only (no shell)
   argus --cwd <dir> [prompt]      work there using the launch folder's config
@@ -44,7 +47,7 @@ export async function readStdinPrompt(input, prompt, maxBytes = 256 * 1024) {
 }
 
 const flags = {
-  "--new": "forceNew", "--read-only": "readOnly", "--stdin": "stdin",
+  "--sessions": "sessions", "--new": "forceNew", "--read-only": "readOnly", "--stdin": "stdin",
   "--json": "json", "--review": "review", "--current": "current", "--trail": "trail",
   "--continue": "continueRun", "--help": "help", "-h": "help",
 };
@@ -58,6 +61,7 @@ function positiveInteger(flag, value) {
 
 export function parseArgs(argv) {
   const out = { forceNew: false, name: null, prompt: null, help: false };
+  if (argv.length === 1 && ["--version", "-v"].includes(argv[0])) return { ...out, version: true };
   if (argv.length === 1 && argv[0] === "doctor") return { ...out, doctor: true };
   const positional = [];
   for (let i = 0; i < argv.length; i++) {
@@ -101,6 +105,13 @@ export function parseArgs(argv) {
         (out[key] ??= []).push(value.trim());
         break;
       }
+      case "--open": {
+        const name = sanitizeName(value);
+        if (!name) throw new Error("--open requires a valid saved session name");
+        out.open ??= [];
+        if (!out.open.includes(name)) out.open.push(name);
+        break;
+      }
       case "--session":
         if (!value) throw new Error("--session requires a name");
         out.name = sanitizeName(value);
@@ -118,6 +129,14 @@ export function parseArgs(argv) {
 function validateModes(out) {
   const prompt = out.prompt != null || out.stdin;
   const checks = out.checkCommands || out.verifyCommands;
+  if (out.sessions || out.open) {
+    if (out.open && out.sessions || out.forceNew || out.name || prompt || out.continueRun || out.resolution ||
+        out.review || out.trail || out.current || out.turn || checks || (out.open && (out.json || out.directory)) ||
+        (out.sessions && (out.readOnly || out.model || out.maxSteps))) {
+      throw new Error("Use --sessions [--cwd dir] [--json] or --open <name> [--open <name> ...]");
+    }
+    return;
+  }
   if (out.forceNew && out.name) throw new Error("--new and --session cannot be used together");
   if (out.forceNew && prompt) throw new Error("--new is only valid in interactive mode");
   if (out.continueRun && !out.name) throw new Error("--continue requires --session <name>");

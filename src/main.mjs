@@ -3,7 +3,7 @@
  * Entry point. Run `argus --help` for usage; prompts go through
  * src/headless.mjs, the interactive TUI through src/tui.mjs.
  */
-import { realpathSync, statSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { getConfig, validateConfig, loadHomeEnv } from "./config.mjs";
 import { runDoctor } from "./doctor.mjs";
@@ -19,6 +19,7 @@ import {
   checkProject,
   defaultSessionName,
   deleteSession,
+  deletionStamp,
   loadSession,
   listSessions,
   nameError,
@@ -27,6 +28,7 @@ import {
   renameSession,
   sanitizeName,
   sessionSummaries,
+  savedProjects,
 } from "./session/index.mjs";
 
 async function inspectHistory({ name, trail, turn, current, directory, json }) {
@@ -41,6 +43,11 @@ async function inspectHistory({ name, trail, turn, current, directory, json }) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
+  if (options.version) {
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    process.stdout.write(pkg.version + "\n");
+    return;
+  }
   if (options.help) {
     process.stdout.write(USAGE);
     return;
@@ -54,6 +61,14 @@ async function main() {
   // already-set variable, so precedence is env > project .env > ~/.argus/.env
   // > built-in defaults.
   loadHomeEnv();
+  if (options.sessions) {
+    const folder = options.directory;
+    if (folder && !statSync(folder).isDirectory()) throw new Error("--cwd requires a directory");
+    const sessions = await savedProjects(folder);
+    const rows = sessions.map(({ name, cwd }) => name + "  " + (cwd ?? "—").replace(/[\x00-\x1f\x7f-\x9f]/g, "�"));
+    process.stdout.write((options.json ? JSON.stringify(sessions) : rows.join("\n") || "No saved sessions.") + "\n");
+    return;
+  }
   if (options.review || options.trail) return inspectHistory(options);
   const { forceNew, name, prompt: text, doctor, continueRun, resolution, checkCommands,
     verifyCommands, readOnly, json, model, directory, stdin, maxSteps } = options;
@@ -78,7 +93,8 @@ async function main() {
     throw new Error('interactive mode requires a terminal; pass a prompt, for example: argus "explain this repo"');
   }
   let sessionName;
-  if (name || headless) sessionName = name;
+  if (options.open) sessionName = options.open[0];
+  else if (name || headless) sessionName = name;
   else if (forceNew || readOnly) sessionName = newSessionName();
   // Default: resume the newest session used in (or below) this folder, so each
   // project picks up its own work instead of another repo's latest session.
@@ -86,7 +102,7 @@ async function main() {
 
   // Optional housekeeping: keep only the newest ARGUS_SESSION_KEEP sessions,
   // always preserving the session we are about to open.
-  if (!readOnly && config.sessionKeep > 0) {
+  if (!readOnly && !options.open && config.sessionKeep > 0) {
     await pruneSessions(config.sessionKeep, { exclude: sessionName ?? undefined });
   }
 
@@ -95,7 +111,7 @@ async function main() {
     return runHeadless(config, prompt ?? "", { session, continueRun, resolution, checkCommands,
       verifyCommands, json, modelOverride: model, cwd: explicitCwd });
   }
-  const initial = await sessionState(sessionName, config);
+  const initial = options.open ? await savedSession(sessionName, config) : await sessionState(sessionName, config);
   if (explicitCwd && initial.savedCwd) checkProject(explicitCwd, initial.savedCwd);
   const sessionNames = (await listSessions()).map((s) => s.name);
 
@@ -133,13 +149,14 @@ async function main() {
         };
       },
       listSessions: () => sessionSummaries(20),
-      deleteSession: (target, active) => deleteSession(target, { exclude: active }),
+      deletionStamp,
+      deleteSession: (target, active, expected) => deleteSession(target, {
+        exclude: active, expected, isOpen: () => tabs.matching(target),
+      }),
       resumeSession: async (nextName) => {
         const safe = sanitizeName(nextName);
         if (!safe) throw new Error(nameError(nextName) ?? `invalid session name: ${nextName}`);
-        const loaded = await loadSession(safe);
-        if (!loaded) throw new Error(`session not found: ${safe}`);
-        const state = await sessionState(safe, config, loaded);
+        const state = await savedSession(safe, config);
         if (readOnly) {
           checkProject(target, state.savedCwd);
           state.cwd = target;
@@ -149,14 +166,26 @@ async function main() {
     });
   }
   const tui = createTab(initial, explicitCwd ?? initial.cwd);
-  new TerminalTabs(tui, async (name, requested, current) => {
+  const tabs = new TerminalTabs(tui, async (name, requested, current) => {
     const saved = await sessionState(name, config);
     const destination = requested ?? (readOnly ? target : saved.savedCwd ?? current);
     if (requested || readOnly) checkProject(destination, saved.savedCwd);
     if (!statSync(destination).isDirectory()) throw new Error("Missing project folder.");
     return createTab(saved, destination);
   });
+  for (const name of options.open?.slice(1) ?? []) {
+    if (await tabs.matching(name)) continue;
+    const saved = await savedSession(name, config);
+    if (readOnly) checkProject(target, saved.savedCwd);
+    tabs.add(createTab(saved, readOnly ? target : saved.cwd));
+  }
   tui.start();
+}
+
+async function savedSession(name, config) {
+  const loaded = await loadSession(name);
+  if (!loaded) throw new Error("session not found: " + name);
+  return sessionState(name, config, loaded);
 }
 
 async function sessionState(name, config, loaded = null) {

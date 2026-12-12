@@ -53,7 +53,7 @@ workflow and documentation ownership.
 
 ## Verification
 
-Run `npm run verify` for code, configuration, test, build, CI or release changes and baseline handoffs. For documentation alone, run `npm run check` and verify the affected examples or links. Report the checks actually run. The full command runs:
+Run `npm run verify` for code, configuration, test, build, CI or release changes and baseline handoffs. For documentation alone, run `npm run check` and verify the affected examples or links. Report the checks actually run. It covers the following checks.
 
 1. `npm run check`: syntax checks across source, tests, evaluation, and scripts;
    literal import resolution, built-in-only dependencies, source import cycles,
@@ -62,6 +62,10 @@ Run `npm run verify` for code, configuration, test, build, CI or release changes
    check, not a complete JavaScript parser or Markdown anchor validator.
 2. `npm test`: Node's offline test suite in a disposable `ARGUS_HOME`. Mock SSE
    providers exercise protocol and frontend behavior without credentials.
+
+3. `npm run bundle` checks the package version against the lock, inspects
+   the packed files, installs that archive offline into a disposable prefix
+   and exercises the installed executable without credentials.
 
 Write regression tests for changed behavior and realistic failure paths. Assert
 observable results and preserved invariants, not a copy of the implementation.

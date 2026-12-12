@@ -126,3 +126,26 @@ test("per-invocation step limits are positive integers and are irrelevant to off
   }
   assert.throws(() => parseArgs(["--review", "--session", "task", "--max-steps", "2"]), /no prompt/);
 });
+
+test("offline discovery scopes projects without displaying their messages or needing a provider", (t) => {
+  const { root, cwd } = fixture(t);
+  const env = { PATH: process.env.PATH, ARGUS_HOME: join(root, "home"), ARGUS_BASE_URL: "invalid!" };
+  const cli = fileURLToPath(new URL("../src/main.mjs", import.meta.url));
+  const run = (...args) => execFileSync(process.execPath, [cli, ...args], { cwd: root, env, encoding: "utf8" });
+  assert.deepEqual(JSON.parse(run("--sessions", "--json")), []);
+  const dir = join(env.ARGUS_HOME, "sessions");
+  mkdirSync(dir, { recursive: true });
+  for (const [name, folder] of [["前端", cwd], ["后端", root]]) {
+    const rows = [{ type: "cwd", cwd: folder }, { type: "run_start", prompt: "PRIVATE", cwd: folder }];
+    writeFileSync(join(dir, name + ".jsonl"), rows.map((row) => JSON.stringify(row)).join("\n"));
+  }
+  assert.match(run("--version"), /^\d+\.\d+\.\d+\s*$/);
+  assert.doesNotMatch(run("--sessions"), /PRIVATE/);
+  const found = JSON.parse(run("--sessions", "--cwd", cwd, "--json"));
+  assert.deepEqual(found.map((item) => item.name), ["前端"]);
+  assert.deepEqual(parseArgs(["--open", "甲", "--open", "乙", "--open", "甲"]).open, ["甲", "乙"]);
+  for (const args of [["--open", "甲", "prompt"], ["--open", "甲", "--session", "乙"],
+    ["--sessions", "--verify", "cmd"], ["--open", "../bad"], ["--sessions", "--continue"]]) {
+    assert.throws(() => parseArgs(args));
+  }
+});

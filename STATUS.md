@@ -34,6 +34,12 @@ The [remaining questions](GAPS.md) include cross-provider interruption,
 filesystem durability and context retrieval cost. Git comparisons omit
 ignored files and external dependencies. Use trusted projects.
 
+## Installation
+
+The [private bundle](README.md#install-as-argus) includes an offline
+installation check. List saved projects and reopen several conversations
+from the command line without submitting work.
+
 ## Next step
 
 Repeat the larger pre-edited repository exercise at a fixed step limit and

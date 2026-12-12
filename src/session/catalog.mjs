@@ -2,18 +2,21 @@
 import { readdir, stat, rm, access, rename, open } from "node:fs/promises";
 import { join, basename } from "node:path";
 import { contextDir, ensureDir, nameError, sanitizeName, sessionFilePath, sessionsDir } from "./paths.mjs";
-import { loadSession, scanSessionMeta } from "./reader.mjs";
+import { loadSession, scanSessionMeta, sessionStamp } from "./reader.mjs";
 import { acquireSessionOwnership } from "./ownership.mjs";
 
 /** List sessions (name, file, mtime, size), newest first. Stats run
  *  concurrently — startup calls this a few times in a row and a directory with
  *  hundreds of sessions used to serialize one stat() at a time. */
 export async function listSessions() {
-  await ensureDir();
   const dir = sessionsDir();
-  const entries = (await readdir(dir, { withFileTypes: true })).filter(
-    (e) => e.isFile() && e.name.endsWith(".jsonl")
-  );
+  let files;
+  try { files = await readdir(dir, { withFileTypes: true }); }
+  catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  }
+  const entries = files.filter((entry) => entry.isFile() && entry.name.endsWith(".jsonl"));
   const sessions = (
     await Promise.all(
       entries.map(async (e) => {
@@ -87,14 +90,37 @@ export async function pruneSessions(keep, { exclude } = {}) {
   return removed.filter(Boolean).length;
 }
 
+/** Case aliases on macOS and hard links can point to one saved file. */
+export async function sameSession(left, right) {
+  if (left === right) return true;
+  try {
+    const [a, b] = await Promise.all([left, right].map((name) => stat(sessionFilePath(name), { bigint: true })));
+    return a.dev === b.dev && a.ino === b.ino;
+  } catch (error) {
+    if (error.code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+/** Bind an interactive decision to the actual local file observed beforehand. */
+export async function deletionStamp(name) {
+  const stamp = await sessionStamp(sessionFilePath(name));
+  if (stamp == null) throw new Error("session not found: " + name);
+  return stamp;
+}
+
 /** Delete one saved session by exact name, never the explicitly excluded one. */
-export async function deleteSession(name, { exclude } = {}) {
+export async function deleteSession(name, { exclude, expected, isOpen } = {}) {
   const safe = sanitizeName(name);
   if (!safe) throw new Error(nameError(name) ?? `invalid session name: ${name}`);
-  if (safe === exclude) throw new Error(`cannot delete the active session: ${safe}`);
+  if (exclude && await sameSession(safe, exclude)) throw new Error(`cannot delete the active session: ${safe}`);
   const release = await acquireSessionOwnership(sessionFilePath(safe));
   try {
     const metadata = await scanSessionMeta(safe);
+    if (expected !== undefined && expected !== await deletionStamp(safe)) {
+      throw new Error("Session changed since confirmation. Inspect it before deleting.");
+    }
+    if (await isOpen?.()) throw new Error("Session opened in another tab. Deletion cancelled.");
     await rm(sessionFilePath(safe));
     if (metadata.sessionId) await rm(contextDir(metadata.sessionId), { recursive: true, force: true });
   } catch (err) {
@@ -132,7 +158,10 @@ export async function renameSession(oldName, nextName, handle = null) {
   const nextFile = sessionFilePath(safe);
   const release = await acquireSessionOwnership(oldFile);
   try {
-    return await moveSession(oldFile, nextFile, safe, handle);
+    await handle?.assertCurrent?.();
+    const releaseTarget = await acquireSessionOwnership(nextFile);
+    try { return await moveSession(oldFile, nextFile, safe, handle); }
+    finally { await releaseTarget(); }
   } finally {
     await release();
   }

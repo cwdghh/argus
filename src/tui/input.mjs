@@ -8,7 +8,12 @@ import { previousCharIndex, nextCharIndex, previousWordIndex } from "./renderers
 const PASTE_ABBREV_CHARS = 1000;
 const PASTE_ABBREV_LINES = 20;
 export function onData(tui, chunk) {
-  tui.rawBuf += tui.decoder.decode(chunk, { stream: true });
+  const decoded = tui.decoder.decode(chunk, { stream: true });
+  // A split Return or approval typed before the selected tab was visible
+  // must not act on a previously unseen draft or pending decision.
+  if (tui.tabs?.awaitingPaint && tui.tabs.selected == null && !tui.pasting &&
+      (/^[\r\n]+$/.test(decoded) || (tui.pendingConfirm && /^[yYnN]\s*$/.test(decoded)))) return;
+  tui.rawBuf += decoded;
   tui.consumeInput();
 }
 
@@ -76,10 +81,25 @@ export function tryEscape(tui) {
 
 export function insertText(tui, text) {
   if (tui.tabs?.loading || (tui.tabs && tui.tabs.active !== tui)) return;
-  if (tui.tabs?.selected != null) return tui.tabs.key(text);
-  if (tui.tabs && text === "\x14") return tui.tabs.picker();
+  // A PTY can batch Ctrl+T, a digit and Return in one read. Consume only
+  // picker keys after Ctrl+T. Never submit or approve in either tab as a
+  // side effect of the remaining bytes in that batch.
+  if (tui.tabs && (tui.tabs.selected != null || text.includes("\x14"))) {
+    if (tui.tabs.selected == null) {
+      const boundary = text.indexOf("\x14");
+      if (boundary && !tui.pendingConfirm) insertText(tui, text.slice(0, boundary));
+      tui.tabs.picker();
+      text = text.slice(boundary + 1);
+    }
+    for (const key of text) {
+      if (tui.tabs.selected == null) break;
+      tui.tabs.key(key);
+    }
+    return;
+  }
   tui.tabError = null;
   if (tui.pendingConfirm) {
+    if (text === "\x03") return tui.handleCtrlC();
     if (text.startsWith("/") || tui.editor.buffer.startsWith("/")) {
       for (const ch of text) {
         if (ch === "\r" || ch === "\n") tui.submit();
@@ -131,7 +151,7 @@ export function confirmKey(tui, text) {
 }
 
 export function pasteLiteral(tui, text) {
-  if (tui.tabs?.loading || tui.tabs?.selected != null) return;
+  if (tui.tabs && (tui.tabs.loading || tui.tabs.selected != null || tui.tabs.active !== tui)) return;
   if (tui.pendingConfirm) {
     if (text.startsWith("/steer ")) {
       tui.editor.insert(text);

@@ -2,7 +2,7 @@
 import { realpath, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { homedir } from "node:os";
-import { nameError, newSessionName } from "../session/index.mjs";
+import { nameError, newSessionName, sameSession } from "../session/index.mjs";
 import { theme } from "../theme.mjs";
 import { dispWidth, styleText, truncateEnd, truncateMiddle } from "./renderers.mjs";
 
@@ -37,14 +37,30 @@ export class TerminalTabs {
     initial.tabs = this;
   }
 
+  add(tab) {
+    tab.tabs = this;
+    tab.themeMode = this.active.themeMode;
+    tab.background = this.active.background;
+    tab.fullView = this.active.fullView;
+    this.items.push(tab);
+  }
+
   find(name) {
     return this.items.find((tab) => tab.sessionName === name);
+  }
+
+  async matching(name) {
+    const exact = this.find(name);
+    if (exact) return exact;
+    for (const tab of this.items) if (await sameSession(tab.sessionName, name)) return tab;
+    return null;
   }
 
   focus(tab) {
     this.active.clearEscTimeout();
     this.selected = null;
     this.active = tab;
+    this.awaitingPaint = true;
     tab.unread = null;
     tab.lastFrame = [];
     tab.dirtyRendered = true;
@@ -59,18 +75,14 @@ export class TerminalTabs {
     this.loading = true;
     try {
       const target = await targetDirectory(source, path);
-      let tab = this.find(name);
+      let tab = await this.matching(name);
       if (!tab) {
         tab = await this.load(name, target, source.cwd);
-        tab.tabs = this;
-        tab.themeMode = source.themeMode;
-        tab.background = source.background;
-        tab.fullView = source.fullView;
       }
       if (target && tab.cwd !== target) {
         throw new Error("Session " + name + " belongs to " + tab.cwd + ". Choose a different name.");
       }
-      if (!this.items.includes(tab)) this.items.push(tab);
+      if (!this.items.includes(tab)) this.add(tab);
       this.focus(tab);
     } finally {
       this.loading = false;

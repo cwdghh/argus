@@ -73,6 +73,12 @@ snapshot stale, even after its lock is released. Reload the same name with
 writers and a filesystem that reports changes. It is separate from Git
 verification and does not coordinate writes to project files.
 
+Deletion records a local file stamp before confirmation. Under the writer
+lock the CLI checks that stamp again and rejects an open tab, including a
+second name pointing to the same file. A stale request that never started
+can restore its draft and check queues when reloaded in the same directory.
+This is in-memory recovery only. It does not resubmit the request.
+
 An intent without a result is **execution uncertain**. Arbitrary shell and file
 effects cannot be made exactly once with the journal. Recovery never invokes a
 tool automatically. The user must inspect uncertain effects and record retry or

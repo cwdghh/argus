@@ -87,11 +87,17 @@ from 1 to 9, or press Ctrl+T twice to jump to the next tab. In the picker,
   starts a new one. Paths are relative to the current tab, including spaces.
   A new conversation without a folder inherits the current working directory.
   A read-only launch stays in its original project.
+- `argus --sessions` lists saved names and directories without loading a
+  provider. Use `--cwd <dir>` to filter and `--json` for automation. Reopen
+  two saved projects with `argus --open 前端 --open 后端`. This opens the
+  first tab in front and starts no requests.
 - `/tabs` opens the same picker. `/close` closes the current idle tab.
   `/exit` leaves the app once other tabs have finished and have no drafts.
   Drafts and the open tab list live in memory. Reopen saved work by name.
 - `/new` and `/resume` replace the current conversation. Use a distinct name
-  per task. If someone else updated the session, reload it before continuing.
+  per task. If another terminal committed first, use `/resume <name>`.
+  For a rejected request in the same folder, review the restored draft and
+  queued checks before sending it.
 
 Concurrent turns share the launch provider and can incur concurrent charges.
 Use separate checkouts for concurrent changes to the same project. Tabs
@@ -176,7 +182,8 @@ Errors and local limits exit 1. Ctrl-C exits 130 and SIGTERM exits 143 in headle
 Settings load from the shell, the launch folder's `.env`, then
 `~/.argus/.env` in descending priority. See [.env.example](.env.example)
 for defaults and compatible Chat Completions servers. `--cwd` selects the
-initial tool directory even on resume. It does not load the target's `.env`
+initial tool directory. Argus rejects an explicit target unrelated to the
+saved working directory. It does not load the target's `.env`
 or relocate a relative `ARGUS_HOME`.
 
 Restart after changing configuration. Saved sessions keep their model.
@@ -215,7 +222,18 @@ argus doctor
 argus --new
 ```
 
-The package is private. The linked command uses this checkout directly.
+The linked command uses this checkout directly. For a private installation
+independent of the checkout, build the archive in an empty directory and
+install the resulting file on the destination machine.
+
+```bash
+npm run bundle -- ../argus-dist
+npm install --global --offline --ignore-scripts ../argus-dist/argus-minimal-agent-*.tgz
+argus --version
+```
+
+The package stays private. The bundle command tests a temporary installation
+and writes a SHA-256 checksum beside the archive. It never publishes.
 
 ## Develop
 

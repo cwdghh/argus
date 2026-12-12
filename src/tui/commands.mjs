@@ -275,6 +275,8 @@ export const COMMANDS = [
       } else {
         await tui.withLocalTask(async () => {
           const target = args[0];
+          if (await tui.tabs?.matching(target)) throw new Error("Close that tab before deleting its session.");
+          const expected = await tui.deletionStamp?.(target);
           const approved = await tui.confirm({
             tool: "session delete",
             args: { command: target },
@@ -285,7 +287,8 @@ export const COMMANDS = [
             tui.pushBlock({ kind: "result", ok: false, summary: `session deletion cancelled: ${target}` });
             return;
           }
-          const deleted = await tui.deleteSession(target, tui.sessionName);
+          if (tui.tabs?.find(target)) throw new Error("Session opened in another tab. Deletion cancelled.");
+          const deleted = await tui.deleteSession(target, tui.sessionName, expected);
           await tui.refreshSessionNames();
           tui.pushBlock({ kind: "result", ok: true, summary: `deleted session ${deleted}; it cannot be recovered` });
         });
@@ -307,6 +310,8 @@ export const COMMANDS = [
         tui.pushBlock({ kind: "result", ok: true, summary: `already in session ${tui.sessionName}` });
       } else {
         await tui.withLocalTask(async () => {
+          const open = await tui.tabs?.matching(args[0]);
+          if (open && open !== tui) return tui.tabs.focus(open);
           const next = await tui.resumeSession(args[0]);
           tui.applySession(next, `resumed session ${next.sessionName}`);
           tui.refreshSessionNames();

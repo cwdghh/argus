@@ -76,6 +76,7 @@ export class MinimalTui {
     this.session = opts.session ?? null;
     this.newSession = opts.newSession ?? null;
     this.listSessions = opts.listSessions ?? null;
+    this.deletionStamp = opts.deletionStamp;
     this.deleteSession = opts.deleteSession ?? null;
     this.resumeSession = opts.resumeSession ?? null;
     this.renameSession = opts.renameSession ?? null;
@@ -279,6 +280,8 @@ export class MinimalTui {
   }
 
   applySession(next, summary) {
+    const retry = next.sessionName === this.sessionName && next.cwd === this.cwd ? this.unsent : null;
+    this.unsent = null;
     this.sessionName = next.sessionName;
     this.session = next.session;
     this.cwd = next.cwd ?? process.cwd();
@@ -291,17 +294,18 @@ export class MinimalTui {
     this.nextContinuationParent = null;
     this.steeringQueue = next.pendingSteering ?? [];
     this.activeRunId = null;
-    this.checkCommands = [];
-    this.verifyCommands = [];
+    this.checkCommands = retry?.checks ?? [];
+    this.verifyCommands = retry?.verify ?? [];
     this.blocks = [...(next.blocks ?? []), { kind: "result", ok: true, summary }];
     this._renderStamp++;
     this.lastTurnDurationMs = [...(next.blocks ?? [])].reverse().find((block) => block.kind === "timing")?.durationMs ?? null;
     this.lastTurnUsage = [...(next.blocks ?? [])].reverse().find((block) => block.kind === "timing")?.usage ?? null;
     this.editor.history = next.prompts ?? userPrompts(this.history);
+    if (retry) this.editor.history.push(retry.text);
     this.editor.historyIndex = -1;
     this.editor.draft = null;
     this.editor.lastPaste = null;
-    this.editor.buffer = this.steeringQueue.map((item) => item.text).join("\n");
+    this.editor.buffer = this.steeringQueue.map((item) => item.text).join("\n") || retry?.text || "";
     this.editor.cursor = this.editor.buffer.length;
     this.scrollOffset = null;
     this.suggestion = null;
@@ -539,5 +543,6 @@ export class MinimalTui {
     }
     this.lastFrame = rows;
     this.lastCaret = caret;
+    if (this.tabs) this.tabs.awaitingPaint = false;
   }
 }

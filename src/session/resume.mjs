@@ -4,6 +4,7 @@
  * a repo picks the session that worked there — without ever auto-resuming
  * a session from an unrelated folder.
  */
+import { resolve } from "node:path";
 import { realpathSync } from "node:fs";
 import { listSessions } from "./catalog.mjs";
 import { newSessionName } from "./paths.mjs";
@@ -57,6 +58,18 @@ export async function latestSessionForCwd(cwd, { limit = RESUME_SCAN_LIMIT } = {
     if (typeof sessionCwd === "string" && withinFolder(sessionCwd, cwd)) return item.name;
   }
   return null;
+}
+
+/** Discovery uses only metadata and never includes prompts, config or credentials. */
+export async function savedProjects(folder = null) {
+  const roots = folder ? [resolve(folder), realpathSync(folder)] : [];
+  const results = [];
+  for (const { name, mtime } of await listSessions()) {
+    const meta = await scanSessionMeta(name);
+    const cwd = typeof meta.cwd === "string" ? meta.cwd : null;
+    if (!folder || (cwd && roots.some((root) => withinFolder(cwd, root)))) results.push({ name, cwd, mtime });
+  }
+  return results;
 }
 
 /** Default session name when none is forced or named: the newest session for

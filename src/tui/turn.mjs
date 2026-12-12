@@ -132,12 +132,16 @@ export async function submitTurn(tui) {
     }
   } catch (error) {
     if (tui.tabs && tui.tabs.active !== tui) tui.unread = "failed";
-    if (tui.activeRunId || error.code === "STALE_SESSION") tui.recoveryRequired = true;
+    const stale = error.code === "STALE_SESSION";
+    if (stale) tui.unsent = { text, checks: designatedChecks, verify: verifyCommands };
+    if (tui.activeRunId || stale) tui.recoveryRequired = true;
     else {
       tui.checkCommands.unshift(...designatedChecks);
       tui.verifyCommands.unshift(...verifyCommands);
     }
-    tui.pushBlock({ kind: "error", text: tui.recoveryRequired
+    tui.pushBlock({ kind: "error", text: stale
+      ? error.message + " to recover your unsent prompt in the same folder."
+      : tui.recoveryRequired
       ? `could not save session: ${error.message}. Use /resume ${tui.sessionName} before continuing.`
       : error.message });
   } finally {
