@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { runDoctor, supportedNode } from "../src/doctor.mjs";
-import { parseArgs } from "../src/main.mjs";
+import { parseArgs } from "../src/cli.mjs";
 
 test("doctor is a standalone CLI action and accepts the minimum Node release", () => {
   assert.equal(parseArgs(["doctor"]).doctor, true);

@@ -8,6 +8,27 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ Numbered trails and current verification
+
+- Added local turn selection and continuation links. The session reader
+  projects each completed turn during the scan. The CLI and TUI now expose
+  historical outcomes separately from the current working tree comparison.
+  Git and untracked-file observations are asynchronous. Existing aggregate
+  digests remain comparable. New ones also identify changed components.
+- `npm run verify` passed 442/442 tests (112 modules, 19 documents).
+  Added an external edit between a successful check and the final response,
+  changed untracked content, staged and unstaged changes, incomplete scopes,
+  legacy and damaged records, and proof that local review does not replay
+  a command or append to the session. `git diff --check` and the workspace
+  integrity check passed.
+- Reopened the earlier field session in a real terminal. `/trail` linked the
+  limited first turn to the second. `/review 2 now` showed a passed handoff
+  and stale current evidence after a separate edit. The unchanged invoice
+  fixture still matched its older fingerprint. No provider calls.
+- A disposable 2,048-turn journal with a 32 KiB payload per turn passed
+  trail, numbered and last-turn CLI checks under `--max-old-space-size=32`.
+  This bounds V8 old space for the probe, not total resident memory.
+
 #### 2026-12-13 — ✅ One turn lifecycle across both frontends
 
 - Unified journal callbacks, timing, transcript publication, continuation

@@ -6,7 +6,7 @@ import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "../src/main.mjs";
+import { parseArgs } from "../src/cli.mjs";
 import { runTurn } from "../src/agent.mjs";
 import { getConfig, validateConfig } from "../src/config.mjs";
 import { findTool } from "../src/tools.mjs";

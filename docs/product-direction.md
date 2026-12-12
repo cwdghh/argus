@@ -66,8 +66,10 @@ do not claim live-provider compatibility or admit fallback without evidence.
 5. **The provider fails after a shell command may have run.** Model retry and tool
    retry are distinct. The agent does not silently repeat an uncertain side effect.
 
-Ask which scenario would most improve actual daily use. That answer should weigh
-more heavily than the appeal of a feature in isolation.
+For scenarios 1 and 4, keep review local and explicit. A numbered trail connects
+the interrupted run to its continuation. A second observation can invalidate a
+previous result without rewriting the recorded handoff. The user chooses when
+to repeat a check. Neither operation needs another model tool.
 
 ## Measures and decision gates
 

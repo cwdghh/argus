@@ -11,7 +11,8 @@ import { buildRequestBody, runModelStep, withStepNotice } from "./agent/model-st
 import { executeToolCall } from "./agent/tool-call.mjs";
 import { accumulateUsage, reportedRequestUsage, totalReportedUsage } from "./agent/usage.mjs";
 import { canonicalToolCall, detectCallLoop, LOOP_WINDOW, protocolSafeMessages, stableStringify } from "./agent/turn-state.mjs";
-import { createEvidence, verificationPrompt, workspaceFingerprint } from "./agent/evidence.mjs";
+import { createEvidence, verificationPrompt } from "./agent/evidence.mjs";
+import { workspaceFingerprint } from "./agent/workspace.mjs";
 
 /**
  * Run one user prompt through the tool-calling loop.
@@ -68,7 +69,7 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
   const toolAttempts = [];
   const tracking = opts.checkCommands?.length || opts.verifyCommands?.length;
   if (tracking && config.readOnlyRoot) throw new Error("read-only mode cannot run shell checks");
-  const evidence = createEvidence(opts.checkCommands, tracking ? workspaceFingerprint(cwd) : null, cwd, opts.verifyCommands);
+  const evidence = createEvidence(opts.checkCommands, tracking ? await workspaceFingerprint(cwd) : null, cwd, opts.verifyCommands);
   userMessage = verificationPrompt(userMessage, evidence.checks);
   let steps = 0;
   let turnToolResultChars = 0;
@@ -134,7 +135,7 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
     if (saved.text) turnMessages.push({ role: "assistant", content: saved.text, partial: true });
     return saved;
   };
-  const finish = (outcome, reason = null, { partial = null, finalText = "", message = null } = {}) => ({
+  const finish = async (outcome, reason = null, { partial = null, finalText = "", message = null } = {}) => ({
     runId,
     outcome,
     reason,
@@ -146,7 +147,7 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
     usage,
     requestUsage: { attempts: requestAttempts, totals: totalReportedUsage(requestAttempts) },
     toolAttempts,
-    evidence: evidence.result(),
+    evidence: await evidence.result(),
     contextRevision,
   });
 
@@ -321,7 +322,7 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
         let toolArgs = {};
         try { toolArgs = JSON.parse(call?.function?.arguments ?? "{}"); } catch { /* executor reports invalid JSON */ }
         const toolCwd = cwd;
-        const checkFingerprint = evidence.beforeTool(toolAttempt.name, toolArgs, toolCwd);
+        const checkFingerprint = await evidence.beforeTool(toolAttempt.name, toolArgs, toolCwd);
         const toolStartedAt = new Date().toISOString();
         const { result, cwd: nextCwd, executed } = await executeToolCall(call, {
           cwd,
@@ -349,7 +350,7 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
           content: serializedResult,
         });
         await checkpoint("tool_result", { ordinal: ordinalBase + callIndex + 1, message: turnMessages.at(-1) });
-        evidence.afterTool({ name: toolAttempt.name, args: toolArgs, result, cwd: toolCwd, executed,
+        await evidence.afterTool({ name: toolAttempt.name, args: toolArgs, result, cwd: toolCwd, executed,
           attemptId: toolAttemptId, before: checkFingerprint, startedAt: toolStartedAt, endedAt: toolEndedAt });
         const resultKey = stableStringify(result);
         loopWindow.push({
@@ -384,7 +385,7 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
     err.runId = runId;
     err.requestUsage = { attempts: requestAttempts, totals: totalReportedUsage(requestAttempts) };
     err.toolAttempts = toolAttempts;
-    err.evidence = evidence.result();
+    err.evidence = await evidence.result();
     throw err;
   }
 }

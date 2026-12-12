@@ -1,0 +1,85 @@
+/** Local-only session views. Never execute a command or resolve a cwd from a saved turn. */
+import { loadSession } from "./session/index.mjs";
+import { compareWorkspace, workspaceFingerprint } from "./agent/workspace.mjs";
+import { savedReview, turnReview } from "./review.mjs";
+
+function trailEntry(turn, number) {
+  const { runId, parentRunId } = turn;
+  const timing = turn.blocks?.findLast((b) => b.kind === "timing");
+  const report = turnReview(timing ?? { outcome: turn.unfinished ? "unfinished" : "unknown" });
+  return {
+    number, runId: runId ?? timing?.runId, parentRunId,
+    outcome: report.outcome, verification: report.verification,
+    toolCalls: report.tools?.calls ?? null, toolErrors: report.tools?.errors ?? null,
+    fileActions: report.files?.length ?? null,
+    tokens: report.usage?.total_tokens ?? null, complete: report.usage?.complete === true,
+    uncertain: turn.uncertainCalls?.length ?? 0,
+  };
+}
+
+export async function readTrail(session) {
+  const saved = await loadSession(session, { projectTurn: trailEntry });
+  if (!saved) throw new Error(`session not found: ${session}`);
+  const numbers = new Map();
+  let total = null;
+  const turns = saved.turns.map(({ runId, parentRunId, ...entry }) => {
+    const continuedFrom = numbers.get(parentRunId) ?? null;
+    if (runId) numbers.set(runId, entry.number);
+    if (entry.tokens != null) total = (total ?? 0) + entry.tokens;
+    return { ...entry, continuedFrom };
+  });
+  const complete = total != null && turns.every((turn) => turn.complete && turn.tokens != null);
+  return { version: 1, session, turns, tokens: total, complete, warnings: saved.meta.warnings ?? [] };
+}
+
+function tokenLabel(item) {
+  if (item.tokens == null) return "—";
+  return String(item.tokens) + (item.complete ? "" : "+");
+}
+
+export function formatTrail(trail) {
+  const rows = trail.turns.map((turn) => {
+    const parent = turn.continuedFrom ? ` ← #${turn.continuedFrom}` : "";
+    const check = turn.verification === "not_requested" ? "" : " · verify " + turn.verification;
+    const risk = turn.uncertain ? ` · ${turn.uncertain} uncertain at stop` : "";
+    const tools = turn.toolCalls == null ? "" : ` · ${turn.toolCalls} calls, ${turn.toolErrors} errors`;
+    const files = turn.fileActions == null ? "" : ` · ${turn.fileActions} file actions`;
+    return `#${turn.number}${parent}  ${turn.outcome}${check}${risk}${tools}${files} · ${tokenLabel(turn)} tokens`;
+  });
+  const summary = `${trail.turns.length} turns · ${tokenLabel(trail)} reported tokens`;
+  return [summary, ...rows, ...(!trail.complete ? ["+ partial count, — unavailable"] : [])].join("\n");
+}
+
+export async function currentReview(report, timing, cwd) {
+  const saved = timing?.evidence?.final;
+  const current = saved?.complete ? await workspaceFingerprint(cwd) : null;
+  const workspace = compareWorkspace(saved, current);
+  const eligible = report.outcome === "completed" && report.verification === "passed";
+  const verification = !eligible ? "unverified" : workspace.state === "same" ? "current"
+    : workspace.state === "changed" ? "stale" : "unknown";
+  return { ...report, current: { ...workspace, verification } };
+}
+
+/** Only retain the chosen turn, even when scanning a very long transcript. */
+export async function readReview(session, { number, cwd } = {}) {
+  let selected;
+  let latest = 0;
+  const saved = await loadSession(session, { projectTurn(turn, index) {
+    if (number === index || (number == null && index > latest)) {
+      selected = turn;
+      latest = index;
+    }
+    return null;
+  } });
+  if (number != null && !selected) throw new Error(`no saved turn #${number} in this session`);
+  const warnings = saved?.meta.warnings ?? [];
+  let report = savedReview({ turns: [selected] }, session);
+  if (number != null) report.number = number;
+  if (cwd) {
+    const timing = selected.blocks?.findLast((block) => block.kind === "timing");
+    report = saved.meta.damaged
+      ? { ...report, current: { state: "unknown", reason: "damaged_history", verification: "unknown" } }
+      : await currentReview(report, timing, cwd);
+  }
+  return { report, warnings };
+}

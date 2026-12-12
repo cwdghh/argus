@@ -5,11 +5,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runTurn } from "../src/agent.mjs";
-import { createEvidence, summarizeEvidence, workspaceFingerprint } from "../src/agent/evidence.mjs";
-import { parseArgs } from "../src/main.mjs";
+import { createEvidence, summarizeEvidence } from "../src/agent/evidence.mjs";
+import { workspaceFingerprint } from "../src/agent/workspace.mjs";
+import { parseArgs } from "../src/cli.mjs";
 import { createMockServer } from "./helpers/mock-llm.mjs";
 
-test("designated checks distinguish passed, not run, and stale evidence in a dirty worktree", (t) => {
+test("designated checks distinguish passed, not run, and stale evidence in a dirty worktree", async (t) => {
   const cwd = mkdtempSync(join(tmpdir(), "argus-evidence-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   execFileSync("git", ["init", "-q"], { cwd });
@@ -17,24 +18,24 @@ test("designated checks distinguish passed, not run, and stale evidence in a dir
   execFileSync("git", ["add", "file.txt"], { cwd });
   execFileSync("git", ["-c", "user.name=Argus Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "base"], { cwd });
   writeFileSync(join(cwd, "file.txt"), "pre-existing user change\n");
-  const initial = workspaceFingerprint(cwd);
+  const initial = await workspaceFingerprint(cwd);
   assert.equal(initial.dirty, true);
   assert.equal(initial.complete, true);
   const evidence = createEvidence(["node check.mjs", "npm test"], initial);
-  const before = evidence.beforeTool("bash", { command: "node check.mjs" }, cwd);
-  evidence.afterTool({ name: "bash", args: { command: "node check.mjs" }, result: {
+  const before = await evidence.beforeTool("bash", { command: "node check.mjs" }, cwd);
+  await evidence.afterTool({ name: "bash", args: { command: "node check.mjs" }, result: {
     exitCode: 0, signal: null, termination: "completed", outputTruncated: false,
   }, cwd, attemptId: "a1", before });
   assert.equal(evidence.checks[0].state, "passed");
   assert.equal(evidence.checks[0].freshness, "fresh");
   assert.equal(evidence.checks[1].state, "not_run");
-  evidence.afterTool({ name: "bash", args: { command: "rm -rf protected" }, result: {
+  await evidence.afterTool({ name: "bash", args: { command: "rm -rf protected" }, result: {
     error: true, message: "blocked: approval required",
   }, cwd, attemptId: "denied", executed: false });
   assert.equal(evidence.checks[0].freshness, "fresh", "a denied shell call did not run");
-  evidence.afterTool({ name: "edit", args: { path: "file.txt" }, result: { ok: true }, cwd, attemptId: "a2" });
+  await evidence.afterTool({ name: "edit", args: { path: "file.txt" }, result: { ok: true }, cwd, attemptId: "a2" });
   assert.equal(evidence.checks[0].freshness, "stale");
-  assert.match(summarizeEvidence(evidence.result()), /passed \(stale\).*not_run \(unknown\)/);
+  assert.match(summarizeEvidence(await evidence.result()), /passed \(stale\).*not_run \(unknown\)/);
 });
 
 test("CLI accepts repeated optional exact check commands", () => {
@@ -64,21 +65,21 @@ test("a failing designated check stays failed beside confident model prose", asy
   assert.match(summarizeEvidence(result.evidence), /node check\.mjs: failed \(fresh\)/);
 });
 
-test("truncated check output records truncation but keeps its exit-derived state", (t) => {
+test("truncated check output records truncation but keeps its exit-derived state", async (t) => {
   const cwd = mkdtempSync(join(tmpdir(), "argus-evidence-truncated-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const evidence = createEvidence(["npm test"]);
-  const before = evidence.beforeTool("bash", { command: "npm test" }, cwd);
-  evidence.afterTool({ name: "bash", args: { command: "npm test" }, cwd, before, attemptId: "trunc-ok",
+  const before = await evidence.beforeTool("bash", { command: "npm test" }, cwd);
+  await evidence.afterTool({ name: "bash", args: { command: "npm test" }, cwd, before, attemptId: "trunc-ok",
     result: { exitCode: 0, signal: null, termination: "completed", outputTruncated: true } });
   assert.equal(evidence.checks[0].state, "passed");
   assert.equal(evidence.observations[0].outputTruncated, true);
-  evidence.afterTool({ name: "bash", args: { command: "npm test" }, cwd, before, attemptId: "trunc-fail",
+  await evidence.afterTool({ name: "bash", args: { command: "npm test" }, cwd, before, attemptId: "trunc-fail",
     result: { exitCode: 1, signal: null, termination: "completed", outputTruncated: true } });
   assert.equal(evidence.checks[0].state, "failed", "a nonzero exit stays failed even with truncated output");
 });
 
-test("a final fingerprint detects external changes but still excludes ignored files", (t) => {
+test("a final fingerprint detects external changes but still excludes ignored files", async (t) => {
   const cwd = mkdtempSync(join(tmpdir(), "argus-evidence-attribution-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   execFileSync("git", ["init", "-q"], { cwd });
@@ -87,28 +88,28 @@ test("a final fingerprint detects external changes but still excludes ignored fi
   execFileSync("git", ["add", "."], { cwd });
   execFileSync("git", ["-c", "user.name=Argus Test", "-c", "user.email=test@example.invalid",
     "-c", "commit.gpgsign=false", "commit", "-qm", "base"], { cwd });
-  const initial = workspaceFingerprint(cwd);
+  const initial = await workspaceFingerprint(cwd);
   const evidence = createEvidence(["npm test"], initial, cwd);
-  const before = evidence.beforeTool("bash", { command: "npm test" }, cwd);
-  evidence.afterTool({ name: "bash", args: { command: "npm test" }, cwd, before, attemptId: "pass",
+  const before = await evidence.beforeTool("bash", { command: "npm test" }, cwd);
+  await evidence.afterTool({ name: "bash", args: { command: "npm test" }, cwd, before, attemptId: "pass",
     result: { exitCode: 0, signal: null, termination: "completed", outputTruncated: false } });
   assert.equal(evidence.checks[0].freshness, "fresh");
 
   writeFileSync(join(cwd, "ignored.log"), "changed outside the tool loop\n");
-  assert.equal(evidence.result().checks[0].freshness, "fresh", "ignored files remain outside the measured scope");
+  assert.equal((await evidence.result()).checks[0].freshness, "fresh", "ignored files remain outside the measured scope");
   writeFileSync(join(cwd, "file.txt"), "edited outside the tool loop\n");
-  const result = evidence.result();
+  const result = await evidence.result();
   assert.equal(result.checks[0].freshness, "stale", "external changes invalidate the result at handoff");
   assert.notEqual(result.final.hash, initial.hash, "the final fingerprint still differs");
 });
 
-test("a timeout that prints success and a non-Git scope remain unknown", (t) => {
+test("a timeout that prints success and a non-Git scope remain unknown", async (t) => {
   const cwd = mkdtempSync(join(tmpdir(), "argus-evidence-nongit-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const evidence = createEvidence(["node test.mjs"]);
-  const before = evidence.beforeTool("bash", { command: "node test.mjs" }, cwd);
+  const before = await evidence.beforeTool("bash", { command: "node test.mjs" }, cwd);
   assert.equal(before.complete, false);
-  evidence.afterTool({ name: "bash", args: { command: "node test.mjs" }, cwd,
+  await evidence.afterTool({ name: "bash", args: { command: "node test.mjs" }, cwd,
     result: { stdout: "passed", exitCode: null, termination: "timeout", timeout: true },
     before, attemptId: "timeout" });
   assert.equal(evidence.checks[0].state, "unknown");

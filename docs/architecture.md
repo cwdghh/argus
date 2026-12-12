@@ -10,7 +10,7 @@ Paths are relative to the repository root.
 
 | Path | Purpose |
 |------|---------|
-| `src/main.mjs` | Entry point / CLI |
+| `src/main.mjs`, `src/cli.mjs` | Startup and frontend wiring, argument validation and bounded stdin |
 | `src/turn.mjs` | Shared frontend lifecycle, recovery decisions, timing and session publication |
 | `src/agent.mjs` | Turn coordinator (call model → run tools → repeat) |
 | `src/agent/` | `model-step.mjs` (stream retry), `tool-call.mjs` (dispatch), `tool-result.mjs` (bounds/spill), `turn-state.mjs` (protocol/loop guards), `usage.mjs` (accounting), `evidence.mjs` (task checks) |
@@ -27,7 +27,9 @@ Paths are relative to the repository root.
 | `src/compact.mjs` | Context compaction |
 | `src/session/` | `paths.mjs` (naming), `catalog.mjs` (discovery/housekeeping), `reader.mjs` (streaming loads), `journal.mjs` (crash prefixes), `ownership.mjs` (single writer), `context.mjs` (source artifacts), `store.mjs` (writer), `resume.mjs` (folder matching), `data.mjs` (reconstruction) — import from `index.mjs` |
 | `src/headless.mjs` | One-shot CLI mode (no TUI) |
-| `src/review.mjs` | Shared turn summary, JSON projection and offline review |
+| `src/review.mjs`, `src/history.mjs` | Single-turn summaries, numbered trails and current verification |
+| `src/agent/workspace.mjs` | Bounded asynchronous Git fingerprints and comparison |
+| `src/tui/review.mjs` | Local trail, turn review and diff commands |
 | `src/tui/git.mjs` | Local Git status badge and bounded diff preview |
 | `src/tui.mjs` + `src/tui/*.mjs` | Terminal UI: controller; input/turn orchestration; editor, keys, suggestions, frames, markdown, blocks, commands, layout, lifecycle |
 | `src/format.mjs` | Neutral value formatting (durations, tokens, result summaries) |
@@ -158,10 +160,9 @@ I/O remains in the frontend; tests can exercise state and rendering without a TT
 
 Headless mode uses the same agent and block projector, sending assistant text to
 stdout and operational output to stderr. It supports named-session persistence.
-Both frontends show the normalized terminal outcome. Headless exits zero only
-for normal model completion, 130 for user interruption, and 1 for failed,
-truncated, or limited runs. Designated check outcomes render separately from
-model prose. No check is inferred merely from a shell command.
+Both frontends show designated check outcomes separately from model prose.
+No check is inferred merely from a shell command. See the [exit codes](../README.md#review-later)
+for task execution, saved reviews and current verification.
 
 ## Project selection and inspection
 
@@ -193,6 +194,9 @@ Consecutive designated checks can stay fresh together. A file mutation tool
 or any other executed shell command invalidates prior results conservatively.
 Snapshots cannot attribute changes to a particular writer or detect transient
 changes reverted between samples. They do not establish test adequacy.
+The observations use asynchronous Git and file reads. They are not an atomic
+filesystem snapshot. Each Git call is bounded at 8 MiB and five seconds.
+Untracked links, special files and incomplete reads prevent certification.
 
 The version 1 JSON projection includes the final answer, session and run
 identity, model, outcome and reason, elapsed milliseconds, aggregate reported
@@ -201,6 +205,16 @@ measured, checks and a separate required verification verdict. The verdict
 is `not_requested`, `passed` or `unmet`. File actions exclude shell effects.
 Missing older evidence appears as unavailable. Answers, paths and designated
 commands can contain private information.
+
+Current review compares a fresh observation in the caller's chosen working
+tree with the saved final fingerprint. It never selects a directory or
+executes a command from a transcript. The original verification field stays
+unchanged. `current.state` describes the tree (`same`, `changed`, `unknown`).
+`current.verification` is `current` only for a completed, required-check-passing
+turn with a matching complete snapshot. A mismatch makes it `stale`, an
+incomplete comparison gives `unknown`, and absence of a successful required
+handoff gives `unverified`. Damaged history prevents a positive verdict.
+Use a trusted repository for local Git reads.
 
 ## Sessions and configuration
 

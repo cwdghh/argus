@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { runTurn } from "../src/agent.mjs";
 import { findTool } from "../src/tools.mjs";
 import { createMockServer } from "./helpers/mock-llm.mjs";
-import { parseArgs } from "../src/main.mjs";
+import { parseArgs } from "../src/cli.mjs";
 import { MinimalTui } from "../src/tui.mjs";
 import { loadSession, Session } from "../src/session/index.mjs";
 import { previewResult } from "../src/format.mjs";

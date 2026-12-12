@@ -6,9 +6,10 @@ import { fileURLToPath } from "node:url";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createEvidence, workspaceFingerprint } from "../src/agent/evidence.mjs";
+import { createEvidence } from "../src/agent/evidence.mjs";
+import { workspaceFingerprint } from "../src/agent/workspace.mjs";
 import { MinimalTui } from "../src/tui.mjs";
-import { parseArgs } from "../src/main.mjs";
+import { parseArgs } from "../src/cli.mjs";
 import { createMockServer } from "./helpers/mock-llm.mjs";
 
 const cli = fileURLToPath(new URL("../src/main.mjs", import.meta.url));
@@ -99,20 +100,20 @@ test("confident prose cannot make an absent, failed, stale or wrong-directory ch
   }
 });
 
-test("fingerprints include HEAD changes and untracked siblings outside a nested cwd", (t) => {
+test("fingerprints include HEAD changes and untracked siblings outside a nested cwd", async (t) => {
   const { cwd, git } = fixture(t);
   const sub = join(cwd, "sub");
   mkdirSync(sub);
   git("commit", "--allow-empty", "-qm", "one");
-  const base = workspaceFingerprint(sub);
+  const base = await workspaceFingerprint(sub);
   git("commit", "--allow-empty", "-qm", "two");
-  const next = workspaceFingerprint(sub);
+  const next = await workspaceFingerprint(sub);
   assert.ok(base.complete && next.complete);
   assert.notEqual(base.hash, next.hash);
   writeFileSync(join(cwd, "sibling"), "old");
-  const before = workspaceFingerprint(sub);
+  const before = await workspaceFingerprint(sub);
   writeFileSync(join(cwd, "sibling"), "new");
-  assert.notEqual(before.hash, workspaceFingerprint(sub).hash);
+  assert.notEqual(before.hash, (await workspaceFingerprint(sub)).hash);
 });
 
 test("TUI command spacing, verification consumption and task review", async (t) => {
@@ -141,12 +142,86 @@ test("CLI rejects ambiguous review or verification modes before any run", () => 
   }
 });
 
-test("a non-Git scope cannot satisfy a required check even on successful exit", (t) => {
+test("a non-Git scope cannot satisfy a required check even on successful exit", async (t) => {
   const { home } = fixture(t);
   mkdirSync(home);
-  const evidence = createEvidence([], workspaceFingerprint(home), home, ["true"]);
-  const before = evidence.beforeTool("bash", { command: "true" }, home);
-  evidence.afterTool({ name: "bash", args: { command: "true" }, cwd: home, before,
+  const evidence = createEvidence([], await workspaceFingerprint(home), home, ["true"]);
+  const before = await evidence.beforeTool("bash", { command: "true" }, home);
+  await evidence.afterTool({ name: "bash", args: { command: "true" }, cwd: home, before,
     result: { exitCode: 0, termination: "completed" } });
-  assert.equal(evidence.result().checks[0].freshness, "unknown");
+  assert.equal((await evidence.result()).checks[0].freshness, "unknown");
+});
+
+test("current review compares the chosen turn without rerunning commands or changing history", async (t) => {
+  const { cwd, home, run, git } = fixture(t);
+  const marker = join(home, "check-ran");
+  const command = 'printf X >> "$ARGUS_HOME/check-ran"';
+  const srv = await createMockServer((i) => i === 0 ? call("bash", { command }) : [{ content: "private answer" }]);
+  t.after(() => srv.close());
+  const secret = "private prompt";
+  writeFileSync(join(cwd, "tracked"), "initial");
+  git("add", "tracked");
+  git("commit", "-qm", "initial");
+  writeFileSync(join(cwd, "note"), "pre-existing");
+  const args = ["--session", "case", "--json"];
+  const live = await run(srv.url, ...args, "--verify", command, secret);
+  assert.equal(live.code, 0, live.stderr);
+  await run(srv.url, ...args, "follow up");
+  const file = join(home, "sessions", "case.jsonl");
+  const prior = readFileSync(file);
+  const offline = (...extra) => run("https://api.openai.com/v1", ...args, ...extra);
+  const inspect = (...extra) => offline("--review", "--turn", "1", "--current", ...extra);
+  const noChecks = await offline("--review", "--current");
+  assert.equal(noChecks.code, 2);
+  assert.equal(JSON.parse(noChecks.stdout).current.verification, "unverified");
+  const same = await inspect();
+  assert.equal(same.code, 0, same.stderr);
+  assert.equal(JSON.parse(same.stdout).current.verification, "current");
+  const trail = await offline("--trail");
+  assert.equal(trail.code, 0);
+  assert.deepEqual(JSON.parse(trail.stdout).turns.map((r) => r.verification), ["passed", "not_requested"]);
+  assert.doesNotMatch(trail.stdout, /private|check-ran|ARGUS_HOME/);
+  writeFileSync(join(cwd, "note"), "new external content");
+  const changed = await inspect();
+  assert.equal(changed.code, 2);
+  const report = JSON.parse(changed.stdout);
+  assert.equal(report.verification, "passed");
+  assert.equal(report.current.verification, "stale");
+  assert.ok(report.current.changes.includes("untracked"));
+  assert.doesNotMatch(changed.stdout, /new external content/);
+  git("add", "note");
+  writeFileSync(join(cwd, "tracked"), "unstaged change");
+  const layers = JSON.parse((await inspect()).stdout).current.changes;
+  assert.ok(layers.includes("index") && layers.includes("worktree"));
+  const missing = await inspect("--cwd", join(home, "missing"));
+  assert.equal(missing.code, 2);
+  assert.equal(JSON.parse(missing.stdout).current.verification, "unknown");
+  assert.equal((await offline("--review", "--turn", "3")).code, 1);
+  assert.equal(readFileSync(marker, "utf8"), "X");
+  assert.deepEqual(readFileSync(file), prior);
+  assert.equal(srv.calls(), 3);
+});
+
+test("external modification after testing but before model handoff cannot certify the turn", async (t) => {
+  const { cwd, run } = fixture(t);
+  const file = join(cwd, "input");
+  writeFileSync(file, "before");
+  const srv = await createMockServer((i) => {
+    if (!i) return call("bash", { command: "true" });
+    writeFileSync(file, "changed by another writer");
+    return [{ content: "passed" }];
+  });
+  t.after(() => srv.close());
+  const result = await run(srv.url, "--verify", "true", "--json", "check");
+  assert.equal(result.code, 2, result.stderr);
+  assert.equal(JSON.parse(result.stdout).checks[0].freshness, "stale");
+});
+
+test("review flags stay offline and require a valid turn selector", () => {
+  for (const flags of [["--trail"], ["--current"], ["--turn", "2"], ["--trail", "--review"],
+    ["--trail", "--stdin"], ["--trail", "--cwd", "."], ["--review", "--turn", "1.2"],
+    ["--review", "--turn", "0"], ["--review", "--current", "do work"]]) {
+    const tail = flags.length > 1 ? ["--session", "case"] : [];
+    assert.throws(() => parseArgs([...flags, ...tail]));
+  }
 });

@@ -68,6 +68,7 @@ function recoverPrefix(state) {
   blocks.push({ kind: "result", ok: false, summary: "unfinished run recovered; explicit continuation required" });
   return {
     type: "turn", runId: state.start.runId, recovered: true, unfinished: true,
+    ...(state.start.parentRunId ? { parentRunId: state.start.parentRunId } : {}),
     uncertainCalls, config: { model: state.start.model }, messages, blocks,
   };
 }
@@ -114,7 +115,8 @@ export class JournalReader {
     if (record.type !== "run_end") return null;
     this.active.delete(record.runId);
     if (!state.damaged && record.turn && Array.isArray(record.turn.messages) && Array.isArray(record.turn.blocks)) {
-      return { type: "turn", ...record.turn, runId: record.runId };
+      return { type: "turn", ...record.turn, runId: record.runId,
+        ...(state.start.parentRunId ? { parentRunId: state.start.parentRunId } : {}) };
     }
     this.warnings.push(`run ${record.runId} ended without a trustworthy final turn; recovered its valid prefix`);
     return recoverPrefix(state);

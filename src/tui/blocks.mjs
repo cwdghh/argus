@@ -53,6 +53,13 @@ export function blockLines(block, width) {
     }
     case "assistant":
       return markdownLines(block.text, width);
+    case "local":
+      return block.text.split("\n").flatMap((line) => {
+        const fg = /(?:verify |verification now: )(?:unmet|stale|unknown|unverified)|^Workspace now: changed/.test(line)
+          ? theme.bad : /^Required verification now: current/.test(line) ? theme.good
+            : /^#\d|^Turn|^\/review/.test(line) ? theme.accent : theme.text;
+        return wrap(line, width).map((piece) => styleText(piece, { fg }));
+      });
     case "diff":
       return block.text.split("\n").flatMap((line) => {
         const fg = line.startsWith("+") ? theme.good : line.startsWith("-") ? theme.bad

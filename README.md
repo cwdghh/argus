@@ -3,215 +3,190 @@
 Kind: software
 Created: 2026-12-05
 
-**A minimal terminal coding agent.** Four tools, zero runtime dependencies, no
-build step — a streaming model loop you can read end to end.
+A terminal coding agent with four tools, no runtime dependencies and a local
+record of its work. Ask Argus to fix a bug, interrupt it, then check which
+tests passed and whether their results still apply to your working tree.
+
+## Start here
+
+Use Node.js 22.9 or later. From this checkout, configure a provider once.
 
 ```bash
 cp -n .env.example .env     # set OPENAI_API_KEY in .env or your shell
-npm start
+npm start -- --read-only
 ```
 
 The template uses [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
-through the OpenAI Responses API. Argus also supports OpenAI-compatible Chat
-Completions servers, including local ones. See [.env.example](.env.example)
-for the settings. Shell variables take precedence over the project `.env`,
-then `~/.argus/.env`, then built-in defaults.
-
-## What makes it different
-
-- **Small by contract.** `read`, `write`, `edit`, `bash` — a deliberately tiny
-  tool surface, argued in [docs/tool-surface.md](docs/tool-surface.md).
-- **Nothing hidden.** Plain ES modules on Node built-ins; no dependencies, no
-  build, no framework.
-- **Survives interruption.** Runs are checkpointed and crash-recoverable; a
-  restart shows the saved prefix and `/continue` resumes from recorded progress.
-- **One agent, two frontends.** The terminal UI and headless mode share the
-  same loop, tools, and saved transcript.
+over OpenAI Responses. [Configuration](#configuration) covers compatible
+servers, model changes and proxies. Run `npm start -- doctor` to check Node,
+configuration and endpoint reachability without sending credentials. A successful
+diagnosis does not test your key or model.
 
 ## Interactive use
 
-From this checkout, point Argus at a project without copying your credentials.
-Replace `../my-project` with the project directory.
+Keep your credentials here and replace `../my-project` with a trusted project.
+Use a unique session name for each task.
 
 ```bash
-npm start -- --cwd ../my-project --read-only --session investigate
-# After inspecting the project, exit and reopen with editing enabled.
-npm start -- --cwd ../my-project --session investigate
+npm start -- --cwd ../my-project --read-only --session invoice
 ```
 
-Use a unique session name per project. `--cwd` sets the initial tool directory
-even on a named resume. Configuration and relative `ARGUS_HOME` still come
-from the launch folder. The target's `.env` does not configure Argus.
-Read-only starts fresh unless you name a session. The model can list folders
-and read files under the starting directory. It cannot run commands or edit.
+Ask a question such as `Where does @src/invoice.mjs apply the discount?`
+The model can list directories and read files under the starting folder.
+To enable editing, exit and reopen that session.
 
-For a fix, enter `/verify npm test` on its own line, then describe the bug.
-After the turn, compare `/review` with `/diff`. The first reports recorded
-actions and checks. The second shows current Git changes, including your own.
+```bash
+npm start -- --cwd ../my-project --session invoice
+```
 
-Streaming text and reasoning, Markdown tables, a scrollable transcript, a
-multiline editor, and a footer showing cwd, model, git state, timing, and token
-usage. `@path` mentions point the model at files:
+Enter each line separately. Wait for the task to finish before reviewing it.
 
 ```text
-Review @src/agent.mjs and explain its failure modes.
+/verify npm test
+Fix percentage discounts. Keep my uncommitted edits and add a regression test.
+/review
+/diff
 ```
 
-- Enter submits, Shift+Enter adds a line; bracketed paste keeps its content.
-- Esc interrupts a turn; Ctrl-C interrupts, presses again to force quit, and
-  exits when idle. SIGTERM saves within a bounded window and exits 143.
-- Up/Down browse history and suggestions; Tab accepts `@path` and command
-  completions; PgUp/PgDn or the wheel scrolls.
-- `/help` and `/keys` are the complete reference.
+`/review` shows recorded file actions, tool errors and checks at handoff.
+`/diff [path]` shows current Git changes, including your earlier edits and
+untracked names. Neither command sends the result to the model.
 
-| Command | Action |
+| While working | What to use |
 | --- | --- |
-| `/status` | Session, model, cwd, usage, limits |
-| `/model [name]` | Inspect or switch the session model |
-| `/sessions`, `/resume <name>` | List or switch saved sessions |
-| `/new [name]`, `/name <name>`, `/delete <name>` | Start, rename, delete |
-| `/continue`, `/resolve retry\|abandon` | Resume an unfinished run |
-| `/steer <text>`, `/check <command>` | Queue a correction / mark a check |
-| `/verify <command>`, `/review` | Request verification on the next turn / inspect the last turn |
-| `/diff [path]` | Local staged and unstaged preview under the current folder, plus untracked names |
-| `/show <n>`, `/exit` | Replay a transcript block, quit |
+| Submit, add a line, complete a path | Enter, Shift+Enter, Tab after `@` |
+| Redirect a running task | `/steer <text>` |
+| Interrupt and inspect | Esc, then `/trail` and `/diff` |
+| Resume unfinished work | `/continue` after inspecting effects. Use `/resolve retry` or `/resolve abandon` for an uncertain attempt |
+| Inspect a past turn | `/review 2` for turn 2, `/review 2 now` to compare it with today's tree |
+| Manage sessions and model | `/sessions`, `/resume <name>`, `/new [name]`, `/model [id]` |
+| Inspect limits and usage | `/status` separates context size from tokens across requests |
+| More commands and shortcuts | `/help`, `/keys`, `/exit` |
 
-Starting without flags resumes the session associated with the current folder.
-Session records, crash recovery, and `/continue` semantics are specified in
-[docs/sessions.md](docs/sessions.md).
+Without flags, Argus resumes a recent session for the folder. Use `--new`
+for a fresh TUI. Read-only starts fresh unless you name a session. See
+[session recovery](docs/sessions.md) for interruption and storage details.
 
 ## Headless
 
+A prompt runs one turn. Assistant text goes to stdout and diagnostics to
+stderr. Use `--json` for one result and npm's silent flag to omit its banner.
+Startup and persistence failures can leave stdout empty.
+
 ```bash
-npm start -- --read-only "Trace the entry point and cite the files involved"
 git diff | npm run --silent start -- --stdin --read-only "Review this patch"
-npm start -- "fix the issue" --verify "npm test" --session my-task
-npm start -- --review --session my-task
-npm run --silent start -- --review --session my-task --json
-npm start -- --continue --session my-task
+npm run --silent start -- --session fix --verify "npm test" --json "Fix the failing test"
 ```
 
-Assistant text goes to stdout. Reasoning, tool calls and errors go to stderr.
-Commands needing approval are blocked. Use `--json` for one result on stdout
-instead of streamed text. Use `npm run --silent start` or the linked CLI to
-avoid npm's banner. Startup and persistence errors can leave stdout empty.
-With `--stdin`, up to 256 KiB of piped UTF-8 becomes the prompt or follows
-the positional prompt. Use only input you intend to send to the provider.
-The interactive `/diff` stays local.
+`--stdin` takes up to 256 KiB of piped UTF-8 as the prompt or appends it to
+your prompt. Send only material you intend to share with the provider.
 
-### Bound a task
-
-`--max-steps 12` overrides `ARGUS_MAX_STEPS` for this invocation. The final
-model step is reserved for a reply. A step can include multiple tools or
-request retries, so this limit cannot enforce a price or token budget.
-Use a named session to keep work if time runs out.
+`--max-steps 12` overrides `ARGUS_MAX_STEPS` for this invocation. The last
+step is reserved for a reply. Retries and tool batches mean this is not a
+price limit. If a named run stops early, inspect the saved state first.
 
 ```bash
-npm start -- --session fix --max-steps 12 --verify "npm test" "Fix the failing test"
-# Only if stopped early, inspect the saved turn first.
-npm start -- --session fix --review
-npm start -- --session fix --continue --verify "npm test"
+npm start -- --trail --session fix
+npm start -- --review --session fix
+# Only for an unfinished task. Repeat checks you still require.
+npm start -- --continue --session fix --verify "npm test"
 ```
-
-In the TUI, `/status` distinguishes the last turn's total reported tokens
-across requests from the active context size. Partial accounting is labeled.
-Use `/review` for tool counts, errors and verification at handoff.
 
 ### Check the result
 
-- `--check "npm test"` observes the command if it runs. `--verify "npm test"`
-  also asks the model to run it after editing and requires fresh evidence.
-  Repeat either flag for more commands. In the TUI, use `/check` or `/verify`
-  before the prompt. Each has `list` and `clear` and applies to one turn.
-- Use an exact command from the turn's starting folder in a Git worktree.
-  The model still goes through the usual tool policy. If it skips a required
-  command, changes it, runs it elsewhere, or edits afterward, verification
-  is unmet. Non-Git and incomplete fingerprints cannot certify freshness.
-- Exit 0 means a completed run with any required checks satisfied. Exit 2
-  means a completed run with unmet verification. Failure or a local limit
-  exits 1, Ctrl-C exits 130 and SIGTERM exits 143.
-- `--review --session NAME` reads the latest saved turn locally without an API
-  key or provider call. It reports recorded file actions, check outcomes at
-  handoff and usage. It does not recheck today's files. Its exit code describes
-  reading the report. In JSON inspect `outcome` and `verification` separately.
-  See [evidence scope](docs/architecture.md#verification-evidence).
+`--check "npm test"` observes an exact shell command if it runs.
+`--verify "npm test"` also requests it after editing and requires fresh
+evidence. Repeat either flag for additional commands. In the TUI, register
+`/check` or `/verify` before a prompt. Each supports `list` and `clear` and
+applies to one turn. A skipped, altered or wrong-directory command cannot
+satisfy a requirement. Later edits invalidate earlier checks.
+
+### Review later
+
+`--trail` lists numbered turns, continuations, outcomes and reported usage.
+`--review` reads the latest turn or one selected by `--turn N`. Both work
+without a key and accept `--json`. To see if the same code is still present,
+add `--current` and point at the worktree you want to compare.
+
+```bash
+npm run --silent start -- --session invoice --trail
+npm run --silent start -- --session invoice --review --turn 2 --current --cwd ../my-project --json
+```
+
+For example, after editing a tested file, the original `verification` can
+remain `passed` while `current.verification` reads `stale`. Argus never
+replays saved commands to make this comparison. Ignored files and external
+dependencies are outside the [Git snapshot](docs/architecture.md#verification-evidence).
+
+| Invocation | Exit 0 | Exit 2 |
+| --- | --- | --- |
+| Run a task | Completed, all required checks satisfied | Completed, required verification unmet |
+| Read a trail or review | Read succeeded | — |
+| Review with `--current` | Completed, required checks passed and the measured tree matches | Changed, unknown or unverified |
+
+Errors and local limits exit 1. Ctrl-C exits 130 and SIGTERM exits 143 in headless mode.
 
 ## Configuration
 
-To upgrade an existing OpenAI setup, set `ARGUS_MODEL=gpt-6.3-astra` and
-`ARGUS_API_STYLE=responses` in your existing `.env`. Keep your key and a
-[supported reasoning effort](https://developers.openai.com/api/docs/guides/reasoning#reasoning-effort).
-Responses requests use `store: false` and replay tool history locally.
+Settings load from the shell, the launch folder's `.env`, then
+`~/.argus/.env` in descending priority. See [.env.example](.env.example)
+for defaults and compatible Chat Completions servers. `--cwd` selects the
+initial tool directory even on resume. It does not load the target's `.env`
+or relocate a relative `ARGUS_HOME`.
 
-Restart Argus after editing `.env`. Resumed sessions keep their saved model.
-Use `/model gpt-6.3-astra` in the TUI or `--model gpt-6.3-astra` at startup
-to override the saved model while keeping history. The next named run records
-its model for future resumes. The endpoint and protocol stay configured
-separately. Use `npm start -- --new` to start a fresh session.
+Restart after changing configuration. Saved sessions keep their model.
+Override it with `--model <id>` or `/model <id>`. Endpoint and protocol
+remain separately configured. Responses uses `store: false` and local history.
 
-Behind an HTTP proxy (Node 24+): proxy settings are read once at process start,
-and values in `.env` alone arrive too late. Export them before starting:
+For an HTTP proxy on Node 24, export settings before starting Node.
 
 ```bash
 export NODE_USE_ENV_PROXY=1
-export HTTPS_PROXY=http://127.0.0.1:8080   # your proxy address
-export HTTP_PROXY=http://127.0.0.1:8080
-export NO_PROXY=localhost,127.0.0.1        # keep local servers direct
+export HTTPS_PROXY=http://127.0.0.1:8080   # use your proxy address
+export HTTP_PROXY="$HTTPS_PROXY"
+export NO_PROXY=localhost,127.0.0.1
 npm start
 ```
 
 ## Safety and limits
 
-Use trusted projects and providers. Read-only limits model tools for **this
-invocation**. Local configuration, session writes, history sent on explicit
-resume and ordinary model requests still apply. Files can contain secrets.
-See [read boundaries](docs/tools.md#read) before sharing private material.
+Use trusted repositories and providers. Read-only restricts model tools for
+this invocation. Configuration, session writes, provider requests and history
+on explicit resume still apply. Files can contain secrets.
 
-In normal mode, [approval checks](docs/tools.md#local-approval) cover common
-credential files, deletion, permission changes and publication commands.
-Read the target and reason before pressing Y. Use N or Esc to deny. Headless
-runs block these recognized calls. Scripts and indirect access can bypass
-these checks. Use an isolated environment for untrusted code.
-
-The model proposes; local code validates, authorizes, and executes. Tool calls
-run sequentially; reads are bounded and paged; file writes and edits are
-atomic; long conversations compact deterministically; results and requests
-have size caps; model calls have retry, timeout, and step bounds. Shell
-approval is a best-effort accident backstop, not a sandbox. Exact behavior is
-in [docs/tools.md](docs/tools.md); known limits are in [GAPS.md](GAPS.md).
+Normal mode asks for approval on recognized credential access, deletion,
+permission changes and publication commands. Inspect the target and reason,
+then press Y to approve once, N or Esc to deny. Headless blocks those calls.
+Scripts and indirect access can bypass these [checks](docs/tools.md#local-approval).
+Use isolation for untrusted code. See [known limits](GAPS.md).
 
 ## Install as `argus`
 
 ```bash
 npm link
 (umask 077 && mkdir -p ~/.argus && cp -n .env.example ~/.argus/.env)
-# put the machine-wide key, endpoint, and model in ~/.argus/.env
+# configure your provider in ~/.argus/.env
 argus doctor
 argus --new
 ```
 
-`npm link` points the global command at this checkout, so edits apply
-immediately. `argus doctor` verifies configuration and endpoint reachability
-without sending credentials; it cannot prove the key or model works. This
-package is private and is not published to npm.
+The package is private. The linked command uses this checkout directly.
 
 ## Develop
 
 ```bash
-npm run verify        # repository checks + offline tests
-npm run eval:tools    # opt-in live tool-choice evaluation
-npm run eval:coding   # opt-in coding-task trials (may incur API cost)
-npm run eval:context  # opt-in compacted-vs-full context A/B (may incur API cost)
+npm run verify        # repository checks and offline tests
+npm run eval:tools    # live tool choice
+npm run eval:coding   # live coding trials
+npm run eval:context  # live compacted vs full context
 ```
 
-Offline tests use a scripted SSE server and a disposable home directory; live
-evaluations need credentials and cost money. Architecture and workflow:
-[AGENTS.md](AGENTS.md), [docs/self-updating.md](docs/self-updating.md),
-[docs/architecture.md](docs/architecture.md). Current state:
-[PROGRESS.md](PROGRESS.md), [GAPS.md](GAPS.md), [NEXT_STEPS.md](NEXT_STEPS.md).
+Live evaluations can incur charges. Offline tests use scripted providers
+and disposable state. Start with [AGENTS.md](AGENTS.md), the
+[module map](docs/architecture.md#module-map) and [status](STATUS.md).
 
 ## Acknowledgements
 
 Argus grew from studying [pi](https://github.com/earendil-works/pi) as a
-conceptual reference for a terminal tool-calling agent. This repository
-implements its own smaller, dependency-free design.
+conceptual reference. Its own [tool contract](docs/tool-surface.md) keeps
+the model interface to `read`, `write`, `edit` and `bash`.

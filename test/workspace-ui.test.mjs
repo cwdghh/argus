@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { parseArgs, readStdinPrompt } from "../src/main.mjs";
+import { parseArgs, readStdinPrompt } from "../src/cli.mjs";
 import { turnReview, formatReview } from "../src/review.mjs";
 import { MinimalTui } from "../src/tui.mjs";
 import { gitBadge, workspaceDiff } from "../src/tui/git.mjs";

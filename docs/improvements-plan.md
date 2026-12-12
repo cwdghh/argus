@@ -1,8 +1,7 @@
 # Future implementation briefs
 
-Status: **U0/E1–E3/I1–I2/C1 first slice/V1 core implemented; E0 live baseline
-recorded 2026-12-05; broader qualification pending; P1 gated**. Actual verification
-is recorded in [PROGRESS.md](../PROGRESS.md). Read
+This index separates implemented contracts from further qualification.
+Actual verification is in [PROGRESS.md](../PROGRESS.md). Read
 [product direction](product-direction.md) for selected D1–D6 decisions and
 [conventions](conventions.md) for engineering rules. [NEXT_STEPS.md](../NEXT_STEPS.md)
 owns ordering; [GAPS.md](../GAPS.md) owns current limitations. This index owns stable
@@ -11,14 +10,14 @@ work IDs, dependencies, and session boundaries; linked designs own their details
 | ID | Bounded deliverable | Dependencies | Detailed scope and acceptance |
 | --- | --- | --- | --- |
 | U0 | Linked install guide and read-only CLI diagnostics | None | Implemented: [README](../README.md) |
-| E0 | Reproducible coding tasks and baseline measurement | None | Harness implemented; baseline recorded 2026-12-05 (18/18): [Evaluation](design/evaluation.md) |
+| E0 | Reproducible coding tasks and baseline measurement | None | [Evaluation](design/evaluation.md) and [per-trial results](../eval/results/astra-2026-12-13.csv) |
 | E1 | Shared outcome model and per-request accounting | None | Implemented contract: [architecture](architecture.md), [sessions](sessions.md) |
 | E2 | Supervised shell lifecycle and bounded output | E1 | Implemented, qualification pending: [Execution](design/execution.md) |
 | E3 | Durable checkpoints, writer ownership, recovery | E1; E2 for shell recovery integration | Implemented core, broader crash matrix pending: [Sessions](sessions.md) |
-| I1 | Explicit stop/continue in TUI and headless | E1, E2, E3 | Implemented core; local mock real-TTY check passed, live-provider checks pending: [Interaction](interrupt-resume.md) |
+| I1 | Explicit stop/continue in TUI and headless | E1, E2, E3 | Implemented, remaining interruption cases in [Interaction](interrupt-resume.md) |
 | I2 | Persisted steering at safe boundaries | I1 | Implemented core, broader race checks pending: [Interaction](interrupt-resume.md) |
 | C1 | Bounded context projection with provenance | E1; E3 for persisted revisions; E0 for semantic comparison | Deterministic between-run slice implemented: [Context](design/context.md) |
-| V1 | Verification evidence and accurate handoff | E1, E3; E0 fixtures | Optional exact-check ledger implemented, qualification pending: [Evidence](design/evaluation.md) |
+| V1 | Verification evidence and accurate handoff | E1, E3, E0 | [Recorded checks and current comparison](architecture.md#verification-evidence), [qualification](design/evaluation.md) |
 | P1 | One bounded compatible-model fallback | E0, E1, E3; measured need | [Providers](design/providers.md) |
 
 Dependencies express contracts, not a command to add speculative features. E0's

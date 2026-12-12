@@ -32,10 +32,12 @@ Metadata may appear between run records. Journal sequences count only
 `run_start`, `checkpoint`, and `run_end`. Timing blocks may carry outcome,
 request usage, tool attempts, model and designated verification evidence.
 New evidence includes successful file tool actions and a required flag for
-checks. Missing flags in old sessions imply observation only. Review reads
-the last turn, including an unfinished prefix, without replaying tool actions.
-Local
-`partial` and `truncated` message flags are removed from outgoing provider
+checks. Missing flags in old sessions imply observation only. New workspace
+fingerprints add component hashes for the root, HEAD, status, unstaged diff,
+index diff and untracked files. Older aggregate hashes still compare, with
+no component breakdown.
+
+Local `partial` and `truncated` message flags are removed from outgoing provider
 requests. Responses-mode assistant messages also store `response_items` (raw
 reasoning/function-call/message items); Responses requests replay them, and
 Chat Completions requests strip them. Sessions are evidence of what Argus
@@ -76,6 +78,14 @@ are shown before new work. Headless exits with an error and leaves the prefix
 for explicit continuation.
 
 ## Reading and recovery
+
+Turn numbers start at 1 and follow the saved order, including recovered
+prefixes. A continuation refers back to its parent's number through the
+`run_start` IDs. Offline views use the same reader as resume. A projection
+callback retains the requested turn or a compact row per turn as each run
+closes. The trail omits prompts, answers, tool arguments, file names and
+reasoning. Missing usage stays unknown and makes aggregate counts partial.
+No review or trail appends a session record.
 
 Readers keep legacy `turn` records in order and place journaled runs at their
 `run_start` position. A valid `run_end` contributes one final turn. An unfinished

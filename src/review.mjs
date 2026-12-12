@@ -5,7 +5,7 @@ import { formatDuration } from "./format.mjs";
 
 export function turnReview(turn, { session = null, model = null, answer = "" } = {}) {
   const evidence = turn.evidence;
-  const checks = (evidence?.checks ?? []).map(({ command, state, freshness, required, attempts }) => ({
+  const checks = (evidence?.checks ?? []).map(({ command, state, freshness, required, attempts = [] }) => ({
     command, state, freshness, required: !!required, attempts: attempts.length,
     exitCode: attempts.at(-1)?.exitCode ?? null,
   }));
@@ -46,7 +46,7 @@ export function formatReportedTokens(usage) {
 
 export function formatReview(report, cwd) {
   const lines = [
-    `Turn: ${report.outcome}${report.reason ? " (" + report.reason + ")" : ""}`,
+    `Turn${report.number ? " #" + report.number : ""}: ${report.outcome}${report.reason ? " (" + report.reason + ")" : ""}`,
     `Model: ${report.model ?? "unknown"}`,
   ];
   if (report.durationMs != null) lines.push(`Time: ${formatDuration(report.durationMs)}`);
@@ -65,6 +65,12 @@ export function formatReview(report, cwd) {
     lines.push(`- ${check.command}: ${check.state} (${check.freshness} at handoff)`);
   }
   if (report.verification !== "not_requested") lines.push(`Required verification: ${report.verification}`);
+  if (report.current) {
+    const { verification, state, changes, reason } = report.current;
+    const detail = changes?.length ? changes.join(", ") : reason?.replaceAll("_", " ");
+    lines.push(`Workspace now: ${state}${detail ? " (" + detail + ")" : ""}`);
+    lines.push(`Required verification now: ${verification} (no commands replayed)`);
+  }
   const tokens = formatReportedTokens(report.usage);
   if (tokens != null) lines.push(`Reported tokens: ${tokens}`);
   return lines.join("\n");

@@ -29,8 +29,8 @@ function parseRecord(line) {
   return record;
 }
 
-/** Load {meta, turns}; retain valid records and report each damaged line. */
-export async function loadSession(name) {
+/** Project each turn as soon as it closes, keeping its original start order. */
+export async function loadSession(name, { projectTurn = (turn) => turn } = {}) {
   const meta = {};
   const turns = [];
   const warnings = [];
@@ -40,6 +40,11 @@ export async function loadSession(name) {
   const continuedRuns = new Set();
   const journalSlots = new Map();
   const steering = new Map();
+  function placeTurn(turn) {
+    const slot = journalSlots.get(turn.runId) ?? turns.length;
+    turns[slot] = projectTurn(turn, slot + 1);
+    journalSlots.delete(turn.runId);
+  }
   try {
     await scanSessionFile(sessionFilePath(name), (line, lineNumber) => {
       if (!line.trim()) return;
@@ -51,7 +56,7 @@ export async function loadSession(name) {
         journal.damageActive(lineNumber);
         return;
       }
-      if (record.type === "turn") turns.push(record);
+      if (record.type === "turn") turns.push(projectTurn(record, turns.length + 1));
       else if (record.type === "steering" && typeof record.id === "string") {
         if (record.state === "queued" && typeof record.text === "string") {
           steering.set(record.id, { id: record.id, runId: record.runId, text: record.text, state: "queued" });
@@ -78,10 +83,7 @@ export async function loadSession(name) {
           turns.push(null);
         }
         if (turn) {
-          const slot = journalSlots.get(record.runId);
-          if (slot == null) turns.push(turn);
-          else turns[slot] = turn;
-          journalSlots.delete(record.runId);
+          placeTurn(turn);
           if (turn.recovered) recoveredRuns.push(turn);
         }
       }
@@ -92,12 +94,9 @@ export async function loadSession(name) {
     throw new Error(`cannot load session ${name}: ${err.message}`);
   }
   const unfinished = journal.unfinished();
-  for (const turn of unfinished) {
-    const slot = journalSlots.get(turn.runId);
-    if (slot == null) turns.push(turn);
-    else turns[slot] = turn;
-  }
+  for (const turn of unfinished) placeTurn(turn);
   recoveredRuns.push(...unfinished);
+  if (warnings.length || journal.warnings.length) meta.damaged = true;
   meta.pendingSteering = [...steering.values()].filter((item) => item.state === "queued");
   if (recoveredRuns.length) {
     meta.unfinishedRuns = recoveredRuns.map((turn) => ({

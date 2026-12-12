@@ -13,8 +13,8 @@
 import { formatChars, formatDuration, formatTokens, toolLabel } from "../format.mjs";
 import { contextUsage } from "./frames.mjs";
 import { handleSteeringInput } from "./steering.mjs";
-import { formatReportedTokens, formatReview, turnReview } from "../review.mjs";
-import { workspaceDiff } from "./git.mjs";
+import { formatReportedTokens } from "../review.mjs";
+import { reviewCommands } from "./review.mjs";
 import { continuationPrompt, continuationTarget } from "../turn.mjs";
 
 function checkCommand(required) {
@@ -355,30 +355,7 @@ export const COMMANDS = [
       }
     },
   },
-  {
-    name: "/review",
-    description: "review recorded file actions, checks and usage for the last turn",
-    run(tui) {
-      const timing = tui.blocks.findLast((block) => block.kind === "timing");
-      const pending = tui.unfinishedRuns.some((run) => run.resolution !== "continued");
-      if (!timing || pending || tui.recoveryRequired) {
-        tui.pushBlock({ kind: "error", text: pending || tui.recoveryRequired
-          ? "Unfinished run. Inspect the recovered transcript before continuing." : "No completed turn to review yet." });
-        return;
-      }
-      tui.pushBlock({ kind: "assistant", text: formatReview(turnReview(timing), tui.cwd) });
-    },
-  },
-  {
-    name: "/diff",
-    args: "[path]",
-    description: "inspect local Git changes, including prior edits",
-    async run(tui, args, raw = args.join(" ")) {
-      await tui.withLocalTask(async () => {
-        tui.pushBlock({ kind: "diff", text: await workspaceDiff(tui.cwd, raw) });
-      });
-    },
-  },
+  ...reviewCommands,
   {
     name: "/exit",
     description: "quit Argus",
