@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { getConfig, validateConfig, loadHomeEnv } from "./config.mjs";
 import { runDoctor } from "./doctor.mjs";
 import { MinimalTui } from "./tui.mjs";
+import { interactiveSessionData } from "./tui/transcript.mjs";
 import { runHeadless } from "./headless.mjs";
 import { formatReview } from "./review.mjs";
 import { readTrail, readReview, formatTrail } from "./history.mjs";
@@ -23,7 +24,6 @@ import {
   pruneSessions,
   renameSession,
   sanitizeName,
-  sessionData,
   sessionSummaries,
 } from "./session/index.mjs";
 
@@ -102,6 +102,7 @@ async function main() {
     session: initial.session,
     initialBlocks: initial.blocks,
     initialHistory: initial.history,
+    initialPrompts: initial.prompts,
     initialHistoryTurnSizes: initial.turnSizes,
     initialContextRevision: initial.contextRevision,
     unfinishedRuns: initial.unfinishedRuns,
@@ -143,12 +144,13 @@ async function main() {
 
 async function sessionState(name, config, loaded = null) {
   const data = loaded ?? (await loadSession(name));
-  const { blocks, history, turnSizes, contextRevision, cwd, model, warnings } = sessionData(data);
+  const { blocks, history, prompts, turnSizes, contextRevision, cwd, model, warnings } = interactiveSessionData(data);
   return {
     sessionName: name,
     session: new Session(name, config).restoreMetadata(data?.meta),
     blocks: [...blocks, ...warnings.map((text) => ({ kind: "error", text }))],
     history,
+    prompts,
     turnSizes,
     contextRevision,
     unfinishedRuns: data?.meta?.unfinishedRuns ?? [],

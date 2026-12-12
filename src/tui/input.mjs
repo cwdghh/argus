@@ -100,6 +100,7 @@ export function insertText(tui, text) {
       } else if (cp === 5) tui.editor.cursor = tui.editor.buffer.length; // Ctrl-E
       else if (cp === 11) tui.deleteToLineEnd(); // Ctrl-K
       else if (cp === 12) tui.redraw(); // Ctrl-L
+      else if (cp === 15) tui.setFullView(!tui.fullView); // Ctrl-O
       else if (cp === 21) tui.deleteToLineStart(); // Ctrl-U
       else if (cp === 23) { // Ctrl-W
         const previous = previousWordIndex(tui.editor.buffer, tui.editor.cursor);
@@ -184,9 +185,7 @@ export function runAction(tui, action) {
         tui.suggestionMove(-1);
         break;
       }
-      if (tui.editor.buffer.includes("\n")) {
-        if (tui.moveCaretVertical(-1)) break;
-      }
+      if (tui.moveCaretVertical(-1)) break;
       tui.historyUp();
       return;
     case "down":
@@ -194,9 +193,7 @@ export function runAction(tui, action) {
         tui.suggestionMove(1);
         break;
       }
-      if (tui.editor.buffer.includes("\n")) {
-        if (tui.moveCaretVertical(1)) break;
-      }
+      if (tui.moveCaretVertical(1)) break;
       tui.historyDown();
       return;
     case "pageup":

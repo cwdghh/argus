@@ -61,7 +61,8 @@ export function decodeEscape(buf) {
     [/^\x1b\[5~/, { type: "pageup" }],
     [/^\x1b\[6~/, { type: "pagedown" }],
     [/^\x1b\[3~/, { type: "delete" }],
-    [/^\x1b\[13;2u/, { type: "shiftenter" }],
+    // Shift/Alt+Enter via CSI u, xterm modifyOtherKeys or a Meta prefix.
+    [/^\x1b(?:\[13;[23]u|\[27;[23];13~|[\r\n])/, { type: "shiftenter" }],
   ];
   for (const [re, action] of CSI) {
     const m = re.exec(buf);

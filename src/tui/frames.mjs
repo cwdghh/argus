@@ -87,111 +87,77 @@ export function contextUsage(s) {
   return { tokens, budget, ratio };
 }
 
-/**
- * The full footer line: status + token usage on the left, then a right-aligned
- * meta area (git status, model, context-window usage, working directory).
- * The context meter is `X / Y (Z%)` — X is the real, provider-reported
- * prompt-token count of the most recent request (the last-known one while a
- * new response is streaming), Y is the compaction budget — the upper limit
- * argus enforces — and Z% is their ratio.
- * Lower-priority details (context, model) are dropped first on narrow
- * terminals; if even git won't fit, the working directory is shown alone.
- */
-export function footerText(s) {
-  const status = statusText(s);
-  const statusBudget = Math.max(1, Math.min(dispWidth(status), s.width));
-  const statusPlain = truncateMiddle(status, statusBudget);
-  const statusStr = styleText(statusPlain, {
-    fg: MODE_COLOR()[s.mode] ?? theme.dim,
-    bold: s.mode !== "idle",
-  });
-  const model = s.config.model;
-  const git =
-    s.git.branch != null
-      ? `git ${s.git.branch}${s.git.dirty ? ` ~${s.git.dirtyCount}` : " ✓"}`
-      : "git -";
-  const { tokens: ctxTokens, budget: ctxBudget, ratio: ctxRatio } = contextUsage(s);
-  const sepText = " · ";
-  const sep = styleText(sepText, { fg: theme.dim });
-  const metaBudget = s.width - dispWidth(statusPlain) - 2;
-  if (metaBudget < 6) return statusStr;
-
-  const ctxField = [
-    styleText(`${ctxTokens == null ? "—" : formatChars(ctxTokens)} / ${formatChars(ctxBudget)} (${ctxRatio}%)`, {
-      fg: theme.dim,
-    }),
-  ];
-  const gitField = [styleText(git, { fg: s.git.dirty ? theme.bad : theme.good })];
-  const modelField = [styleText(model, { fg: theme.text })];
-
-  const fields = [];
-  let used = 0;
-  const pushIfFits = (field) => {
-    if (!field.length) return true; // optional field absent (e.g. no usage yet)
-    const width = dispWidth(stripAnsi(field[0]));
-    const extra = (fields.length ? sepText.length : 0) + width;
-    if (used + extra > metaBudget) return false;
-    if (fields.length) used += sepText.length;
-    fields.push(field[0]);
-    used += width;
-    return true;
-  };
-
-  // Always try to keep at least the git status; if even that won't fit, fall
-  // back to showing the working directory alone.
-  if (!pushIfFits(gitField)) {
-    fields.length = 0;
-    const cwdOnly = styleText(truncateMiddle(s.cwd, metaBudget), { fg: theme.dim });
-    fields.push(cwdOnly);
-    used = dispWidth(stripAnsi(cwdOnly));
-  } else {
-    pushIfFits(modelField);
-    pushIfFits(ctxField);
-    const remaining = metaBudget - used - (fields.length ? sepText.length : 0);
-    if (remaining > 0) {
-      const path = truncateMiddle(s.cwd, remaining);
-      if (path) {
-        if (fields.length) used += sepText.length;
-        fields.push(styleText(path, { fg: theme.dim }));
-        used += dispWidth(path);
-      }
-    }
-  }
-
-  const meta = fields.join(sep);
-  const pad = Math.max(2, s.width - dispWidth(statusPlain) - dispWidth(stripAnsi(meta)));
-  return `${statusStr}${" ".repeat(pad)}${meta}`;
+/** Prefer the project name to a nearly illegible slice of an absolute path. */
+function projectPath(cwd, width) {
+  const name = cwd.split("/").filter(Boolean).at(-1) ?? cwd;
+  if (dispWidth(cwd) <= width) return cwd;
+  if (dispWidth(name) + 2 <= width) return "…/" + name;
+  return truncateMiddle(name, width);
 }
 
-/** The one-row header: brand + session name, plus a scroll-away hint. */
-export function headerText(s) {
-  const title = s.config?.readOnlyRoot ? "argus [read-only]" : "argus";
-  const left = `${title}  ·  ${s.sessionName ?? "session"}`;
-  // scrollOffset is the absolute first-visible transcript line, or null while
-  // following the latest output; the hint shows how far from the end we are.
-  if (s.scrollOffset == null) {
-    if (dispWidth(left) > s.width) {
-      return styleText(truncateMiddle(left, s.width), { fg: theme.accent, bold: true });
-    }
-    return (
-      styleText(title, { fg: theme.accent, bold: true }) +
-      styleText(`  ·  ${s.sessionName ?? "session"}`, { fg: theme.dim })
-    );
+export function footerText(s) {
+  const { width, git } = s;
+  let status = statusText(s);
+  // Keep elapsed time and project visible before secondary usage details.
+  if (s.mode === "idle" && status.startsWith("last ") && dispWidth(status) + 28 > width) {
+    status = status.split(" · ")[0];
   }
-  const fromLatest =
-    typeof s.transcriptLines === "function" && typeof s.transcriptHeight === "function"
-      ? Math.max(0, Math.max(0, s.transcriptLines().length - s.transcriptHeight()) - s.scrollOffset)
-      : s.scrollOffset;
-  const longRight = `↑ ${fromLatest} from latest · End`;
-  const shortRight = `↑${fromLatest} · End`;
-  const right = dispWidth(longRight) + 10 <= s.width ? longRight : shortRight;
-  const leftBudget = s.width - dispWidth(right) - 2;
-  if (leftBudget < 5) return styleText(truncateEnd(right, s.width), { fg: theme.accent, bold: true });
-  const fittedLeft = truncateMiddle(left, leftBudget);
-  const pad = s.width - dispWidth(fittedLeft) - dispWidth(right);
-  return (
-    styleText(fittedLeft, { fg: theme.accent, bold: true }) +
-    " ".repeat(pad) +
-    styleText(right, { fg: theme.accent })
-  );
+  status = truncateMiddle(status, width);
+  const left = styleText(status, { fg: MODE_COLOR()[s.mode] ?? theme.dim, bold: s.mode !== "idle" });
+  let free = width - dispWidth(status) - 2;
+  if (free < 6) return left;
+
+  const fields = [];
+  const add = (text, color) => {
+    if (!text) return;
+    const cost = dispWidth(text) + (fields.length ? 3 : 0);
+    if (cost > free) return;
+    fields.push(styleText(text, { fg: color }));
+    free -= cost;
+  };
+  const reserve = Math.min(13, Math.max(4, dispWidth(s.cwd.split("/").at(-1)) + 2) + 3);
+  if (git.branch) {
+    const suffix = git.dirty ? " ~" + git.dirtyCount : " ✓";
+    const room = Math.min(32, free - reserve - 4 - dispWidth(suffix));
+    if (room >= 4) add("git " + truncateMiddle(git.branch, room) + suffix, git.dirty ? theme.warning : theme.good);
+  }
+  const { tokens, budget, ratio } = contextUsage(s);
+  const meter = (tokens == null ? "—" : formatChars(tokens)) + " / " + formatChars(budget) + " (" + ratio + "%)";
+  const cost = (text) => dispWidth(text) + (fields.length ? 3 : 0);
+  if (s.config.model && cost(s.config.model) + reserve <= free) add(s.config.model, theme.text);
+  const contextInk = ratio >= 90 ? theme.bad : ratio >= 75 ? theme.warning : theme.dim;
+  if (cost(meter) + reserve <= free) add(meter, contextInk);
+  else if (tokens != null && cost(ratio + "% ctx") + reserve <= free) add(ratio + "% ctx", contextInk);
+  const room = free - (fields.length ? 3 : 0);
+  if (room >= 4) add(projectPath(s.cwd, room), theme.dim);
+  const right = fields.join(styleText(" · ", { fg: theme.rail }));
+  return right ? left + " ".repeat(free + 2) + right : left;
+}
+
+export function headerText(s) {
+  const title = "◉ argus";
+  const mode = s.config?.readOnlyRoot ? " [read-only]" : "";
+  if (mode && s.width < dispWidth(title + mode)) {
+    return styleText(truncateEnd("read-only", s.width), { fg: theme.warning, bold: true });
+  }
+  const session = s.sessionName ?? "session";
+  let right = "";
+  if (s.scrollOffset != null) {
+    const distance = s.maxScroll ? Math.max(0, s.maxScroll() - s.scrollOffset) : s.scrollOffset;
+    const long = `↑ ${distance} from latest · End`;
+    right = dispWidth(long) + 12 <= s.width ? long : `↑${distance} · End`;
+  } else if (s.width >= 44) {
+    right = s.hasToolPairs ? (s.fullView ? "Ctrl+O compact" : "Ctrl+O details") : "/help";
+  }
+  if (dispWidth(title + mode) + 2 + dispWidth(right) > s.width) {
+    if (s.scrollOffset != null && !mode) return styleText(truncateEnd(right, s.width), { fg: theme.accent });
+    right = "";
+  }
+  const left = styleText(truncateEnd(title, s.width), { fg: theme.accent, bold: true }) +
+    styleText(truncateEnd(mode, s.width - dispWidth(title)), { fg: theme.warning, bold: true });
+  const room = s.width - dispWidth(title + mode) - dispWidth(right) - 5;
+  const label = room >= 4
+    ? styleText("  /  ", { fg: theme.rail }) + styleText(truncateMiddle(session, room - 2), { fg: theme.dim }) : "";
+  const pad = Math.max(0, s.width - dispWidth(stripAnsi(left + label)) - dispWidth(right));
+  return left + label + (right ? " ".repeat(pad) + styleText(right, { fg: s.scrollOffset == null ? theme.dim : theme.accent }) : "");
 }

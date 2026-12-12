@@ -163,51 +163,31 @@ function segsFromInline(text, base) {
   return out;
 }
 
-/**
- * Terminal display column width of a single code point:
- * 0 for combining/format marks (accents, variation selectors, ZWJ, skin-tone
- *   modifiers, bidi controls, ...),
- * 2 for East Asian wide characters and presentation-width emoji,
- * 1 otherwise (halfwidth forms, regional indicators, ASCII, ...).
- *
- * This is what keeps table borders aligned: a CJK char or an emoji takes two
- * terminal columns, while ZWJ/VS16/skin-tone joiners take none.
- */
+/** Keep styled spans intact and wrap on code points, including across spans. */
 function wrapSegments(segs, width) {
   const max = Math.max(1, width);
   const lines = [];
-  let cur = [];
-  let len = 0;
-  for (const seg of segs) {
-    let rest = seg.text;
-    while (rest.length > 0) {
-      if (len >= max) {
-        lines.push(cur);
-        cur = [];
-        len = 0;
+  let line = "";
+  let columns = 0;
+  for (const { text, style } of segs) {
+    let piece = "";
+    for (const ch of text) {
+      const cells = charWidth(ch);
+      if (columns && columns + cells > max) {
+        lines.push(line + (piece ? styleText(piece, style) : ""));
+        line = "";
+        piece = "";
+        columns = 0;
       }
-      let take = 0;
-      let tw = 0;
-      for (const ch of rest) {
-        const cw = charWidth(ch);
-        if (len + tw + cw > max) break;
-        tw += cw;
-        take += ch.length;
-      }
-      if (take === 0) {
-        take = rest[0].length;
-        tw = charWidth(rest.slice(0, take));
-      }
-      cur.push({ text: rest.slice(0, take), style: seg.style });
-      len += tw;
-      rest = rest.slice(take);
+      piece += ch;
+      columns += cells;
     }
+    if (piece) line += styleText(piece, style);
   }
-  if (cur.length || lines.length === 0) lines.push(cur);
-  return lines.map((ls) => ls.map((s) => styleText(s.text, s.style)).join(""));
+  if (line || !lines.length) lines.push(line);
+  return lines;
 }
 
-/** Render a single run of plain text with a base style, wrapped to width. */
 /** Render a single run of plain text with a base style, wrapped to width. */
 export function renderSimple(text, base, width) {
   return wrapSegments(segsFromInline(text, base), width);
@@ -317,20 +297,22 @@ function padCellLines(lines, width, align) {
 
 /** Render one table row (header or body); cells wrap to multiple lines. */
 function renderTableRow(cells, widths, aligns, bold) {
-  const style = { fg: theme.text, ...(bold ? { bold: true } : {}) };
+  const style = { fg: bold ? theme.heading : theme.text, bold };
   const wrapped = cells.map((cell, i) =>
     padCellLines(wrapSegments(segsFromInline(cell, style), Math.max(1, widths[i])), widths[i], aligns[i])
   );
   const height = Math.max(1, ...wrapped.map((w) => w.length));
   const out = [];
+  const rail = styleText("│", { fg: theme.rail });
   for (let r = 0; r < height; r++) {
-    out.push(`│ ${wrapped.map((lines, i) => lines[r] ?? " ".repeat(widths[i])).join(" │ ")} │`);
+    const row = wrapped.map((lines, i) => lines[r] ?? " ".repeat(widths[i]));
+    out.push(rail + " " + row.join(" " + rail + " ") + " " + rail);
   }
   return out;
 }
 
 function tableBorder(widths, left, mid, right) {
-  return left + widths.map((w) => "─".repeat(w)).join(mid) + right;
+  return styleText(left + widths.map((w) => "─".repeat(w)).join(mid) + right, { fg: theme.rail });
 }
 
 /**
@@ -351,10 +333,7 @@ function renderTable(table, width) {
   out.push(tableBorder(widths, "┌─", "─┬─", "─┐"));
   out.push(...renderTableRow(table.header, widths, aligns, true));
   out.push(tableBorder(widths, "├─", "─┼─", "─┤"));
-  table.rows.forEach((row, i) => {
-    out.push(...renderTableRow(row, widths, aligns, false));
-    if (i < table.rows.length - 1) out.push(tableBorder(widths, "├─", "─┼─", "─┤"));
-  });
+  for (const row of table.rows) out.push(...renderTableRow(row, widths, aligns, false));
   out.push(tableBorder(widths, "└─", "─┴─", "─┘"));
   return out;
 }
@@ -385,15 +364,13 @@ export function markdownLines(text, width) {
   const src = text.split("\n");
   let i = 0;
   let fence = false;
-  let fenceLang = "";
   while (i < src.length) {
     const raw = src[i];
     const trimmed = raw.trim();
 
     if (!fence && /^```/.test(trimmed)) {
       fence = true;
-      fenceLang = trimmed.slice(3).trim();
-      lines.push(styleText(`  ${"```"}${fenceLang}`, { fg: theme.dim }));
+      for (const piece of wrap(trimmed, width - 2)) lines.push(styleText("  " + piece, { fg: theme.dim }));
       i++;
       continue;
     }
@@ -414,15 +391,13 @@ export function markdownLines(text, width) {
       continue;
     }
 
-    if (!fence) {
-      const table = scanTable(src, i);
-      if (table) {
-        const rendered = renderTable(table, width);
-        if (rendered) {
-          lines.push(...rendered);
-          i = table.end;
-          continue;
-        }
+    const table = scanTable(src, i);
+    if (table) {
+      const rendered = renderTable(table, width);
+      if (rendered) {
+        lines.push(...rendered);
+        i = table.end;
+        continue;
       }
     }
 
@@ -444,7 +419,7 @@ export function markdownLines(text, width) {
     }
 
     const list = trimmed.match(/^([-*+]|\d+\.)\s+(.*)/);
-    if (list) {
+    if (list && list[1].length + 3 <= width) {
       const prefix = `${list[1]} `;
       const contentWidth = Math.max(1, width - prefix.length);
       const wrapped = wrapSegments(segsFromInline(list[2], { fg: theme.text }), contentWidth);
@@ -455,15 +430,10 @@ export function markdownLines(text, width) {
       continue;
     }
 
-        // Preserve the model's newlines as hard line breaks (chat rendering),
-    // so single newlines in output stay as separate lines.
+    // Preserve the model's newlines as hard line breaks.
     lines.push(...renderSimple(raw.trim(), { fg: theme.text }, width));
     i++;
   }
   return lines.length ? lines : [""];
 }
-
-// ---------------------------------------------------------------------------
-// Block -> display lines
-// ---------------------------------------------------------------------------
 

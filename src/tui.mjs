@@ -26,32 +26,37 @@
  *   Ctrl-A/E         move to start/end of input
  *   Ctrl-U/K/W       delete to start/end/previous word
  *   Ctrl-L           redraw the terminal
+ *   Ctrl-O           expand or fold successful tool results
  *   Ctrl-C           abort a turn / quit when idle
  *   Ctrl-D           delete at cursor / quit on empty input
- *   Shift+Enter      insert a newline (Enter submits)
+ *   Shift/Alt+Enter  insert a newline (Enter submits)
  *   /help             show local commands
  *   @ / slash        live suggestions; Up/Down + Tab to pick, Esc to dismiss
  */
 import { appendBlock } from "./transcript.mjs";
-import { theme, themeRevision } from "./theme.mjs";
+import { themeRevision, detectedTheme, themePreference } from "./theme.mjs";
 import { Editor } from "./tui/editor.mjs";
 import { COMMANDS } from "./tui/commands.mjs";
 import { footerText, headerText } from "./tui/frames.mjs";
 import { buildFrame } from "./tui/layout.mjs";
 import { refreshGitStatus, startTui, stopTui } from "./tui/lifecycle.mjs";
 import { acceptSuggestion, computeSuggestion } from "./tui/suggestions.mjs";
-import {
-  styleText,
-  stripAnsi,
-} from "./tui/renderers.mjs";
-import { blockLinesCached } from "./tui/blocks.mjs";
+import { layoutTranscript } from "./tui/transcript.mjs";
 import * as input from "./tui/input.mjs";
 import { submitTurn } from "./tui/turn.mjs";
 
 const ESC = "\x1b";
+
+function userPrompts(history) {
+  return history.filter((m) => m.role === "user" && typeof m.content === "string").map((m) => m.content);
+}
+
 export class MinimalTui {
   constructor(config, opts = {}) {
     this.config = config;
+    this.themeMode = themePreference(process.env);
+    this.background = detectedTheme(null, process.env.COLORFGBG);
+    this.fullView = process.env.ARGUS_VIEW === "full";
     this.defaultModel = opts.defaultModel ?? config.model;
     this.blocks = opts.initialBlocks ?? [];
     if (this.blocks.length > 0) {
@@ -88,9 +93,7 @@ export class MinimalTui {
       this.editor.buffer = this.steeringQueue.map((item) => item.text).join("\n");
       this.editor.cursor = this.editor.buffer.length;
     }
-    this.editor.history = this.history
-      .filter((message) => message.role === "user" && typeof message.content === "string")
-      .map((message) => message.content);
+    this.editor.history = opts.initialPrompts ?? userPrompts(this.history);
     this.mode = "idle"; // idle | working | thinking | aborting | confirm
     // Absolute index of the first visible transcript line, or null while
     // following the latest output (see the scrolling keys in this header).
@@ -145,35 +148,34 @@ export class MinimalTui {
     if (this._lines && this._linesWidth === this.width && this._linesStamp === this._renderStamp && this._linesThemeRevision === themeRevision) {
       return this._lines;
     }
-    const out = [];
-    let lastKind = null;
-    for (const block of this.blocks) {
-      // A turn divider separates one user prompt from the previous turn.
-      if (block.kind === "user" && lastKind !== null) {
-        while (out.length > 0 && stripAnsi(out[out.length - 1]).trim() === "") out.pop();
-        if (out.length > 0) {
-          const railWidth = Math.min(20, Math.max(4, this.width - 4));
-          out.push(styleText("│", { fg: theme.rail }) + "  " + styleText("─".repeat(railWidth), { fg: theme.rail }));
-        }
-      } else if (lastKind !== null && lastKind !== block.kind) {
-        // Clean separation between different kinds of blocks: thinking, tool
-        // calls, confirmations, and responses get breathing room. The one
-        // deliberate exception is a tool call and its result, which belong
-        // together and are never separated by a blank line (they keep their
-        // own rail styling to stay distinguishable).
-        if (!(lastKind === "tool" && block.kind === "result")) {
-          while (out.length > 0 && stripAnsi(out[out.length - 1]).trim() === "") out.pop();
-          if (out.length > 0) out.push("");
-        }
-      }
-      lastKind = block.kind;
-      out.push(...blockLinesCached(block, this.width));
-    }
-    this._lines = out;
+    const { lines, starts, hasToolPairs } = layoutTranscript(this.blocks, this.width, this.fullView);
+    this.hasToolPairs = hasToolPairs;
+    this.blockStarts = starts;
+    this._lines = lines;
     this._linesWidth = this.width;
     this._linesStamp = this._renderStamp;
     this._linesThemeRevision = themeRevision;
-    return out;
+    return lines;
+  }
+
+  setFullView(full) {
+    if (full === this.fullView) return;
+    this.transcriptLines();
+    const starts = this.blockStarts;
+    let anchor = this.scrollOffset == null ? -1 : starts.findLastIndex((row) => row <= this.scrollOffset);
+    // The call and its result share a row when folded. Expand at the call.
+    while (anchor > 0 && starts[anchor - 1] === starts[anchor]) anchor--;
+    const offset = anchor < 0 ? 0 : this.scrollOffset - starts[anchor];
+    this.fullView = full;
+    this._renderStamp++;
+    this.transcriptLines();
+    if (anchor >= 0) {
+      const start = this.blockStarts[anchor];
+      const next = this.blockStarts[anchor + 1] ?? this._lines.length;
+      const folded = start === this.blockStarts[anchor - 1] || start === next;
+      this.scrollOffset = folded ? start : Math.min(start + offset, next - 1);
+    }
+    this.dirtyRendered = true;
   }
 
   maxScroll() {
@@ -295,9 +297,7 @@ export class MinimalTui {
     this._renderStamp++;
     this.lastTurnDurationMs = [...(next.blocks ?? [])].reverse().find((block) => block.kind === "timing")?.durationMs ?? null;
     this.lastTurnUsage = [...(next.blocks ?? [])].reverse().find((block) => block.kind === "timing")?.usage ?? null;
-    this.editor.history = this.history
-      .filter((message) => message.role === "user" && typeof message.content === "string")
-      .map((message) => message.content);
+    this.editor.history = next.prompts ?? userPrompts(this.history);
     this.editor.historyIndex = -1;
     this.editor.draft = null;
     this.editor.lastPaste = null;
@@ -316,6 +316,7 @@ export class MinimalTui {
   refreshSuggestions() {
     this.suggestion = computeSuggestion({
       buffer: this.editor.buffer,
+      readOnly: !!this.config.readOnlyRoot,
       cursor: this.editor.cursor,
       mode: this.mode,
       cwd: this.cwd,
@@ -518,16 +519,18 @@ export class MinimalTui {
 
     const { rows, editorHeight, inputCol, inputRow } = buildFrame(this);
     this.editorHeight = editorHeight;
-    process.stdout.write(`${ESC}[?25l`);
+    // Commit all changed rows and cursor movement in one terminal write.
+    let patch = "";
     for (let r = 0; r < this.height; r++) {
       if (rows[r] !== this.lastFrame[r]) {
-        process.stdout.cursorTo(0, r);
-        process.stdout.write(`${ESC}[2K`);
-        process.stdout.write(rows[r]);
-        this.lastFrame[r] = rows[r];
+        patch += `${ESC}[${r + 1};1H${ESC}[2K${rows[r]}`;
       }
     }
-    process.stdout.cursorTo(Math.min(inputCol, this.width - 1), inputRow ?? this.height - 2);
-    process.stdout.write(`${ESC}[?25h`);
+    const caret = `${ESC}[${inputRow + 1};${inputCol + 1}H`;
+    if (patch || caret !== this.lastCaret) {
+      process.stdout.write(patch ? `${ESC}[?25l${patch}${caret}${ESC}[?25h` : caret);
+    }
+    this.lastFrame = rows;
+    this.lastCaret = caret;
   }
 }

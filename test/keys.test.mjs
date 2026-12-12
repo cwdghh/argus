@@ -25,6 +25,9 @@ test("decodeEscape: cursor and editing CSI keys map to actions", () => {
     ["\x1b[6~", { type: "pagedown" }],
     ["\x1b[3~", { type: "delete" }],
     ["\x1b[13;2u", { type: "shiftenter" }],
+    ["\x1b[13;3u", { type: "shiftenter" }],
+    ["\x1b[27;2;13~", { type: "shiftenter" }],
+    ["\x1b\r", { type: "shiftenter" }],
   ];
   for (const [buf, action] of cases) {
     assert.deepEqual(decodeEscape(buf), { consumed: buf.length, action }, buf);

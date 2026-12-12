@@ -16,11 +16,12 @@ import { handleSteeringInput } from "./steering.mjs";
 import { formatReportedTokens } from "../review.mjs";
 import { reviewCommands } from "./review.mjs";
 import { continuationPrompt, continuationTarget } from "../turn.mjs";
+import { setTheme } from "../theme.mjs";
 
 function checkCommand(required) {
   const name = required ? "/verify" : "/check";
   return {
-    name, args: "<command|list|clear>",
+    name, args: "<command|list|clear>", requiresShell: true,
     description: required ? "ask for an exact check and evaluate it on the next turn"
       : "observe an exact shell command on the next turn",
     run(tui, args, raw = args.join(" ")) {
@@ -55,9 +56,9 @@ export const KEY_HELP = `## Keyboard shortcuts
 - Backspace / Delete — delete before / under the cursor
 - Ctrl-U / Ctrl-K — delete to the start / end
 - Ctrl-W — delete the previous word
-- Up / Down — move through the suggestion popup; recall earlier prompts otherwise
+- Up / Down — select a suggestion, move by row or recall a prompt at the edge
 - Tab — accept the suggested @path, /command, or saved-session name
-- Shift+Enter — insert a newline
+- Shift+Enter or Alt+Enter — insert a newline when supported by your terminal
 - Enter — submit
 
 ### Control Argus
@@ -66,10 +67,11 @@ export const KEY_HELP = `## Keyboard shortcuts
 - Ctrl-C — abort; press again to force quit (or quit immediately when idle)
 - Ctrl-D — delete under the cursor, or quit when idle and the prompt is empty
 - Ctrl-L — clear and redraw the screen
+- Ctrl-O — expand or fold successful tool results
 
 ### Browse the transcript
 
-- PgUp / PgDn or mouse wheel — scroll the transcript by a page
+- PgUp / PgDn or mouse wheel — scroll the transcript
 - Home / End — jump to the top / bottom`;
 
 export const COMMANDS = [
@@ -357,6 +359,35 @@ export const COMMANDS = [
   },
   ...reviewCommands,
   {
+    name: "/view",
+    args: "[compact|full]",
+    description: "toggle tool details (Ctrl-O)",
+    run(tui, args) {
+      if (args.length > 1 || (args.length && !["compact", "full"].includes(args[0]))) {
+        tui.pushBlock({ kind: "error", text: "usage: /view [compact|full]" });
+        return;
+      }
+      tui.setFullView(args.length ? args[0] === "full" : !tui.fullView);
+    },
+  },
+  {
+    name: "/theme",
+    args: "[auto|dark|light|mono]",
+    description: "select a terminal palette",
+    run(tui, args) {
+      if (!args.length) {
+        tui.pushBlock({ kind: "local", text: `Theme: ${tui.themeMode}\n/theme auto | dark | light | mono` });
+        return;
+      }
+      if (args.length !== 1 || !["auto", "dark", "light", "mono"].includes(args[0])) {
+        tui.pushBlock({ kind: "error", text: "usage: /theme [auto|dark|light|mono]" });
+        return;
+      }
+      tui.themeMode = args[0];
+      setTheme(tui.themeMode === "auto" ? tui.background : tui.themeMode);
+    },
+  },
+  {
     name: "/exit",
     description: "quit Argus",
     run(tui) {
@@ -419,7 +450,8 @@ function storedResult(tui, id) {
 }
 
 /** Name/args/description metadata for the suggestion popup and /help. */
-export const SLASH_COMMANDS = COMMANDS.map(({ name, args, description }) => ({ name, args, description }));
+export const SLASH_COMMANDS = COMMANDS.map(({ name, args, description, requiresShell }) =>
+  ({ name, args, description, requiresShell }));
 
 export const COMMAND_HELP = `## Local commands
 

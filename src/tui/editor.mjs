@@ -2,7 +2,7 @@
  * The multiline prompt editor.
  *
  * A pure state machine over the input buffer, the caret position, and the
- * promote-recall history. It knows nothing about the terminal, rendering, or
+ * prompt history. It knows nothing about the terminal, rendering, or
  * the agent loop: all methods are plain mutations / computations, and the TUI
  * (or a test) decides what to render afterwards. Its visual geometry helpers
  * (`rows`, `caretPos`, `view`) share the same UTF-8-aware width math as the
@@ -24,112 +24,48 @@ export class Editor {
     this.lastPaste = null;
   }
 
-  /**
-   * The editor is a multiline text area. It is rendered bottom-up from the
-   * footer: the last logical line sits on the row just above the footer, and
-   * earlier lines stack upward. Each logical line is wrapped to `width - 4`
-   * columns and rendered as `❯ ` + content (first line) or `│ ` + content
-   * (continuation lines). Long buffers scroll horizontally so the caret stays
-   * visible.
-   */
-  rows(width) {
-    const inputWidth = Math.max(1, width - 4);
-    const logical = this.buffer.split("\n");
+  // Wrapping is independent of caret movements and the live status clock.
+  // Offsets are JS string indices. A hard newline consumes one, a soft wrap none.
+  #layout;
+  layout(width) {
+    if (this.#layout?.width === width && this.#layout.buffer === this.buffer) return this.#layout;
     const rows = [];
-    for (const l of logical) rows.push(...(l === "" ? [""] : wrap(l, inputWidth)));
-    return rows;
+    const starts = [];
+    let offset = 0;
+    for (const line of this.buffer.split("\n")) {
+      for (const piece of wrap(line, width - 4)) {
+        starts.push(offset);
+        rows.push(piece);
+        offset += piece.length;
+      }
+      offset++;
+    }
+    this.#layout = { width, buffer: this.buffer, rows, starts };
+    return this.#layout;
   }
 
-  /** Absolute cursor -> { row (display-row index), col (char offset in row) }. */
+  rows(width) {
+    return this.layout(width).rows;
+  }
+
+  /** The caret at a soft wrap belongs to the following row. */
   caretPos(width) {
-    const inputWidth = Math.max(1, width - 4);
-    const logicalLines = this.buffer.split("\n");
-    const rows = this.rows(width);
-    let remaining = this.cursor;
-    let displayRow = 0;
-
-    for (let li = 0; li < logicalLines.length; li++) {
-      const line = logicalLines[li];
-      const wrapped = line === "" ? [""] : wrap(line, inputWidth);
-
-      for (let wi = 0; wi < wrapped.length; wi++) {
-        const segLen = wrapped[wi].length;
-        const isLastSegOfLine = wi === wrapped.length - 1;
-        // Place caret in this segment if it fits, or if it's exactly at the
-        // end of the last segment of this logical line.
-        if (remaining < segLen || (remaining === segLen && isLastSegOfLine)) {
-          return { row: displayRow, col: remaining, rows };
-        }
-        remaining -= segLen;
-        displayRow++;
-      }
-
-      // Account for the \n between logical lines.
-      if (li < logicalLines.length - 1) {
-        remaining -= 1;
-      }
-    }
-
-    const last = Math.max(0, rows.length - 1);
-    return { row: last, col: rows[last].length, rows };
+    const { rows, starts } = this.layout(width);
+    const row = Math.max(0, starts.findLastIndex((start) => start <= this.cursor));
+    return { row, col: this.cursor - starts[row], rows };
   }
 
-  /**
-   * The visible editor: which wrapped rows fit on screen (with horizontal and
-   * vertical windows), where the caret row lands, and the rendered caret
-   * column. `{ rows, height, caretRow, col }` describes the view;
-   * `height` is the number of editor rows the frame must reserve.
-   */
+  /** Reserve two prompt cells and keep the active row inside the editor. */
   view(width, height) {
-    const maxEditor = Math.max(1, height - 4);
-    const rows = this.rows(width);
-    const pos = this.caretPos(width);
-    let active = pos.row;
-    let lineCursor = pos.col;
-    if (active >= rows.length) active = rows.length - 1;
-
-    // Horizontal window: center the caret column when a row overflows.
-    let buff = rows[active];
-    let cursor = dispWidth(buff.slice(0, lineCursor));
-    const inputWidth = Math.max(1, width - 4);
-    if (dispWidth(buff) > inputWidth) {
-      const before = dispWidth(buff.slice(0, lineCursor));
-      const minBefore = Math.max(0, before - Math.floor(inputWidth / 2));
-      let start = 0;
-      let startW = 0;
-      for (const ch of buff) {
-        const cw = charWidth(ch);
-        if (startW + cw > minBefore) break;
-        startW += cw;
-        start += ch.length;
-      }
-      let end = start;
-      let endW = 0;
-      for (const ch of buff.slice(start)) {
-        const cw = charWidth(ch);
-        if (endW + cw > inputWidth) break;
-        endW += cw;
-        end += ch.length;
-      }
-      buff = buff.slice(start, end);
-      cursor = dispWidth(buff.slice(0, Math.max(0, lineCursor - start)));
-    }
-
-    // Vertical window: keep the caret row visible when the buffer overflows
-    // the editor area (rows are laid out bottom-up).
-    let startRow = 0;
-    if (rows.length > maxEditor) {
-      startRow = Math.max(0, active - (maxEditor - 1));
-    }
-    const viewRows = rows.slice(startRow, startRow + maxEditor);
-    const activeInView = active - startRow;
-
+    const { rows, row, col } = this.caretPos(width);
+    const limit = Math.max(1, height - 4);
+    const start = Math.max(0, row + 1 - limit);
+    const visible = rows.slice(start, start + limit);
     return {
-      rows: viewRows,
-      height: viewRows.length,
-      caretRow: activeInView,
-      col: 2 + cursor,
-
+      rows: visible,
+      height: visible.length,
+      caretRow: row - start,
+      col: 2 + dispWidth(rows[row].slice(0, col)),
     };
   }
 
@@ -140,9 +76,7 @@ export class Editor {
   }
 
   insertNewline() {
-    const s = "\n";
-    this.buffer = this.buffer.slice(0, this.cursor) + s + this.buffer.slice(this.cursor);
-    this.cursor += s.length;
+    this.insert("\n");
   }
 
   /** Move the caret one display row up/down in multiline input; false if no row. */
@@ -161,32 +95,10 @@ export class Editor {
       col += ch.length;
     }
 
-    // Compute absolute cursor position for target row by walking logical lines
-    const inputWidth = Math.max(1, width - 4);
-    const logicalLines = this.buffer.split("\n");
-    let displayRow = 0;
-    let absolutePos = 0;
-
-    for (let li = 0; li < logicalLines.length; li++) {
-      const line = logicalLines[li];
-      const wrapped = line === "" ? [""] : wrap(line, inputWidth);
-
-      for (let wi = 0; wi < wrapped.length; wi++) {
-        if (displayRow === target) {
-          this.cursor = absolutePos + col;
-          return true;
-        }
-        absolutePos += wrapped[wi].length;
-        displayRow++;
-      }
-
-      // Account for the \n between logical lines.
-      if (li < logicalLines.length - 1) {
-        absolutePos += 1;
-      }
-    }
-
-    this.cursor = absolutePos + col;
+    const { starts } = this.layout(width);
+    // A shorter, soft-wrapped row has no caret stop at its right edge.
+    if (col && starts[target] + col === starts[target + 1]) col = previousCharIndex(targetRow, col);
+    this.cursor = starts[target] + col;
     return true;
   }
 

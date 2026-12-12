@@ -5,7 +5,7 @@
  * errors. Pure functions: given a block and a width, return lines.
  */
 import { formatDuration, formatTokens, toolLabel } from "../format.mjs";
-import { styleText, wrap } from "./renderers.mjs";
+import { dispWidth, styleText, truncateEnd, wrap } from "./renderers.mjs";
 import { markdownLines, renderSimple } from "./markdown.mjs";
 import { theme, themeRevision } from "../theme.mjs";
 
@@ -108,8 +108,11 @@ export function blockLines(block, width) {
       return box.map((ln) => styleText("⚠", { fg: theme.bad, bold: true }) + " " + ln);
     }
     case "timing": {
+      const label = "  ◷ " + block.summary;
       const usage = formatTokens(block.usage);
-      return renderSimple(`  ◷ ${block.summary}${usage ? ` · ${usage}` : ''}`, { fg: theme.dim, dim: true }, width);
+      const short = usage?.split(" ").slice(0, 2).join(" ");
+      const suffix = [usage, short].find((text) => text && dispWidth(label + " · " + text) <= width);
+      return [styleText(truncateEnd(label + (suffix ? " · " + suffix : ""), width), { fg: theme.dim })];
     }
     case "error":
       return renderSimple(`error: ${block.text}`, { fg: theme.bad }, width);

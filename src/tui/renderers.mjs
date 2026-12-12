@@ -9,7 +9,7 @@
  *   - src/tui/blocks.mjs    — transcript block -> lines (uses markdown)
  *   - src/format.mjs        — neutral value formatting (duration/tokens/summaries)
  */
-import { theme } from "../theme.mjs";
+import { monochrome } from "../theme.mjs";
 
 const ESC = "\x1b";
 const RESET = `${ESC}[0m`;
@@ -23,11 +23,13 @@ function rgb(hex) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-export function styleText(text, { fg, bold, dim, italic, underline, strike } = {}) {
+export function styleText(text, { fg, bg, bold, dim, italic, underline, strike } = {}) {
   // Never let model/tool/file content inject terminal control sequences.
   text = String(text).replace(/[\x00-\x1f\x7f-\x9f]/g, "");
+  if (monochrome) return text;
   const codes = [];
-  if (fg) codes.push(`38;2;${rgb(fg).join(";")}`);
+  if (fg) codes.push(typeof fg === "number" ? fg : `38;2;${rgb(fg).join(";")}`);
+  if (bg) codes.push(`48;2;${rgb(bg).join(";")}`);
   if (bold) codes.push("1");
   if (dim) codes.push("2");
   if (italic) codes.push("3");
@@ -240,5 +242,3 @@ export function dispWidth(text) {
   for (const ch of text) w += charWidth(ch);
   return w;
 }
-
-/** Wrap styled segments into lines of `width` visible columns. */

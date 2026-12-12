@@ -24,7 +24,7 @@ export const SUGGESTION_ROWS = 8;
  * list): the same label is kept when it still matches, otherwise the old index
  * is clamped; it resets only when the token kind changes or no popup was open.
  */
-export function computeSuggestion({ buffer, cursor, mode, cwd, sessions, prev }) {
+export function computeSuggestion({ buffer, cursor, mode, cwd, sessions, prev, readOnly }) {
   if (mode !== "idle") return null;
   const before = buffer.slice(0, cursor);
   const selectedFor = (kind, items) => {
@@ -37,7 +37,7 @@ export function computeSuggestion({ buffer, cursor, mode, cwd, sessions, prev })
   // Slash commands: the whole input is still a bare command, e.g. "/sta".
   const slash = /^\/([^\s]*)$/.exec(buffer);
   if (slash) {
-    const items = SLASH_COMMANDS.filter((c) => c.name.startsWith("/" + slash[1])).map((c) => ({
+    const items = SLASH_COMMANDS.filter((c) => !(readOnly && c.requiresShell) && c.name.startsWith(buffer)).map((c) => ({
       label: c.name,
       description: c.description,
     }));
@@ -173,18 +173,14 @@ export function suggestionLines(s, { width, height, editorHeight, cwd }) {
   };
   const w = windowFor(itemCount);
 
-  const header =
-    s.kind === "slash"
-      ? styleText("commands", { fg: theme.dim, italic: true })
-      : s.kind === "session"
-        ? styleText("sessions", { fg: theme.dim, italic: true })
-        : styleText(`files in ${s.dirPart.replace(/\/$/, "") || "."}`, { fg: theme.dim, italic: true });
-  const lines = [header];
+  const title = s.kind === "slash" ? "commands" : s.kind === "session" ? "sessions"
+    : `files in ${s.dirPart.replace(/\/$/, "") || "."}`;
+  const lines = budget > 1 ? [styleText(truncateEnd(title, width), { fg: theme.accent, bold: true })] : [];
   const maxLabel = Math.max(...w.shown.map((item) => dispWidth(item.label)));
   for (const [index, item] of w.shown.entries()) {
     const selected = w.start + index === s.selected;
     const marker = selected ? "▸" : " ";
-    const base = selected ? { fg: theme.accent, bold: true } : { fg: theme.text, dim: true };
+    const base = selected ? { fg: theme.accent, bold: true } : { fg: theme.text };
     let label;
     if (s.kind === "path") {
       // Dirs keep a muted trailing slash; symlinks get a muted arrow to their
@@ -195,16 +191,22 @@ export function suggestionLines(s, { width, height, editorHeight, cwd }) {
         : item.symlinkTarget
           ? ` → ${shortTarget(item.symlinkTarget, cwd)}`
           : "";
-      const nameBudget = Math.max(1, width - 2 - dispWidth(suffix));
-      label = styleText(truncateEnd(name, nameBudget), base) + styleText(suffix, { fg: theme.dim });
+      const tail = truncateEnd(suffix, Math.floor(width / 2));
+      const nameBudget = Math.max(1, width - 2 - dispWidth(tail));
+      label = styleText(truncateEnd(name, nameBudget), base) + styleText(tail, { fg: theme.dim });
     } else {
       label = styleText(truncateEnd(item.label, Math.max(1, width - 2)), base);
     }
     let row = `${marker} ${label}`;
     if (item.description) {
-      const pad = Math.max(1, maxLabel - dispWidth(item.label));
+      const pad = Math.max(0, maxLabel - dispWidth(item.label));
       const budget = Math.max(0, width - dispWidth(stripAnsi(row)) - pad - 2);
       if (budget > 0) row += " ".repeat(pad) + "  " + styleText(truncateEnd(item.description, budget), { fg: theme.dim });
+    }
+    if (selected) {
+      const plain = stripAnsi(row);
+      row = styleText(plain + " ".repeat(Math.max(0, width - dispWidth(plain))),
+        { ...base, bg: theme.highlight });
     }
     lines.push(row);
   }
@@ -218,7 +220,10 @@ export function suggestionLines(s, { width, height, editorHeight, cwd }) {
         : w.below > 0
           ? `↓ ${w.below} more`
           : `${s.items.length} ${s.items.length === 1 ? "match" : "matches"}`;
-  lines.push(styleText(truncateEnd(status, width), { fg: theme.dim }));
+  const keys = "Arrows select   Tab insert   Esc close";
+  const gap = width - dispWidth(status) - dispWidth(keys);
+  const hint = gap >= 3 ? " ".repeat(gap) + keys : "";
+  lines.push(styleText(truncateEnd(status + hint, width), { fg: theme.dim }));
   // Degenerate tiny terminals: the status row is the first to go, keeping the
   // header and the highlighted item on screen.
   if (lines.length > budget) lines.pop();

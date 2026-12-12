@@ -8,6 +8,24 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ Make the terminal easier to scan and edit
+
+- Added a responsive welcome screen, palette selection and compact tool
+  results. Keep errors and approvals visible. Preserve the reading position
+  through view changes and keep generated verification text out of prompt
+  recall when it matches the recorded checks. See [display controls](README.md#terminal-display).
+- Shared wrapped prompt rows across redraws and caret movement. Fixed wide
+  characters at inline style boundaries. Batched changed rows into one write.
+- `npm run verify` passed 463/463 tests (116 modules, 19 live documents).
+  The new frame tests covered 55 terminal sizes. In an isolated tmux session
+  exercised read-only startup, completion, resizing, theme changes, Chinese
+  multiline input, recall and detail toggling on a saved invoice exercise.
+- At 80 columns the same two recorded turns occupied 111 rows in compact
+  view and 183 in full view. Neither view exceeded the width at eight sizes
+  from 24 to 132 columns. In a local stdout probe, 100 unchanged frames
+  produced no writes, typing two Chinese characters changed two rows in one
+  write and moving left sent only a cursor position. No new provider calls.
+
 #### 2026-12-13 — ✅ Require a complete stream before dispatch
 
 - Replaced the two network event loops with one reader and protocol-specific

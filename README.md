@@ -54,7 +54,9 @@ untracked names. Neither command sends the result to the model.
 
 | While working | What to use |
 | --- | --- |
-| Submit, add a line, complete a path | Enter, Shift+Enter, Tab after `@` |
+| Submit, add a line, complete a path | Enter, Shift+Enter or Alt+Enter where supported, Tab after `@` |
+| Expand or fold successful tool results | Ctrl+O, even while typing or waiting for an answer |
+| Read earlier output and return to live updates | PgUp or mouse wheel, then End |
 | Redirect a running task | `/steer <text>` |
 | Interrupt and inspect | Esc, then `/trail` and `/diff` |
 | Resume unfinished work | `/continue` after inspecting effects. Use `/resolve retry` or `/resolve abandon` for an uncertain attempt |
@@ -66,6 +68,18 @@ untracked names. Neither command sends the result to the model.
 Without flags, Argus resumes a recent session for the folder. Use `--new`
 for a fresh TUI. Read-only starts fresh unless you name a session. See
 [session recovery](docs/sessions.md) for interruption and storage details.
+
+### Terminal display
+
+Use `/view compact` to keep successful calls on one line. A ◐ marks a
+paged or truncated result. Errors, approval requests and stale checks stay
+visible. Use `/view full` for recorded previews and timings. Pressing Ctrl+O
+switches between these views without changing the conversation.
+
+If colors are hard to read, try `/theme dark`, `/theme light` or `/theme mono`.
+`/theme auto` uses the detected palette. These commands affect the running
+terminal. Set `ARGUS_THEME` and `ARGUS_VIEW` in [your environment](.env.example)
+to keep a preference between launches.
 
 ## Headless
 

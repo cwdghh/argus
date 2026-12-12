@@ -15,6 +15,8 @@ define the scope. This checkout runs directly on Node. The package is private.
   prefix available for recovery.
 - [Local review](README.md#review-later) connects past turns, shows reported
   usage and compares a verified handoff with the selected working tree.
+- The [terminal display](README.md#terminal-display) supports compact and
+  expanded transcripts, live palette changes and multiline prompt recall.
 - The [configuration template](.env.example) targets Astra over Responses.
   Saved sessions retain their model. Use [configuration](README.md#configuration)
   to change it.

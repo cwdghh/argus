@@ -31,7 +31,8 @@ Paths are relative to the repository root.
 | `src/agent/workspace.mjs` | Bounded asynchronous Git fingerprints and comparison |
 | `src/tui/review.mjs` | Local trail, turn review and diff commands |
 | `src/tui/git.mjs` | Local Git status badge and bounded diff preview |
-| `src/tui.mjs` + `src/tui/*.mjs` | Terminal UI: controller; input/turn orchestration; editor, keys, suggestions, frames, markdown, blocks, commands, layout, lifecycle |
+| `src/tui.mjs` + `src/tui/*.mjs` | Terminal controller, input, editor, keys, suggestions, commands and lifecycle |
+| `src/tui/transcript.mjs`, `src/tui/welcome.mjs` | Interactive history, folded results and empty-session hints |
 | `src/format.mjs` | Neutral value formatting (durations, tokens, result summaries) |
 | `src/transcript.mjs` | Shared transcript block folding (used by TUI + headless) |
 | `src/theme.mjs` | Colors / styling tokens |
@@ -162,14 +163,23 @@ owns labels, previews, durations, and usage formatting.
 - `tui/turn.mjs` handles submission, live activity and steering in a turn.
   `commands.mjs` handles local commands including
   continuation, steering inspection, and optional check designation.
-- `blocks.mjs`, `markdown.mjs`, and `renderers.mjs` turn content into terminal
-  lines; `frames.mjs` and `layout.mjs` assemble the frame.
+- `blocks.mjs`, `markdown.mjs` and `renderers.mjs` turn content into terminal
+  lines. `frames.mjs` and `layout.mjs` assemble the frame with `welcome.mjs`
+  for an empty transcript.
+- `tui/transcript.mjs` pairs adjacent successful results by attempt or call ID.
+  Both blocks share a row in compact view. A completed turn can fold its check
+  summary only when it matches the recorded, fresh passes. The row map keeps
+  the reader near the same content across view changes. On resume, recall
+  strips only the exact verification suffix reconstructed from that turn's
+  checks. The stored transcript and model replay remain intact.
 - `lifecycle.mjs` owns terminal setup, render clocks, theme detection, and exit.
 
 Per-block rendering is cached by identity, text, width, and theme revision. The
-assembled transcript is cached until a block mutation, width change, or theme
-change. Non-text block fields are immutable once a block is inserted. Raw terminal
-I/O remains in the frontend; tests can exercise state and rendering without a TTY.
+assembled transcript is cached until a block mutation, width, theme or view
+change. Non-text block fields are immutable once a block is inserted. The editor
+shares one wrapped layout across caret and viewport calculations. Rendering
+batches changed rows and cursor placement into one write and skips unchanged
+frames. Tests exercise state and rendering without a TTY.
 
 Headless mode uses the same agent and block projector, sending assistant text to
 stdout and operational output to stderr. It supports named-session persistence.

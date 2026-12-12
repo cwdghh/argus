@@ -7,7 +7,7 @@
  * separable — the controller only keeps one-line facade methods.
  */
 import { gitBadge } from "./git.mjs";
-import { setTheme } from "../theme.mjs";
+import { detectedTheme, setTheme } from "../theme.mjs";
 
 const ESC = "\x1b";
 
@@ -46,7 +46,7 @@ export function queryBackground() {
       if (st !== -1) end = st;
       else if (bel !== -1) end = bel;
       if (end === -1) return;
-      const m = /rgb:([0-9a-fA-F]{4})\/([0-9a-fA-F]{4})\/([0-9a-fA-F]{4})/.exec(buf.slice(0, end));
+      const m = /rgb:([0-9a-f]{2,4})\/([0-9a-f]{2,4})\/([0-9a-f]{2,4})/i.exec(buf.slice(0, end));
       if (!m) return finish(null);
       const r = parseInt(m[1].slice(0, 2), 16);
       const g = parseInt(m[2].slice(0, 2), 16);
@@ -70,6 +70,7 @@ export function attachInput(tui) {
  * clock, git polling, input attachment, and background-adaptive theme.
  */
 export function startTui(tui) {
+  setTheme(tui.themeMode === "auto" ? tui.background : tui.themeMode);
   process.once("SIGTERM", () => { void stopOnSignal(tui); });
   process.stdin.setRawMode(true);
   process.stdin.resume();
@@ -79,6 +80,7 @@ export function startTui(tui) {
   process.stdout.on("resize", () => {
     tui.width = process.stdout.columns || 80;
     tui.height = process.stdout.rows || 24;
+    tui.lastFrame = [];
     tui.dirtyRendered = true;
   });
 
@@ -100,8 +102,10 @@ export function startTui(tui) {
   // Attach input immediately so keystrokes typed during theme detection are
   // not lost. The parser already ignores OSC responses.
   attachInput(tui);
-  queryBackground().then((bg) => {
-    if (bg.light != null) setTheme(bg.light ? "light" : "dark");
+  if (tui.themeMode === "auto") queryBackground().then((bg) => {
+    if (tui.stopped || tui.themeMode !== "auto") return;
+    tui.background = detectedTheme(bg.light, process.env.COLORFGBG);
+    setTheme(tui.background);
     tui.dirtyRendered = true;
     tui.render();
   });
