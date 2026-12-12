@@ -1,8 +1,22 @@
 /** Streaming session readers. Metadata may change between any two turns. */
+import { stat } from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 import { sessionFilePath } from "./paths.mjs";
 import { JournalReader } from "./journal.mjs";
+
+// Kept off JSON metadata: only the local reader may supply this stamp.
+export const readStamp = Symbol("session snapshot");
+
+export async function sessionStamp(file) {
+  try {
+    const info = await stat(file, { bigint: true });
+    return [info.dev, info.ino, info.size, info.mtimeNs].join(":");
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
 
 /** Fold metadata in append order; the last record of each kind wins. */
 function applyMetadata(meta, record) {
@@ -46,7 +60,11 @@ export async function loadSession(name, { projectTurn = (turn) => turn } = {}) {
     journalSlots.delete(turn.runId);
   }
   try {
-    await scanSessionFile(sessionFilePath(name), (line, lineNumber) => {
+    const file = sessionFilePath(name);
+    const stamp = await sessionStamp(file);
+    if (stamp === null) return null;
+    Object.defineProperty(meta, readStamp, { value: stamp });
+    await scanSessionFile(file, (line, lineNumber) => {
       if (!line.trim()) return;
       let record;
       try {

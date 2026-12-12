@@ -6,7 +6,7 @@ import { configRecord } from "./data.mjs";
 import { contextDir, ensureDir, nameError, sanitizeName, sessionFilePath } from "./paths.mjs";
 import { acquireSessionOwnership } from "./ownership.mjs";
 import { writeContextArtifact } from "./context.mjs";
-import { scanSessionMeta } from "./reader.mjs";
+import { readStamp, scanSessionMeta, sessionStamp } from "./reader.mjs";
 
 export function toolSurfaceSnapshot(config) {
   return toolsFor(config).map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters }));
@@ -56,6 +56,7 @@ export class Session {
 
   /** Seed deduplication from the same snapshot the frontend resumed. */
   restoreMetadata(meta) {
+    this.expectedStamp = meta == null ? null : meta[readStamp];
     if (meta?.cwd) this.lastCwd = meta.cwd;
     if (meta?.model) this.lastModel = meta.model;
     if (meta?.toolSurfaceHash) this.lastToolSurfaceHash = meta.toolSurfaceHash;
@@ -83,12 +84,29 @@ export class Session {
     return next;
   }
 
+  async assertCurrent() {
+    if (this.expectedStamp === undefined || this.expectedStamp === await sessionStamp(this.file)) return;
+    const error = new Error("Session changed in another terminal. Reload with /resume " + this.name);
+    error.code = "STALE_SESSION";
+    throw error;
+  }
+
+  async rememberStamp() {
+    if (this.expectedStamp !== undefined) this.expectedStamp = await sessionStamp(this.file);
+  }
+
   enqueueOwned(write) {
     return this.enqueue(async () => {
       await ensureDir();
       const temporaryRelease = this.ownerRelease ? null : await acquireSessionOwnership(this.file);
-      try { return await write(); }
-      finally { if (temporaryRelease) await temporaryRelease(); }
+      try {
+        if (temporaryRelease) await this.assertCurrent();
+        const result = await write();
+        if (temporaryRelease) await this.rememberStamp();
+        return result;
+      } finally {
+        if (temporaryRelease) await temporaryRelease();
+      }
     });
   }
 
@@ -199,6 +217,7 @@ export class Session {
       await this.writeQueue;
       await ensureDir();
       this.ownerRelease = await acquireSessionOwnership(this.file);
+      await this.assertCurrent();
       await this.enqueue(async () => {
         await this.ensureMeta();
         await this.ensureToolSurface();
@@ -237,6 +256,7 @@ export class Session {
         if (this.activeRun?.runId !== runId) throw new Error("run_end has no active matching run");
         const seq = this.activeRun.seq + 1;
         await appendSyncedJsonLine(this.file, { type: "run_end", runId, seq, turn });
+        await this.rememberStamp();
         this.activeRun = null;
       });
     } finally {

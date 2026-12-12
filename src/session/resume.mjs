@@ -4,6 +4,7 @@
  * a repo picks the session that worked there — without ever auto-resuming
  * a session from an unrelated folder.
  */
+import { realpathSync } from "node:fs";
 import { listSessions } from "./catalog.mjs";
 import { newSessionName } from "./paths.mjs";
 import { scanSessionMeta } from "./reader.mjs";
@@ -20,7 +21,17 @@ function withinFolder(candidate, folder) {
   const c = norm(candidate);
   const f = norm(folder);
   if (f === "/") return true; // the filesystem root contains everything
-  return c === f || c.startsWith(f + "/") || c.startsWith(f + "\\");
+  return c === f || c.startsWith(f + "/") || (process.platform === "win32" && c.startsWith(f + "\\"));
+}
+
+/** An explicit target must not silently relocate an unrelated conversation. */
+export function checkProject(target, saved) {
+  if (!target || !saved || target === saved) return;
+  let canonical = saved;
+  try { canonical = realpathSync(saved); } catch { /* report the saved path */ }
+  if (!withinFolder(canonical, realpathSync(target))) {
+    throw new Error("This session belongs to " + saved + ". Choose a different session for " + target + ".");
+  }
 }
 
 /**

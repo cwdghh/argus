@@ -48,6 +48,11 @@ async function markApplied(tui, item) {
 export async function submitTurn(tui) {
   if (tui.mode !== "idle") {
     const draft = tui.editor.buffer.trim();
+    if (tui.tabs && !tui.pendingConfirm && /^\/(open|tabs)(\s|$)/.test(draft)) {
+      tui.editor.buffer = "";
+      tui.editor.cursor = 0;
+      return tui.runCommand(draft);
+    }
     if (!draft.startsWith("/steer ")) return;
     await handleSteeringInput(tui, draft.slice(7), true);
     return;
@@ -113,6 +118,7 @@ export async function submitTurn(tui) {
       takeSteering: () => [...tui.steeringQueue],
       markSteeringApplied: (item) => markApplied(tui, item),
     });
+    if (tui.tabs && tui.tabs.active !== tui) tui.unread = result.outcome;
     tui.history.push(...result.messages);
     tui.historyTurnSizes.push(result.messages.length);
     if (result.contextRevision) tui.contextRevision = result.contextRevision;
@@ -125,7 +131,8 @@ export async function submitTurn(tui) {
         : "Use /continue to resume from this turn." });
     }
   } catch (error) {
-    if (tui.activeRunId) tui.recoveryRequired = true;
+    if (tui.tabs && tui.tabs.active !== tui) tui.unread = "failed";
+    if (tui.activeRunId || error.code === "STALE_SESSION") tui.recoveryRequired = true;
     else {
       tui.checkCommands.unshift(...designatedChecks);
       tui.verifyCommands.unshift(...verifyCommands);

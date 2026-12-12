@@ -504,6 +504,12 @@ export class MinimalTui {
   }
 
   stop() {
+    const blocker = this.tabs?.exitBlocker();
+    if (blocker) {
+      this.tabError = blocker;
+      this.dirtyRendered = true;
+      return;
+    }
     stopTui(this);
   }
 
@@ -512,6 +518,7 @@ export class MinimalTui {
   }
 
   render() {
+    if (this.tabs && this.tabs.active !== this) return;
     if (!this.dirtyRendered) return;
     this.dirtyRendered = false;
     this.width = process.stdout.columns || 80;

@@ -16,6 +16,7 @@ import { handleSteeringInput } from "./steering.mjs";
 import { formatReportedTokens } from "../review.mjs";
 import { reviewCommands } from "./review.mjs";
 import { continuationPrompt, continuationTarget } from "../turn.mjs";
+import { tabCommands } from "./tabs.mjs";
 import { setTheme } from "../theme.mjs";
 
 function checkCommand(required) {
@@ -67,6 +68,7 @@ export const KEY_HELP = `## Keyboard shortcuts
 - Ctrl-C — abort; press again to force quit (or quit immediately when idle)
 - Ctrl-D — delete under the cursor, or quit when idle and the prompt is empty
 - Ctrl-L — clear and redraw the screen
+- Ctrl-T — switch conversations, including during a running task
 - Ctrl-O — expand or fold successful tool results
 
 ### Browse the transcript
@@ -242,11 +244,12 @@ export const COMMANDS = [
             const active = item.name === tui.sessionName ? "→" : "-";
             if (item.error) return `${active} \`${item.name}\` — unavailable: ${item.error}`;
             const date = new Date(item.mtime).toLocaleString();
+            const project = item.cwd ? " · " + item.cwd : "";
             const size = item.size != null ? ` · ${formatChars(item.size)}B` : "";
             const prompt = item.lastPrompt
               ? ` — ${item.lastPrompt.replace(/`/g, "'").slice(0, 80)}${item.lastPrompt.length > 80 ? "…" : ""}`
               : "";
-            return `${active} \`${item.name}\` — ${item.turns} turn${item.turns === 1 ? "" : "s"}, ${date}${size}${prompt}`;
+            return `${active} \`${item.name}\` — ${item.turns} turn${item.turns === 1 ? "" : "s"}, ${date}${project}${size}${prompt}`;
           });
           tui.pushBlock({
             kind: "assistant",
@@ -265,6 +268,8 @@ export const COMMANDS = [
         tui.pushBlock({ kind: "error", text: "usage: /delete <name>" });
       } else if (!tui.deleteSession) {
         tui.pushBlock({ kind: "error", text: "session deletion is unavailable in this frontend" });
+      } else if (tui.tabs?.find(args[0]) && args[0] !== tui.sessionName) {
+        tui.pushBlock({ kind: "error", text: "Close the other tab before deleting its session." });
       } else if (args[0] === tui.sessionName) {
         tui.pushBlock({ kind: "error", text: `cannot delete the active session: ${tui.sessionName}` });
       } else {
@@ -296,7 +301,9 @@ export const COMMANDS = [
         tui.pushBlock({ kind: "error", text: "usage: /resume <name>" });
       } else if (!tui.resumeSession) {
         tui.pushBlock({ kind: "error", text: "session switching is unavailable in this frontend" });
-      } else if (args[0] === tui.sessionName) {
+      } else if (args[0] !== tui.sessionName && tui.tabs?.find(args[0])) {
+        tui.tabs.focus(tui.tabs.find(args[0]));
+      } else if (args[0] === tui.sessionName && !tui.recoveryRequired) {
         tui.pushBlock({ kind: "result", ok: true, summary: `already in session ${tui.sessionName}` });
       } else {
         await tui.withLocalTask(async () => {
@@ -322,7 +329,9 @@ export const COMMANDS = [
         // Join the whitespace-split words (like /new) so a multi-word name is
         // rejected as an invalid name with the reason, not as a usage mistake.
         const nextName = args.join(" ").trim();
-        if (nextName === tui.sessionName) {
+        if (nextName !== tui.sessionName && tui.tabs?.find(nextName)) {
+          tui.pushBlock({ kind: "error", text: "That name is in use in another tab." });
+        } else if (nextName === tui.sessionName) {
           tui.pushBlock({ kind: "result", ok: true, summary: `already named ${tui.sessionName}` });
         } else {
           await tui.withLocalTask(async () => {
@@ -349,7 +358,8 @@ export const COMMANDS = [
       }
       const name = args.length ? args.join(" ") : undefined;
       try {
-        const next = await tui.newSession(name);
+        if (name && tui.tabs?.find(name)) throw new Error("This session is open. Use Ctrl+T.");
+        const next = await tui.newSession(name, tui.cwd);
         tui.applySession({ ...next, blocks: [], history: [] }, `started session ${next.sessionName}`);
         tui.refreshSessionNames();
       } catch (err) {
@@ -357,6 +367,7 @@ export const COMMANDS = [
       }
     },
   },
+  ...tabCommands,
   ...reviewCommands,
   {
     name: "/view",
@@ -384,6 +395,7 @@ export const COMMANDS = [
         return;
       }
       tui.themeMode = args[0];
+      for (const tab of tui.tabs?.items ?? []) tab.themeMode = tui.themeMode;
       setTheme(tui.themeMode === "auto" ? tui.background : tui.themeMode);
     },
   },

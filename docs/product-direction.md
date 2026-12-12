@@ -88,6 +88,16 @@ a comparison with the simpler approach, defined state/permission ownership,
 failure recovery, and an independently verifiable success criterion. Such work
 is a separate product decision, not an implicit extension of this roadmap.
 
+## Concurrent conversations
+
+A developer can keep separate tasks moving in one terminal. A foreground
+switch changes the visible controller and leaves other runs attached to
+their own session writers. This keeps approvals local to the selected task
+and avoids a persistent service. Separate checkouts are still useful when
+two tasks modify the same files. The acceptance scenario runs two turns
+against identically named files in different projects, reverses completion
+order and checks the two persisted transcripts independently.
+
 ## Daily use design references
 
 The costliest observed failure on a small task was the long test log. Following

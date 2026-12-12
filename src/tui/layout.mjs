@@ -6,7 +6,8 @@ import { theme } from "../theme.mjs";
 
 function divider(state) {
   let label = "";
-  if (state.verifyCommands?.length) {
+  if (state.tabError) label = state.tabError;
+  else if (state.verifyCommands?.length) {
     label = "Verify next turn: " + state.verifyCommands.join("  ·  ");
   } else if (state.abortController) {
     label = state.aborting ? "Stopping…" : "/steer redirect  ·  Esc stop";
@@ -16,7 +17,7 @@ function divider(state) {
   const text = truncateEnd(label, state.width - 4);
   const line = "─".repeat(Math.max(0, state.width - (text ? dispWidth(text) + 2 : 0)));
   return styleText(line, { fg: theme.rail }) +
-    (text ? "  " + styleText(text, { fg: state.verifyCommands?.length ? theme.accent : theme.dim }) : "");
+    (text ? "  " + styleText(text, { fg: state.tabError ? theme.bad : state.verifyCommands?.length ? theme.accent : theme.dim }) : "");
 }
 
 function confirmationRows(p, width) {
@@ -50,6 +51,7 @@ function editorRow(text, first, caret, state) {
 
 export function buildFrame(state) {
   const { width, height } = state;
+  if (state.tabs?.selected != null) return state.tabs.frame(width, height);
   const rows = new Array(height).fill("");
   const view = state.inputView();
   const editorHeight = state.pendingConfirm ? 1 : view.height;

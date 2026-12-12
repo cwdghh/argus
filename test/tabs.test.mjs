@@ -1,0 +1,186 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { MinimalTui } from "../src/tui.mjs";
+import { TerminalTabs } from "../src/tui/tabs.mjs";
+import { stripAnsi } from "../src/tui/renderers.mjs";
+import { stopOnSignal } from "../src/tui/lifecycle.mjs";
+import { Session, loadSession, checkProject } from "../src/session/index.mjs";
+import { createMockServer } from "./helpers/mock-llm.mjs";
+
+async function fixture(t, settings = {}) {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "argus-tabs-")));
+  const old = process.env.ARGUS_HOME;
+  process.env.ARGUS_HOME = root;
+  t.after(async () => {
+    if (old == null) delete process.env.ARGUS_HOME;
+    else process.env.ARGUS_HOME = old;
+    await rm(root, { recursive: true, force: true });
+  });
+  const a = join(root, "甲");
+  const b = join(root, "项目 乙");
+  for (const cwd of [a, b]) await mkdir(cwd);
+  const make = (name, cwd) => {
+    const cfg = { model: "mock", maxRetries: 0, ...settings };
+    const session = new Session(name, cfg).restoreMetadata(null);
+    const tab = new MinimalTui(cfg, { session, sessionName: name, initialCwd: cwd });
+    tab.refreshGitStatus = () => {};
+    return tab;
+  };
+  const first = make("甲", a);
+  const tabs = new TerminalTabs(first, async (name, path, current) => make(name, path ?? current));
+  return { tabs, first, a, b };
+}
+
+test("two overlapping turns read their own project and finish in reverse order", { timeout: 10000 }, async (t) => {
+  const start = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const server = await createMockServer(async (index, { messages }) => {
+    const last = messages.at(-1);
+    if (last.role === "tool") return [{ content: JSON.parse(last.content).numberedText }];
+    if (last.content === "first") {
+      start.resolve();
+      await release.promise;
+    }
+    return [{ tool_calls: [{ index: 0, id: "shared-id", function: {
+      name: "read", arguments: JSON.stringify({ path: "线索.txt" }),
+    } }] }];
+  });
+  t.after(() => { release.resolve(); server.close(); });
+  const { tabs, first, a, b } = await fixture(t, { baseUrl: server.url, apiKey: "local" });
+  await writeFile(join(a, "线索.txt"), "苹果");
+  await writeFile(join(b, "线索.txt"), "橘子");
+  first.insertText("first");
+  const active = first.submit();
+  await start.promise;
+  try {
+    first.insertText("/open 乙 ../项目 乙");
+    await first.submit();
+    const second = tabs.active;
+    assert.notEqual(first, second);
+    assert.equal(second.cwd, b);
+    second.insertText("second");
+    await second.submit();
+    assert.equal(second.mode, "idle");
+    assert.equal(first.mode, "working");
+    assert.match(tabs.exitBlocker(), /甲/);
+    assert.match(second.history.at(-1).content, /橘子/);
+    second.insertText("草稿");
+  } finally {
+    release.resolve();
+    await active;
+  }
+  assert.equal(first.unread, "completed");
+  assert.match(first.history.at(-1).content, /苹果/);
+  const one = await loadSession("甲");
+  const two = await loadSession("乙");
+  assert.equal(one.meta.cwd, a);
+  assert.equal(two.meta.cwd, b);
+  assert.doesNotMatch(JSON.stringify(one), /橘子|\/open/);
+  assert.doesNotMatch(JSON.stringify(two), /苹果/);
+  tabs.active.insertText("\x14");
+  tabs.active.insertText("1");
+  assert.equal(tabs.active, first);
+  assert.ok(tabs.exitBlocker());
+  assert.equal(tabs.items[1].editor.buffer, "草稿");
+});
+
+test("switching tabs isolates approvals, checks, drafts, history and model choice", async (t) => {
+  const { first, tabs } = await fixture(t);
+  first.verifyCommands = ["npm test"];
+  first.editor.insert("草稿甲");
+  const decision = first.confirm({ tool: "bash", command: "review" });
+  first.insertText("\x14");
+  first.pasteLiteral("y");
+  assert.ok(first.pendingConfirm);
+  first.runAction({ type: "escape" });
+  await tabs.open(first, "乙");
+  const second = tabs.active;
+  assert.match(stripAnsi(second.header()), /approval/);
+  second.config.model = "other";
+  second.insertText("y");
+  assert.equal(second.editor.buffer, "y");
+  assert.ok(first.pendingConfirm);
+  assert.deepEqual(second.verifyCommands, []);
+  assert.equal(first.config.model, "mock");
+  second.insertText("\x14");
+  const picker = second.buildFrame().map(stripAnsi).join("\n");
+  assert.match(picker, /approve\?/);
+  second.insertText("\r");
+  assert.equal(tabs.active, first);
+  first.insertText("n");
+  assert.equal(await decision, false);
+  assert.equal(first.editor.buffer, "草稿甲");
+  assert.deepEqual(first.verifyCommands, ["npm test"]);
+});
+
+test("tab selection refuses path mismatches, duplicate names and read-only expansion", async (t) => {
+  const { first, tabs, a, b } = await fixture(t);
+  await assert.rejects(tabs.open(first, "甲", b), /belongs/);
+  assert.throws(() => checkProject(a, b), /belongs/);
+  first.config.readOnlyRoot = a;
+  await assert.rejects(tabs.open(first, "乙", b), /Read-only/);
+  await assert.rejects(tabs.open(first, "../../bad"), /invalid/);
+  assert.equal(tabs.items.length, 1);
+  assert.equal(tabs.active, first);
+  await tabs.open(first, "乙", a);
+  await tabs.active.runCommand("/open 甲");
+  assert.equal(tabs.active, first);
+  assert.equal(tabs.items.length, 2);
+  tabs.close(first);
+  assert.equal(tabs.active.sessionName, "乙");
+  assert.throws(() => tabs.close(tabs.active), /last tab/);
+});
+
+test("a stale terminal cannot append or amend metadata after another writer commits", async (t) => {
+  const { first, a } = await fixture(t);
+  const writer = first.session;
+  const other = () => new Session("甲", first.config);
+  const fresh = other().restoreMetadata(null);
+  await writer.setCwd(a);
+  const args = { prompt: "hi", model: "mock", cwd: a, runId: "one" };
+  await assert.rejects(fresh.beginRun(args), { code: "STALE_SESSION" });
+  const old = other().restoreMetadata((await loadSession("甲")).meta);
+  await writer.beginRun(args);
+  await writer.endRun("one", { messages: [], blocks: [] });
+  await assert.rejects(old.setModel("other"), { code: "STALE_SESSION" });
+  await assert.rejects(old.beginRun(args), { code: "STALE_SESSION" });
+  await writer.beginRun({ ...args, runId: "two" });
+  await writer.endRun("two", { messages: [], blocks: [] });
+  assert.equal((await loadSession("甲")).turns.length, 2);
+});
+
+test("same-name recovery reloads the saved prefix and Chinese references complete inline", async (t) => {
+  const { first, a } = await fixture(t);
+  first.recoveryRequired = true;
+  first.resumeSession = async () => ({ sessionName: "甲", cwd: a, history: [{ role: "user", content: "saved" }] });
+  await first.runCommand("/resume 甲");
+  assert.equal(first.recoveryRequired, false);
+  assert.equal(first.editor.history[0], "saved");
+  await writeFile(join(a, "发票 说明.md"), "");
+  for (const prefix of ["请看", "请看："]) {
+    first.editor.buffer = "";
+    first.editor.cursor = 0;
+    first.insertText(prefix + "@发");
+    first.completePath();
+    assert.equal(first.editor.buffer, prefix + '@"发票 说明.md" ');
+  }
+  first.insertText("a@发");
+  assert.equal(first.suggestion, null);
+});
+
+test("SIGTERM cancels every running tab and resolves pending approvals", async (t) => {
+  const { tabs, first } = await fixture(t);
+  await tabs.open(first, "乙");
+  let count = 0;
+  for (const tab of tabs.items) {
+    tab.mode = "working";
+    tab.abortController = { abort() { count++; tab.abortController = null; } };
+  }
+  const decision = first.confirm("approve");
+  await stopOnSignal(tabs.active, async () => {});
+  assert.equal(await decision, false);
+  assert.equal(count, 2);
+});

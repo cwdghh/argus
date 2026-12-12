@@ -63,7 +63,7 @@ export function computeSuggestion({ buffer, cursor, mode, cwd, sessions, prev, r
   }
 
   // @path token ending exactly at the caret, e.g. "Review @src/ag".
-  const token = /(?:^|\s)@(?:"([^"]*)|([^\s]*))$/.exec(before);
+  const token = /(?:^|[\s\p{Unified_Ideograph}，。！？、：；（【])@(?:"([^"]*)|([^\s]*))$/u.exec(before);
   if (token) {
     const quoted = token[1] !== undefined;
     const typed = token[1] ?? token[2];

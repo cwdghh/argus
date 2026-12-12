@@ -13,7 +13,7 @@
  * the turn errors, so the error block is preserved.
  */
 import { runRecordedTurn, continuationPrompt, continuationTarget } from "./turn.mjs";
-import { loadSession, sessionData } from "./session/index.mjs";
+import { checkProject, loadSession, sessionData } from "./session/index.mjs";
 import { formatDuration, summarize, toolLabel } from "./format.mjs";
 import { turnReview } from "./review.mjs";
 
@@ -52,6 +52,7 @@ async function runHeadlessOnce(config, prompt, {
   const lastUsage = blocks.findLast((block) => block.kind === "timing")?.usage;
   let parentRunId;
   if (session) {
+    checkProject(cwd, savedCwd);
     session.restoreMetadata?.(loaded?.meta);
     if (model && !modelOverride) config = { ...config, model };
     for (const warning of warnings) writeErr(`warning: ${warning}\n`);

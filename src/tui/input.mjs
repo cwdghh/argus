@@ -75,6 +75,10 @@ export function tryEscape(tui) {
 }
 
 export function insertText(tui, text) {
+  if (tui.tabs?.loading || (tui.tabs && tui.tabs.active !== tui)) return;
+  if (tui.tabs?.selected != null) return tui.tabs.key(text);
+  if (tui.tabs && text === "\x14") return tui.tabs.picker();
+  tui.tabError = null;
   if (tui.pendingConfirm) {
     if (text.startsWith("/") || tui.editor.buffer.startsWith("/")) {
       for (const ch of text) {
@@ -127,6 +131,7 @@ export function confirmKey(tui, text) {
 }
 
 export function pasteLiteral(tui, text) {
+  if (tui.tabs?.loading || tui.tabs?.selected != null) return;
   if (tui.pendingConfirm) {
     if (text.startsWith("/steer ")) {
       tui.editor.insert(text);
@@ -157,6 +162,8 @@ export function userPromptText(text, pasteMeta) {
 }
 
 export function runAction(tui, action) {
+  if (tui.tabs?.loading || (tui.tabs && tui.tabs.active !== tui)) return;
+  if (tui.tabs?.selected != null) return tui.tabs.key(action.type);
   if (tui.stopped) return;
   switch (action.type) {
     case "exit":

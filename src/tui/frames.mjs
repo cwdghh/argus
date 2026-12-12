@@ -149,6 +149,12 @@ export function headerText(s) {
   } else if (s.width >= 44) {
     right = s.hasToolPairs ? (s.fullView ? "Ctrl+O compact" : "Ctrl+O details") : "/help";
   }
+  if (s.tabs && s.scrollOffset == null) {
+    const badge = s.tabs.badge();
+    if (s.width >= dispWidth(title + mode + badge) + 6) {
+      right = right && s.width >= dispWidth(title + mode + right + badge) + 23 ? badge + "  ·  " + right : badge;
+    }
+  }
   if (dispWidth(title + mode) + 2 + dispWidth(right) > s.width) {
     if (s.scrollOffset != null && !mode) return styleText(truncateEnd(right, s.width), { fg: theme.accent });
     right = "";

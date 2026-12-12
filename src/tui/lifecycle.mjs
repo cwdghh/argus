@@ -62,7 +62,7 @@ export function queryBackground() {
 /** Enable mouse + bracketed-paste reporting and route stdin to the controller. */
 export function attachInput(tui) {
   process.stdout.write("\x1b[?1000h\x1b[?1006h\x1b[?2004h"); // mouse + bracketed paste
-  process.stdin.on("data", (chunk) => tui.onData(chunk));
+  process.stdin.on("data", (chunk) => (tui.tabs?.active ?? tui).onData(chunk));
 }
 
 /**
@@ -70,6 +70,7 @@ export function attachInput(tui) {
  * clock, git polling, input attachment, and background-adaptive theme.
  */
 export function startTui(tui) {
+  const active = () => tui.tabs?.active ?? tui;
   setTheme(tui.themeMode === "auto" ? tui.background : tui.themeMode);
   process.once("SIGTERM", () => { void stopOnSignal(tui); });
   process.stdin.setRawMode(true);
@@ -78,6 +79,7 @@ export function startTui(tui) {
   // relying on per-row clearing of whatever was on screen before.
   process.stdout.write(`${ESC}[2J${ESC}[H`);
   process.stdout.on("resize", () => {
+    const tui = active();
     tui.width = process.stdout.columns || 80;
     tui.height = process.stdout.rows || 24;
     tui.lastFrame = [];
@@ -85,6 +87,8 @@ export function startTui(tui) {
   });
 
   tui.timer = setInterval(() => {
+    const tui = active();
+    tui.tabs?.tick();
     if (tui.activityStartedAt != null) {
       const tick = Math.floor((tui.now() - tui.activityStartedAt) / 100);
       if (tick !== tui.lastClockTick) {
@@ -94,7 +98,7 @@ export function startTui(tui) {
     }
     tui.render();
   }, 40);
-  tui.gitTimer = setInterval(() => refreshGitStatus(tui), 3000);
+  tui.gitTimer = setInterval(() => refreshGitStatus(active()), 3000);
   refreshGitStatus(tui);
   tui.dirtyRendered = true;
   tui.render();
@@ -105,18 +109,20 @@ export function startTui(tui) {
   if (tui.themeMode === "auto") queryBackground().then((bg) => {
     if (tui.stopped || tui.themeMode !== "auto") return;
     tui.background = detectedTheme(bg.light, process.env.COLORFGBG);
+    for (const tab of tui.tabs?.items ?? []) tab.background = tui.background;
     setTheme(tui.background);
-    tui.dirtyRendered = true;
-    tui.render();
+    active().dirtyRendered = true;
+    active().render();
   });
 }
 
 /** Request a cooperative stop, then restore the terminal within a fixed bound. */
 export async function stopOnSignal(tui, stop = stopTui) {
   if (tui.stopped) return;
-  if (tui.mode !== "idle") tui.abortTurn();
+  const tabs = tui.tabs?.items ?? [tui];
+  for (const tab of tabs) if (tab.mode !== "idle") tab.abortTurn();
   const deadline = Date.now() + 3_000;
-  while (tui.abortController && Date.now() < deadline) {
+  while (tabs.some((tab) => tab.abortController) && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   await stop(tui, 143, 500);
@@ -135,7 +141,7 @@ export async function stopTui(tui, exitCode = 0, flushMs = null) {
   // Flush the queued session writes (e.g. a just-finished turn) before exit so
   // a Ctrl-D right after Enter doesn't drop the last persisted record.
   try {
-    const pending = tui.session?.writeQueue?.catch?.(() => {});
+    const pending = Promise.allSettled((tui.tabs?.items ?? [tui]).map((tab) => tab.session?.writeQueue));
     if (flushMs == null) await pending;
     else await Promise.race([pending, new Promise((resolve) => setTimeout(resolve, flushMs))]);
   } catch {

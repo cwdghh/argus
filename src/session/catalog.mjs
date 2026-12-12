@@ -38,17 +38,18 @@ export async function sessionSummaries(limit = 20) {
     listed.map(async (item) => {
       let loaded;
       try {
-        loaded = await loadSession(item.name);
+        loaded = await loadSession(item.name, {
+          projectTurn: (turn) => {
+            const message = turn.messages?.find((m) => m.role === "user");
+            return String(message?.content ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+          },
+        });
       } catch (err) {
         return { name: item.name, mtime: item.mtime, size: item.size, turns: 0, lastPrompt: "", error: err.message };
       }
       const turns = loaded?.turns ?? [];
-      let lastPrompt = "";
-      for (let i = turns.length - 1; i >= 0 && !lastPrompt; i--) {
-        const user = (turns[i].messages ?? []).find((message) => message.role === "user");
-        if (user?.content) lastPrompt = String(user.content).replace(/\s+/g, " ").trim();
-      }
-      return { name: item.name, mtime: item.mtime, size: item.size, turns: turns.length, lastPrompt };
+      const lastPrompt = turns.findLast(Boolean) ?? "";
+      return { name: item.name, mtime: item.mtime, size: item.size, turns: turns.length, lastPrompt, cwd: loaded?.meta.cwd };
     })
   );
 }

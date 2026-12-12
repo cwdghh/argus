@@ -65,6 +65,14 @@ guard blocks writing rather than stealing ownership. This is local filesystem
 coordination; network filesystem guarantees are not claimed. Syncs cover file
 content boundaries, while power loss and directory-sync support vary by host.
 
+The CLI also checks the loaded file identity, byte length and modification
+time after acquiring the writer lock. A new handle expects the file to be
+absent. Another terminal committing or replacing a session makes an old
+snapshot stale, even after its lock is released. Reload the same name with
+`/resume` to inspect the saved prefix. This guard assumes cooperative local
+writers and a filesystem that reports changes. It is separate from Git
+verification and does not coordinate writes to project files.
+
 An intent without a result is **execution uncertain**. Arbitrary shell and file
 effects cannot be made exactly once with the journal. Recovery never invokes a
 tool automatically. The user must inspect uncertain effects and record retry or

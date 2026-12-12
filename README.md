@@ -69,6 +69,34 @@ Without flags, Argus resumes a recent session for the folder. Use `--new`
 for a fresh TUI. Read-only starts fresh unless you name a session. See
 [session recovery](docs/sessions.md) for interruption and storage details.
 
+### Work on several projects
+
+From the first project, start Argus with a name such as `argus --session 前端`.
+During a request you can open a second tab without interrupting the first.
+
+```text
+/open 后端 ../backend
+```
+
+Send the next prompt in the new tab. Use Ctrl+T to see which conversation
+needs approval or finished in the background. Use ↑/↓ and Enter, a digit
+from 1 to 9, or press Ctrl+T twice to jump to the next tab. In the picker,
+`n` creates a new conversation in the current folder. Esc goes back.
+
+- `/open <name> [folder]` switches to an open tab, resumes a saved session or
+  starts a new one. Paths are relative to the current tab, including spaces.
+  A new conversation without a folder inherits the current working directory.
+  A read-only launch stays in its original project.
+- `/tabs` opens the same picker. `/close` closes the current idle tab.
+  `/exit` leaves the app once other tabs have finished and have no drafts.
+  Drafts and the open tab list live in memory. Reopen saved work by name.
+- `/new` and `/resume` replace the current conversation. Use a distinct name
+  per task. If someone else updated the session, reload it before continuing.
+
+Concurrent turns share the launch provider and can incur concurrent charges.
+Use separate checkouts for concurrent changes to the same project. Tabs
+isolate conversation state, but share the filesystem and shell permissions.
+
 ### Terminal display
 
 Session names can include Chinese characters, for example `argus --session 发票修复`.

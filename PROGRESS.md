@@ -8,6 +8,22 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.3.0 · Concurrent conversations
+
+- Independent trial of the 0.2.0 archive reproduced cross-project name reuse,
+  writes from stale histories, a failed same-name recovery path and missing
+  completion next to Chinese text. Added collision checks, snapshot guards,
+  reload on recovery, inline completion and project paths in session lists.
+- Added [tabs](README.md#work-on-several-projects) with per-conversation state,
+  background updates and explicit approval focus. No extra model tools.
+- `npm run verify` passed 472 tests. A local mock in tmux completed two
+  overlapping tasks in reverse order. Switching preserved an unsent draft,
+  which also blocked exit. Tested duplicate names and same-name reload.
+- Two concurrent paid Astra Responses turns (low effort, three-step cap)
+  each read the same filename in a different synthetic folder. Each returned
+  only its own marker and saved one read. Reported 3,965 input and 56 output
+  tokens total. This tested concurrent reads, not simultaneous code edits.
+
 #### 2026-12-13 — ✅ 0.2.0 · Chinese input and display
 
 - Unified wrapping, Markdown, clipping, navigation and deletion at grapheme

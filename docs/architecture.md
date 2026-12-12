@@ -29,6 +29,7 @@ Paths are relative to the repository root.
 | `src/headless.mjs` | One-shot CLI mode (no TUI) |
 | `src/review.mjs`, `src/history.mjs` | Single-turn summaries, numbered trails and current verification |
 | `src/agent/workspace.mjs` | Bounded asynchronous Git fingerprints and comparison |
+| `src/tui/tabs.mjs` | Open conversations, focus, project selection and the live switcher |
 | `src/tui/review.mjs` | Local trail, turn review and diff commands |
 | `src/tui/git.mjs` | Local Git status badge and bounded diff preview |
 | `src/tui.mjs` + `src/tui/*.mjs` | Terminal controller, input, editor, keys, suggestions, commands and lifecycle |
@@ -156,7 +157,13 @@ The agent emits `user`, `assistant_start`, `thinking_delta`, `text_delta`,
 shared projection of relevant events into persisted display blocks. `format.mjs`
 owns labels, previews, durations, and usage formatting.
 
-`MinimalTui` owns application state and wires components together:
+The interactive CLI shares a terminal clock and input stream among
+`TerminalTabs`. Each tab owns a `MinimalTui` with its own editor, model
+selection, working directory, history, pending approval and cancellation.
+Only the foreground controller paints or accepts keys. Background turns
+continue through their own run coordinator. SIGTERM cancels the group.
+
+`MinimalTui` owns conversation state and wires components together:
 
 - `tui/input.mjs` decodes raw input and dispatches editor/scrolling actions;
   `keys.mjs` handles terminal escape sequences and `editor.mjs` owns the buffer.
