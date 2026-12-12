@@ -2,7 +2,7 @@
 import { runTurn } from "../agent.mjs";
 import { nextContextTokens } from "../compact.mjs";
 import { formatDuration } from "../format.mjs";
-import { summarizeEvidence } from "../agent/evidence.mjs";
+import { checksPassed, summarizeEvidence } from "../agent/evidence.mjs";
 import { consumeAgentEvent } from "../transcript.mjs";
 import { sessionConfig } from "../session/index.mjs";
 import { handleSteeringInput } from "./steering.mjs";
@@ -57,7 +57,9 @@ export async function submitTurn(tui) {
     return;
   }
   const designatedChecks = [...tui.checkCommands];
+  const verifyCommands = [...tui.verifyCommands];
   tui.checkCommands = [];
+  tui.verifyCommands = [];
   tui.mode = "working";
   tui.activityStartedAt = tui.now();
   tui.lastClockTick = -1;
@@ -124,6 +126,7 @@ export async function submitTurn(tui) {
         onContextRevision: (revision, source) => tui.session.saveContextRevision(revision, source),
       } : {}),
       checkCommands: designatedChecks,
+      verifyCommands,
       ...(parentRunId ? { parentRunId } : {}),
       ...(tui.session?.beginRun ? {
         onRunStart: async (data) => {
@@ -159,12 +162,13 @@ export async function submitTurn(tui) {
       else tui.pushBlock({ kind: "result", ok: false, summary: outcome === "interrupted" ? "⏹ interrupted" : `${outcome}: ${detail}` });
     }
     const evidenceSummary = summarizeEvidence(result.evidence);
-    if (evidenceSummary) tui.pushBlock({ kind: "result", ok: result.evidence.checks.every((check) => check.state === "passed" && check.freshness === "fresh"),
+    if (evidenceSummary) tui.pushBlock({ kind: "result", ok: checksPassed(result.evidence.checks),
       summary: `checks: ${evidenceSummary}` });
   } catch (err) {
     runFailedBeforeResult = true;
     if (journalRunId) tui.recoveryRequired = true;
     if (!journalRunId) tui.checkCommands.unshift(...designatedChecks);
+    if (!journalRunId) tui.verifyCommands.unshift(...verifyCommands);
     savedMessages = err.turnMessages ?? savedMessages;
     tui.history.push(...savedMessages);
     tui.historyTurnSizes.push(savedMessages.length);
@@ -181,6 +185,7 @@ export async function submitTurn(tui) {
     tui.lastTurnUsage = result?.usage ?? tui.turnUsage;
     tui.pushBlock({
       kind: "timing",
+      model: tui.config.model,
       summary: `${outcome} in ${formatDuration(durationMs)}`,
       durationMs,
       usage: tui.lastTurnUsage,

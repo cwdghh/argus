@@ -11,7 +11,7 @@ import { buildRequestBody, runModelStep } from "./agent/model-step.mjs";
 import { executeToolCall } from "./agent/tool-call.mjs";
 import { accumulateUsage, reportedRequestUsage, totalReportedUsage } from "./agent/usage.mjs";
 import { canonicalToolCall, detectCallLoop, LOOP_WINDOW, protocolSafeMessages, stableStringify } from "./agent/turn-state.mjs";
-import { createEvidence, workspaceFingerprint } from "./agent/evidence.mjs";
+import { createEvidence, verificationPrompt, workspaceFingerprint } from "./agent/evidence.mjs";
 
 /**
  * Run one user prompt through the tool-calling loop.
@@ -25,6 +25,8 @@ import { createEvidence, workspaceFingerprint } from "./agent/evidence.mjs";
  *   cwd?: string,
  *   confirm?: (cmd: string) => Promise<boolean>,
  *   authorize?: (request: object) => Promise<boolean>,
+ *   checkCommands?: string[],
+ *   verifyCommands?: string[],
  *   maxSteps?: number,
  *   maxToolResultChars?: number,
  *   maxTurnToolResultChars?: number,
@@ -64,8 +66,10 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
   const runId = randomUUID();
   const requestAttempts = [];
   const toolAttempts = [];
-  const evidence = createEvidence(opts.checkCommands ?? [],
-    opts.checkCommands?.length ? workspaceFingerprint(cwd) : null, cwd);
+  const tracking = opts.checkCommands?.length || opts.verifyCommands?.length;
+  if (tracking && config.readOnlyRoot) throw new Error("read-only mode cannot run shell checks");
+  const evidence = createEvidence(opts.checkCommands, tracking ? workspaceFingerprint(cwd) : null, cwd, opts.verifyCommands);
+  userMessage = verificationPrompt(userMessage, evidence.checks);
   let steps = 0;
   let turnToolResultChars = 0;
   let toolOrdinal = 0;

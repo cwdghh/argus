@@ -8,6 +8,27 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ Verification and offline review
+
+- Added required exact checks alongside passive labels, a separate unmet
+  exit code, JSON and saved reviews, CLI model override and graceful SIGINT.
+  Checked HEAD, index, untracked siblings and persistent external changes,
+  and retained multiple checks over the same tree. Recorded successful
+  file-tool actions separately from unobserved shell changes.
+- Ran `npm run verify` (418/418 offline tests, including both signal paths)
+  and `git diff --check`. Resumed the read-only invoice session in normal
+  mode with Astra xhigh. One edit kept the existing comment and tests, both
+  required commands passed fresh, and independent reruns passed. Offline
+  JSON matched the live report byte for byte.
+- On clean 7be7286, paid E0 over OpenAI Responses at xhigh passed **16/18**
+  on Node v24.22.1. Five fixtures scored 3/3, large-output scored 1/3.
+  All 18 runs completed in 12.2–21.1 s each, with 194,658 input tokens
+  (114,516 cached) and 6,171 output tokens. No infrastructure failures.
+  Two diagnostic repeats both fixed the fixture but piped the first check
+  through wc, so the shell never saw the full stream. Both missed the
+  required truncation observation. The original two misses lack command
+  traces and cannot be attributed with certainty. Scores remain unchanged.
+
 #### 2026-12-13 — ✅ Read-only inspection
 
 - Added shell-free folder exploration with a dispatch allowlist, bounded

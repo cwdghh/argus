@@ -58,6 +58,7 @@ Review @src/agent.mjs and explain its failure modes.
 | `/new [name]`, `/name <name>`, `/delete <name>` | Start, rename, delete |
 | `/continue`, `/resolve retry\|abandon` | Resume an unfinished run |
 | `/steer <text>`, `/check <command>` | Queue a correction / mark a check |
+| `/verify <command>`, `/review` | Request verification on the next turn / inspect the last turn |
 | `/show <n>`, `/exit` | Replay a transcript block, quit |
 
 Starting without flags resumes the session associated with the current folder.
@@ -68,14 +69,35 @@ Session records, crash recovery, and `/continue` semantics are specified in
 
 ```bash
 npm start -- --read-only "Trace the entry point and cite the files involved"
-npm start -- "fix the issue" --check "npm test" --session my-task
+npm start -- "fix the issue" --verify "npm test" --session my-task
+npm start -- --review --session my-task
+npm run --silent start -- --review --session my-task --json
 npm start -- --continue --session my-task
 ```
 
-Assistant text goes to stdout; reasoning, tool calls, and errors go to stderr.
-Destructive shell commands that need human approval are blocked. Exit status is
-0 on normal completion, 130 when interrupted, 143 after SIGTERM, 1 for failed
-or locally limited runs. Normal completion does not certify correctness.
+Assistant text goes to stdout. Reasoning, tool calls and errors go to stderr.
+Commands needing approval are blocked. Use `--json` for one result on stdout
+instead of streamed text. Use `npm run --silent start` or the linked CLI to
+avoid npm's banner. Startup and persistence errors can leave stdout empty.
+
+### Check the result
+
+- `--check "npm test"` observes the command if it runs. `--verify "npm test"`
+  also asks the model to run it after editing and requires fresh evidence.
+  Repeat either flag for more commands. In the TUI, use `/check` or `/verify`
+  before the prompt. Each has `list` and `clear` and applies to one turn.
+- Use an exact command from the turn's starting folder in a Git worktree.
+  The model still goes through the usual tool policy. If it skips a required
+  command, changes it, runs it elsewhere, or edits afterward, verification
+  is unmet. Non-Git and incomplete fingerprints cannot certify freshness.
+- Exit 0 means a completed run with any required checks satisfied. Exit 2
+  means a completed run with unmet verification. Failure or a local limit
+  exits 1, Ctrl-C exits 130 and SIGTERM exits 143.
+- `--review --session NAME` reads the latest saved turn locally without an API
+  key or provider call. It reports recorded file actions, check outcomes at
+  handoff and usage. It does not recheck today's files. Its exit code describes
+  reading the report. In JSON inspect `outcome` and `verification` separately.
+  See [evidence scope](docs/architecture.md#verification-evidence).
 
 ## Configuration
 
@@ -85,8 +107,10 @@ To upgrade an existing OpenAI setup, set `ARGUS_MODEL=gpt-6.3-astra` and
 Responses requests use `store: false` and replay tool history locally.
 
 Restart Argus after editing `.env`. Resumed sessions keep their saved model.
-Use `/model gpt-6.3-astra` in the TUI to switch that session’s model while
-keeping its history. Use `npm start -- --new` to start a fresh session.
+Use `/model gpt-6.3-astra` in the TUI or `--model gpt-6.3-astra` at startup
+to override the saved model while keeping history. The next named run records
+its model for future resumes. The endpoint and protocol stay configured
+separately. Use `npm start -- --new` to start a fresh session.
 
 Behind an HTTP proxy (Node 24+): proxy settings are read once at process start,
 and values in `.env` alone arrive too late. Export them before starting:

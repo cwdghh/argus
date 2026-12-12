@@ -1,0 +1,56 @@
+/** A compact record of observed actions. No arguments, raw outputs or reasoning. */
+import { checksPassed } from "./agent/evidence.mjs";
+import { formatDuration } from "./format.mjs";
+
+export function turnReview(turn, { session = null, model = null, answer = "" } = {}) {
+  const evidence = turn.evidence;
+  const checks = (evidence?.checks ?? []).map(({ command, state, freshness, required, attempts }) => ({
+    command, state, freshness, required: !!required, attempts: attempts.length,
+    exitCode: attempts.at(-1)?.exitCode ?? null,
+  }));
+  const required = checks.filter((check) => check.required);
+  const actions = turn.toolAttempts ?? [];
+  return {
+    version: 1, session, runId: turn.runId ?? null, model: turn.model ?? model,
+    outcome: turn.outcome ?? "unknown", reason: turn.reason ?? null,
+    verification: !required.length ? "not_requested" : checksPassed(required) ? "passed" : "unmet",
+    checks, files: evidence?.files ?? null,
+    initiallyDirty: evidence?.initial?.dirty ?? null,
+    tools: { calls: actions.length, errors: actions.filter((call) => call.resultError).length },
+    usage: turn.requestUsage?.totals ?? null, durationMs: turn.durationMs ?? null, answer,
+  };
+}
+
+export function savedReview(saved, session) {
+  const turn = saved?.turns?.at(-1);
+  if (!turn) throw new Error("no saved turn to review in this session");
+  const timing = turn.blocks?.findLast((block) => block.kind === "timing");
+  const last = turn.messages?.at(-1);
+  return turnReview(timing ?? { runId: turn.runId, outcome: turn.unfinished ? "unfinished" : "unknown" }, {
+    session, model: turn.config?.model,
+    answer: timing?.outcome === "completed" && last?.role === "assistant" ? last.content ?? "" : "",
+  });
+}
+
+export function formatReview(report) {
+  const lines = [
+    `Turn: ${report.outcome}${report.reason ? " (" + report.reason + ")" : ""}`,
+    `Model: ${report.model ?? "unknown"}`,
+  ];
+  if (report.durationMs != null) lines.push(`Time: ${formatDuration(report.durationMs)}`);
+  if (report.initiallyDirty) lines.push("Workspace already had changes when the turn started.");
+  if (report.files) {
+    lines.push(`File tool actions: ${report.files.length} (excludes shell and external changes)`);
+    for (const file of report.files) lines.push(`- ${file.tool} ${file.path}`);
+  } else lines.push("File tool evidence unavailable.");
+  if (report.outcome === "unfinished") lines.push("Inspect uncertain effects before continuing.");
+  if (!report.checks.length) lines.push("No designated checks recorded.");
+  for (const check of report.checks) {
+    lines.push(`- ${check.command}: ${check.state} (${check.freshness} at handoff)`);
+  }
+  if (report.verification !== "not_requested") lines.push(`Required verification: ${report.verification}`);
+  if (report.usage?.total_tokens != null) {
+    lines.push(`Reported tokens: ${report.usage.total_tokens}${report.usage.complete ? "" : " (partial)"}`);
+  }
+  return lines.join("\n");
+}

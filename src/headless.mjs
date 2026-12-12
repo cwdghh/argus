@@ -17,28 +17,35 @@ import { nextContextTokens } from "./compact.mjs";
 import { loadSession, sessionConfig, sessionData } from "./session/index.mjs";
 import { formatDuration, summarize, toolLabel } from "./format.mjs";
 import { consumeAgentEvent } from "./transcript.mjs";
-import { summarizeEvidence } from "./agent/evidence.mjs";
+import { checksPassed, summarizeEvidence } from "./agent/evidence.mjs";
+import { turnReview } from "./review.mjs";
 
-export async function runHeadless(config, prompt, { session, cwd, stdout, stderr, continueRun = false, resolution = null, checkCommands = [] } = {}) {
+export async function runHeadless(config, prompt, options = {}) {
   const controller = new AbortController();
-  const termination = { signal: controller.signal, requested: false };
+  const termination = { signal: controller.signal, code: null };
   let forceTimer = null;
-  const onSigterm = () => {
-    termination.requested = true;
+  const stop = (code) => {
+    if (termination.code) return;
+    termination.code = code;
     controller.abort();
-    forceTimer = setTimeout(() => process.exit(143), 4_000);
+    forceTimer = setTimeout(() => process.exit(code), 4_000);
   };
+  const onSigterm = () => stop(143);
+  const onSigint = () => stop(130);
   process.once("SIGTERM", onSigterm);
+  process.once("SIGINT", onSigint);
   try {
-    return await runHeadlessOnce(config, prompt, { session, cwd, stdout, stderr, continueRun, resolution,
-      checkCommands, termination });
+    return await runHeadlessOnce(config, prompt, { ...options, termination });
   } finally {
     process.removeListener("SIGTERM", onSigterm);
+    process.removeListener("SIGINT", onSigint);
     clearTimeout(forceTimer);
   }
 }
 
-async function runHeadlessOnce(config, prompt, { session, cwd, stdout, stderr, continueRun, resolution, checkCommands, termination }) {
+async function runHeadlessOnce(config, prompt, {
+  session, cwd, stdout, stderr, continueRun, resolution, checkCommands, verifyCommands, termination, json, modelOverride,
+}) {
   // Streams are injectable so tests can capture output without monkeypatching.
   const writeOut = stdout || ((s) => process.stdout.write(s));
   const writeErr = stderr || ((s) => process.stderr.write(s));
@@ -66,7 +73,7 @@ async function runHeadlessOnce(config, prompt, { session, cwd, stdout, stderr, c
       session.sessionIdWritten = true;
     }
     // Honor a persisted per-session model override (e.g. set by /model).
-    if (model) config = { ...config, model };
+    if (model && !modelOverride) config = { ...config, model };
     lastUsage = [...savedBlocks].reverse().find((block) => block.kind === "timing")?.usage ?? null;
     for (const warning of warnings) writeErr(`warning: ${warning}\n`);
     const recovered = [...(loaded?.meta?.unfinishedRuns ?? [])].reverse().find((run) => run.resolution !== "continued");
@@ -119,7 +126,7 @@ async function runHeadlessOnce(config, prompt, { session, cwd, stdout, stderr, c
         } else if (ev.type === "thinking_delta") {
           writeErr(`… ${ev.delta}`);
         } else if (ev.type === "text_delta") {
-          writeOut(ev.delta);
+          if (!json) writeOut(ev.delta);
           sawText = true;
         } else if (ev.type === "tool_call") {
           writeErr(`⚙ ${toolLabel(ev.name, ev.args)}\n`);
@@ -146,6 +153,7 @@ async function runHeadlessOnce(config, prompt, { session, cwd, stdout, stderr, c
           onContextRevision: (revision, source) => session.saveContextRevision(revision, source),
         } : {}),
         checkCommands,
+        verifyCommands,
         ...(session?.beginRun ? {
           onRunStart: async (data) => {
             await session.beginRun(data);
@@ -169,7 +177,7 @@ async function runHeadlessOnce(config, prompt, { session, cwd, stdout, stderr, c
   }
   const evidenceSummary = summarizeEvidence(result?.evidence);
   if (evidenceSummary) {
-    blocks.push({ kind: "result", ok: result.evidence.checks.every((check) => check.state === "passed" && check.freshness === "fresh"),
+    blocks.push({ kind: "result", ok: checksPassed(result.evidence.checks),
       summary: `checks: ${evidenceSummary}` });
     writeErr(`checks: ${evidenceSummary}\n`);
   }
@@ -177,6 +185,7 @@ async function runHeadlessOnce(config, prompt, { session, cwd, stdout, stderr, c
   // Persist the turn (including error blocks) regardless of outcome. A timing
   // block carries the real provider usage so later headless/TUI runs on this
   // session can drive compaction from real tokens.
+  const durationMs = Date.now() - startedAt;
   if (session) {
     if (journalRunId && error) await session.leaveRunUnfinished();
     const finalCwd = result?.cwd ?? error?.cwd;
@@ -190,8 +199,9 @@ async function runHeadlessOnce(config, prompt, { session, cwd, stdout, stderr, c
     const outcome = error ? "failed" : result?.outcome ?? "failed";
     blocks.push({
       kind: "timing",
-      summary: `${outcome} in ${formatDuration(Date.now() - startedAt)}`,
-      durationMs: Date.now() - startedAt,
+      summary: `${outcome} in ${formatDuration(durationMs)}`,
+      durationMs,
+      model: config.model,
       usage: result?.usage ?? error?.usage ?? null,
       ...(result ? {
         runId: result.runId,
@@ -219,10 +229,17 @@ async function runHeadlessOnce(config, prompt, { session, cwd, stdout, stderr, c
   }
 
   if (error) {
-    process.exitCode = termination.requested ? 143 : 1;
+    process.exitCode = termination.code ?? 1;
     return;
   }
-  if (sawText || result.outcome === "interrupted") writeOut("\n");
-  process.exitCode = termination.requested ? 143
-    : result.outcome === "completed" ? 0 : result.outcome === "interrupted" ? 130 : 1;
+  const report = turnReview({ ...result, durationMs }, {
+    session: session?.name, model: config.model, answer: result.finalText,
+  });
+  if (json) writeOut(JSON.stringify(report) + "\n");
+  else if (sawText || result.outcome === "interrupted") writeOut("\n");
+  if (report.verification === "unmet") writeErr("required verification unmet; see checks above\n");
+  process.exitCode = termination.code ?? (result.outcome === "completed"
+    ? (report.verification === "unmet" ? 2 : 0)
+    : result.outcome === "interrupted" ? 130 : 1);
+  return report;
 }

@@ -30,7 +30,11 @@ lists are historical data and cannot grant permissions on resume.
 
 Metadata may appear between run records. Journal sequences count only
 `run_start`, `checkpoint`, and `run_end`. Timing blocks may carry outcome,
-request usage, tool attempts, and designated verification evidence. Local
+request usage, tool attempts, model and designated verification evidence.
+New evidence includes successful file tool actions and a required flag for
+checks. Missing flags in old sessions imply observation only. Review reads
+the last turn, including an unfinished prefix, without replaying tool actions.
+Local
 `partial` and `truncated` message flags are removed from outgoing provider
 requests. Responses-mode assistant messages also store `response_items` (raw
 reasoning/function-call/message items); Responses requests replay them, and

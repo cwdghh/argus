@@ -9,6 +9,7 @@ import { getConfig, validateConfig, loadHomeEnv } from "./config.mjs";
 import { runDoctor } from "./doctor.mjs";
 import { MinimalTui } from "./tui.mjs";
 import { runHeadless } from "./headless.mjs";
+import { formatReview, savedReview } from "./review.mjs";
 import {
   Session,
   defaultSessionName,
@@ -36,6 +37,10 @@ Usage:
   argus --continue --session X    headless: continue an unfinished run
   argus --continue --session X --resolve retry|abandon
   argus "<prompt>" --check "npm test"  label an exact optional check command
+  argus "<prompt>" --verify "npm test" request an exact check; exit 2 if unverified
+  argus "<prompt>" --json        emit one machine-readable result
+  argus --review --session X     inspect the last saved turn offline (also --json)
+  argus --model <id> [prompt]    override the saved model for this run
   argus --help                    show this help
   argus doctor                    check Node, configuration, and endpoint reachability
 
@@ -52,16 +57,25 @@ export function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--new") out.forceNew = true;
     else if (argv[i] === "--read-only") out.readOnly = true;
+    else if (argv[i] === "--json") out.json = true;
+    else if (argv[i] === "--review") out.review = true;
+    else if (argv[i] === "--model") {
+      const model = argv[++i];
+      if (!model?.trim() || model.startsWith("-")) throw new Error("--model requires a model ID");
+      out.model = model.trim();
+    }
     else if (argv[i] === "--continue") out.continueRun = true;
     else if (argv[i] === "--resolve") {
       const value = argv[++i];
       if (!["retry", "abandon"].includes(value)) throw new Error("--resolve requires retry or abandon");
       out.resolution = value;
     }
-    else if (argv[i] === "--check") {
+    else if (argv[i] === "--check" || argv[i] === "--verify") {
+      const flag = argv[i];
       const value = argv[++i];
-      if (!value?.trim()) throw new Error("--check requires a command");
-      (out.checkCommands ??= []).push(value);
+      if (!value?.trim() || value.startsWith("--")) throw new Error(`${flag} requires a command`);
+      const key = flag === "--verify" ? "verifyCommands" : "checkCommands";
+      (out[key] ??= []).push(value.trim());
     }
     else if (argv[i] === "--session") {
       const value = argv[++i];
@@ -82,16 +96,20 @@ export function parseArgs(argv) {
   if (out.forceNew && positional.length) throw new Error("--new is only valid in interactive mode");
   if (out.continueRun && !out.name) throw new Error("--continue requires --session <name>");
   if (out.resolution && !out.continueRun) throw new Error("--resolve requires --continue");
-  if (out.readOnly && out.checkCommands) throw new Error("--read-only cannot run shell checks");
-  if (out.checkCommands && !out.continueRun && positional.length === 0) {
-    throw new Error("--check requires a headless prompt; use /check inside the TUI");
+  if (out.review && (!out.name || out.continueRun || positional.length || out.model || out.verifyCommands || out.checkCommands)) {
+    throw new Error("--review requires --session <name> and no prompt or run options");
+  }
+  if (out.readOnly && (out.checkCommands || out.verifyCommands)) throw new Error("--read-only cannot run shell checks");
+  if (!out.continueRun && positional.length === 0 && !out.review && (out.json || out.checkCommands || out.verifyCommands)) {
+    throw new Error("--json, --check and --verify require a headless prompt; use /check or /verify inside the TUI");
   }
   if (positional.length) out.prompt = positional.join(" ");
   return out;
 }
 
 async function main() {
-  const { forceNew, name, prompt, help, doctor, continueRun, resolution, checkCommands, readOnly } = parseArgs(process.argv.slice(2));
+  const { forceNew, name, prompt, help, doctor, continueRun, resolution, checkCommands,
+    verifyCommands, readOnly, json, review, model } = parseArgs(process.argv.slice(2));
   if (help) {
     process.stdout.write(USAGE);
     return;
@@ -105,7 +123,15 @@ async function main() {
   // already-set variable, so precedence is env > project .env > ~/.argus/.env
   // > built-in defaults.
   loadHomeEnv();
+  if (review) {
+    const saved = await loadSession(name);
+    for (const warning of saved?.meta?.warnings ?? []) process.stderr.write(`warning: ${warning}\n`);
+    const report = savedReview(saved, name);
+    process.stdout.write((json ? JSON.stringify(report) : formatReview(report)) + "\n");
+    return;
+  }
   const config = getConfig();
+  if (model) config.model = model;
   if (readOnly) config.readOnlyRoot = process.cwd();
   if (doctor) {
     if (!await runDoctor(config)) process.exitCode = 1;
@@ -121,7 +147,8 @@ async function main() {
     if (!readOnly && config.sessionKeep > 0) {
       await pruneSessions(config.sessionKeep, { exclude: name ?? undefined });
     }
-    await runHeadless(config, prompt ?? "", { session, continueRun, resolution, checkCommands: checkCommands ?? [] });
+    await runHeadless(config, prompt ?? "", { session, continueRun, resolution, checkCommands,
+      verifyCommands, json, modelOverride: model });
     return;
   }
 
@@ -145,7 +172,7 @@ async function main() {
   const initial = await sessionState(sessionName, config);
   const sessionNames = (await listSessions()).map((s) => s.name);
 
-  const tui = new MinimalTui(initial.model ? { ...config, model: initial.model } : config, {
+  const tui = new MinimalTui(initial.model && !model ? { ...config, model: initial.model } : config, {
     defaultModel: config.model,
     sessionName,
     session: initial.session,

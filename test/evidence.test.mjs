@@ -78,7 +78,7 @@ test("truncated check output records truncation but keeps its exit-derived state
   assert.equal(evidence.checks[0].state, "failed", "a nonzero exit stays failed even with truncated output");
 });
 
-test("external and ignored changes are not attributed to a check (documented limit)", (t) => {
+test("a final fingerprint detects external changes but still excludes ignored files", (t) => {
   const cwd = mkdtempSync(join(tmpdir(), "argus-evidence-attribution-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   execFileSync("git", ["init", "-q"], { cwd });
@@ -94,14 +94,11 @@ test("external and ignored changes are not attributed to a check (documented lim
     result: { exitCode: 0, signal: null, termination: "completed", outputTruncated: false } });
   assert.equal(evidence.checks[0].freshness, "fresh");
 
-  // GAPS §9: the ledger cannot attribute concurrent external edits or
-  // ignored dependencies. No tool action observed these changes, so the check
-  // keeps its earlier freshness; the final fingerprint still exposes the raw
-  // difference for inspection.
   writeFileSync(join(cwd, "ignored.log"), "changed outside the tool loop\n");
+  assert.equal(evidence.result().checks[0].freshness, "fresh", "ignored files remain outside the measured scope");
   writeFileSync(join(cwd, "file.txt"), "edited outside the tool loop\n");
   const result = evidence.result();
-  assert.equal(evidence.checks[0].freshness, "fresh", "attribution limitation stays explicit");
+  assert.equal(result.checks[0].freshness, "stale", "external changes invalidate the result at handoff");
   assert.notEqual(result.final.hash, initial.hash, "the final fingerprint still differs");
 });
 

@@ -25,6 +25,7 @@ Paths are relative to the repository root.
 | `src/compact.mjs` | Context compaction |
 | `src/session/` | `paths.mjs` (naming), `catalog.mjs` (discovery/housekeeping), `reader.mjs` (streaming loads), `journal.mjs` (crash prefixes), `ownership.mjs` (single writer), `context.mjs` (source artifacts), `store.mjs` (writer), `resume.mjs` (folder matching), `data.mjs` (reconstruction) — import from `index.mjs` |
 | `src/headless.mjs` | One-shot CLI mode (no TUI) |
+| `src/review.mjs` | Shared turn summary, JSON projection and offline review |
 | `src/tui.mjs` + `src/tui/*.mjs` | Terminal UI: controller; input/turn orchestration; editor, keys, suggestions, frames, markdown, blocks, commands, layout, lifecycle |
 | `src/format.mjs` | Neutral value formatting (durations, tokens, result summaries) |
 | `src/transcript.mjs` | Shared transcript block folding (used by TUI + headless) |
@@ -146,7 +147,32 @@ stdout and operational output to stderr. It supports named-session persistence.
 Both frontends show the normalized terminal outcome. Headless exits zero only
 for normal model completion, 130 for user interruption, and 1 for failed,
 truncated, or limited runs. Designated check outcomes render separately from
-model prose; no check is inferred merely from a shell command.
+model prose. No check is inferred merely from a shell command.
+
+## Verification evidence
+
+An optional label observes an exact shell call. Required checks also appear in
+the current user message and use the same dispatch, approval and journaling
+as any other model request. Nothing runs automatically after the model stops.
+Only the last executed attempt in the starting directory sets each verdict.
+Exit zero with normal termination passes. Timeout or interruption is unknown.
+
+The bounded Git fingerprint covers the repository root, HEAD, status, staged
+and unstaged binary diffs and untracked regular files (up to 100 and 20 MiB
+combined). It omits ignored files and outside dependencies. Matching complete
+snapshots before and after a check and at handoff support a fresh result.
+Consecutive designated checks can stay fresh together. A file mutation tool
+or any other executed shell command invalidates prior results conservatively.
+Snapshots cannot attribute changes to a particular writer or detect transient
+changes reverted between samples. They do not establish test adequacy.
+
+The version 1 JSON projection includes the final answer, session and run
+identity, model, outcome and reason, elapsed milliseconds, aggregate reported
+usage, tool counts, successful edit/write actions, initial dirty flag when
+measured, checks and a separate required verification verdict. The verdict
+is `not_requested`, `passed` or `unmet`. File actions exclude shell effects.
+Missing older evidence appears as unavailable. Answers, paths and designated
+commands can contain private information.
 
 ## Sessions and configuration
 

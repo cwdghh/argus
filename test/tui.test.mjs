@@ -312,7 +312,7 @@ test("live suggestions: /commands filter, navigate, Tab accepts, Esc dismisses",
 
   t.insertText("/re");
   assert.equal(t.suggestion?.kind, "slash");
-  assert.deepEqual(t.suggestion.items.map((i) => i.label), ["/resolve", "/resume"]);
+  assert.deepEqual(t.suggestion.items.map((i) => i.label), ["/resolve", "/resume", "/review"]);
 
   t.runAction({ type: "down" });
 

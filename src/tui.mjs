@@ -66,6 +66,7 @@ export class MinimalTui {
     this.steeringQueue = opts.pendingSteering ?? [];
     this.activeRunId = null;
     this.checkCommands = [];
+    this.verifyCommands = [];
     this.sessionName = opts.sessionName ?? null;
     this.session = opts.session ?? null;
     this.newSession = opts.newSession ?? null;
@@ -254,7 +255,7 @@ export class MinimalTui {
     if (!command) {
       this.pushBlock({ kind: "error", text: `unknown command: ${name} (try /help)` });
     } else {
-      await command.run(this, args);
+      await command.run(this, args, text.trim().slice(name.length).trim());
     }
     this.dirtyRendered = true;
   }
@@ -289,6 +290,7 @@ export class MinimalTui {
     this.steeringQueue = next.pendingSteering ?? [];
     this.activeRunId = null;
     this.checkCommands = [];
+    this.verifyCommands = [];
     this.blocks = [...(next.blocks ?? []), { kind: "result", ok: true, summary }];
     this._renderStamp++;
     this.lastTurnDurationMs = [...(next.blocks ?? [])].reverse().find((block) => block.kind === "timing")?.durationMs ?? null;

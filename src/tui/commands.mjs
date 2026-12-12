@@ -13,6 +13,35 @@
 import { formatChars, formatDuration, formatTokens, toolLabel } from "../format.mjs";
 import { contextUsage } from "./frames.mjs";
 import { handleSteeringInput } from "./steering.mjs";
+import { formatReview, turnReview } from "../review.mjs";
+
+function checkCommand(required) {
+  const name = required ? "/verify" : "/check";
+  return {
+    name, args: "<command|list|clear>",
+    description: required ? "ask for an exact check and evaluate it on the next turn"
+      : "observe an exact shell command on the next turn",
+    run(tui, args, raw = args.join(" ")) {
+      if (tui.config.readOnlyRoot) {
+        tui.pushBlock({ kind: "error", text: "read-only mode cannot run shell checks" });
+        return;
+      }
+      const commands = required ? tui.verifyCommands : tui.checkCommands;
+      if (raw === "list") {
+        tui.pushBlock({ kind: "assistant", text: commands.length
+          ? commands.map((command) => `- ${command}`).join("\n") : "No checks designated." });
+      } else if (raw === "clear") {
+        commands.length = 0;
+        tui.pushBlock({ kind: "result", ok: true, summary: `${name} checks cleared` });
+      } else if (raw) {
+        if (!commands.includes(raw)) commands.push(raw);
+        tui.pushBlock({ kind: "result", ok: true, summary: `${required ? "required" : "optional"} check registered for next turn: ${raw}` });
+      } else {
+        tui.pushBlock({ kind: "error", text: `usage: ${name} <exact shell command>, ${name} list, or ${name} clear` });
+      }
+    },
+  };
+}
 
 /** The keyboard reference shown by /keys and at the bottom of /help. */
 export const KEY_HELP = `## Keyboard shortcuts
@@ -108,30 +137,8 @@ export const COMMANDS = [
       await handleSteeringInput(tui, args.join(" "), false);
     },
   },
-  {
-    name: "/check",
-    args: "<command|list|clear>",
-    description: "designate an exact shell command as a check for the next turn",
-    run(tui, args) {
-      if (tui.config.readOnlyRoot) {
-        tui.pushBlock({ kind: "error", text: "read-only mode cannot run shell checks" });
-        return;
-      }
-      if (args[0] === "list") {
-        tui.pushBlock({ kind: "assistant", text: tui.checkCommands.length
-          ? tui.checkCommands.map((command) => `- ${command}`).join("\n") : "No checks designated." });
-      } else if (args[0] === "clear") {
-        tui.checkCommands = [];
-        tui.pushBlock({ kind: "result", ok: true, summary: "designated checks cleared" });
-      } else if (args.length) {
-        const command = args.join(" ").trim();
-        if (!tui.checkCommands.includes(command)) tui.checkCommands.push(command);
-        tui.pushBlock({ kind: "result", ok: true, summary: `check registered for next turn: ${command}` });
-      } else {
-        tui.pushBlock({ kind: "error", text: "usage: /check <exact shell command>, /check list, or /check clear" });
-      }
-    },
-  },
+  checkCommand(false),
+  checkCommand(true),
   {
     name: "/continue",
     description: "continue the latest unfinished run using saved progress",
@@ -348,6 +355,20 @@ export const COMMANDS = [
       } catch (err) {
         tui.pushBlock({ kind: "error", text: err.message });
       }
+    },
+  },
+  {
+    name: "/review",
+    description: "review recorded file actions, checks and usage for the last turn",
+    run(tui) {
+      const timing = tui.blocks.findLast((block) => block.kind === "timing");
+      const pending = tui.unfinishedRuns.some((run) => run.resolution !== "continued");
+      if (!timing || pending || tui.recoveryRequired) {
+        tui.pushBlock({ kind: "error", text: pending || tui.recoveryRequired
+          ? "Unfinished run. Inspect the recovered transcript before continuing." : "No completed turn to review yet." });
+        return;
+      }
+      tui.pushBlock({ kind: "assistant", text: formatReview(turnReview(timing)) });
     },
   },
   {
