@@ -12,6 +12,10 @@ function linesFor(message) {
   return lines.length ? lines : [""];
 }
 
+export function contextArtifactPath(sessionId) {
+  return join(contextDir(sessionId), "source.txt");
+}
+
 export async function writeContextArtifact(sessionId, revision, messages) {
   if (sourceHash(messages) !== revision.sourceHash || messages.length !== revision.coveredMessages) {
     throw new Error("context revision source does not match its recorded prefix");
@@ -21,7 +25,7 @@ export async function writeContextArtifact(sessionId, revision, messages) {
   await chmod(dir, 0o700);
   // A later revision contains the earlier prefix. Replace one indexed source
   // file atomically instead of retaining another full copy at every reduction.
-  const file = join(dir, "source.txt");
+  const file = contextArtifactPath(sessionId);
   const sections = messages.map(linesFor);
   const header = [
     "# Argus context source (private session artifact)",

@@ -1,6 +1,6 @@
 /** TUI turn lifecycle: agent events, visible timing, and session persistence. */
 import { suffix } from "../graphemes.mjs";
-import { rejectedLocally } from "../agent/usage.mjs";
+import { excludedPrompt } from "../agent/usage.mjs";
 import { checksPassed } from "../agent/evidence.mjs";
 import { runRecordedTurn } from "../turn.mjs";
 import { handleSteeringInput } from "./steering.mjs";
@@ -78,7 +78,7 @@ export async function submitTurn(tui) {
   const followUpSteering = text.startsWith("/") ? [] : [...tui.steeringQueue];
   if (followUpSteering.length) {
     const queuedText = followUpSteering.map((item) => item.text).join("\n");
-    if (text !== queuedText) text = `${queuedText}\n${text}`;
+    if (!text.startsWith(queuedText)) text = `${queuedText}\n${text}`;
   }
   const pasteMeta = tui.editor.lastPaste;
   tui.editor.lastPaste = null;
@@ -113,13 +113,9 @@ export async function submitTurn(tui) {
       checkCommands: designatedChecks, verifyCommands,
       authorize: (request) => tui.confirm(request),
       onEvent: (event, toolStarted) => trackActivity(tui, event, toolStarted),
-      onStarted: async (runId) => {
-        tui.activeRunId = runId;
-        for (const item of followUpSteering) await markApplied(tui, item);
-        const parent = tui.unfinishedRuns.find((run) => run.runId === parentRunId);
-        if (parent) parent.resolution = "continued";
-      },
-      takeSteering: () => [...tui.steeringQueue],
+      onStarted: (runId) => { tui.activeRunId = runId; },
+      followUpIds: followUpSteering.map((item) => item.id),
+      takeSteering: () => tui.steeringQueue.filter((item) => !followUpSteering.includes(item)),
       markSteeringApplied: (item) => markApplied(tui, item),
     });
     if (tui.tabs && tui.tabs.active !== tui) {
@@ -132,12 +128,15 @@ export async function submitTurn(tui) {
     if (result.contextRevision) tui.contextRevision = result.contextRevision;
     tui.cwd = result.cwd;
     tui.lastTurnDurationMs = timing.durationMs;
-    if (rejectedLocally(timing)) {
+    if (excludedPrompt(timing)) {
       tui.checkCommands.unshift(...designatedChecks);
       tui.verifyCommands.unshift(...verifyCommands);
-      tui.pushBlock({ kind: "result", ok: false, summary: "Press ↑ to edit the unsent prompt." });
+      tui.pushBlock({ kind: "result", ok: false, summary: "Press ↑ to edit the rejected prompt." });
       return;
     }
+    tui.steeringQueue = tui.steeringQueue.filter((item) => !followUpSteering.includes(item));
+    const parent = tui.unfinishedRuns.find((run) => run.runId === parentRunId);
+    if (parent) parent.resolution = "continued";
     tui.lastTurnUsage = timing.usage;
     if (tui.session && ["limited", "interrupted"].includes(result.outcome)) {
       tui.pushBlock({ kind: "assistant", text: verifyCommands.length

@@ -14,7 +14,8 @@ define the scope. This checkout runs directly on Node. The package is private.
   execution and session publication path. A failed save leaves the synced
   prefix available for recovery.
 - The [context budget](README.md#context-budget) is shared by live and
-  resumed sessions. Locally rejected prompts stay out of model history.
+  resumed sessions. Rejected first prompts can be edited without losing
+  pending steering or earlier continuation decisions.
 - Official Astra requests preserve [cache boundaries](docs/architecture.md)
   across tool calls, including when the remaining step count changes.
 - [Local review](README.md#review-later) connects past turns, shows reported

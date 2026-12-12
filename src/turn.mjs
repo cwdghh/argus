@@ -1,5 +1,5 @@
 /** Shared frontend contract for running and recording one turn. */
-import { rejectedLocally } from "./agent/usage.mjs";
+import { excludedPrompt } from "./agent/usage.mjs";
 import { runTurn } from "./agent.mjs";
 import { nextContextTokens } from "./compact.mjs";
 import { checksPassed, summarizeEvidence } from "./agent/evidence.mjs";
@@ -12,8 +12,8 @@ export function continuationTarget(blocks, unfinishedRuns = []) {
   const uncertain = unfinishedRuns.findLast((run) => run.uncertainCalls?.length && !run.resolution);
   const pending = uncertain ?? unfinishedRuns.findLast((run) => run.resolution !== "continued");
   if (pending) return pending;
-  const last = blocks.findLast((block) => block.kind === "timing");
-  return last?.outcome && last.outcome !== "completed" && !rejectedLocally(last) ? last : null;
+  const last = blocks.findLast((block) => block.kind === "timing" && !excludedPrompt(block));
+  return last?.outcome && last.outcome !== "completed" ? last : null;
 }
 
 export function continuationPrompt(decision, prompt = "") {
@@ -51,7 +51,7 @@ function timingBlock(result, model, durationMs) {
  * prefix and release this run's lock, even if a metadata write failed first.
  */
 export async function runRecordedTurn(config, history, prompt, {
-  session, blocks = [], displayPrompt = prompt, onEvent, onStarted,
+  session, blocks = [], displayPrompt = prompt, onEvent, onStarted, followUpIds = [],
   now = Date.now, startedAt = now(), lastUsage, ...options
 } = {}) {
   const start = blocks.length;
@@ -69,6 +69,7 @@ export async function runRecordedTurn(config, history, prompt, {
     }, {
       ...options, lastTokens: nextContextTokens(lastUsage),
       artifactDir: session?.artifactDir?.(),
+      contextArtifactPath: session?.contextArtifactPath?.bind(session),
       onContextRevision: session?.saveContextRevision?.bind(session),
       onRunStart: session?.beginRun && (async (data) => {
         await session.beginRun(data);
@@ -89,6 +90,8 @@ export async function runRecordedTurn(config, history, prompt, {
       await session.setCwd(result.cwd);
       await session.setConfig(config);
       const turn = { config: sessionConfig(config), messages: result.messages,
+        ...(!excludedPrompt(timing) && followUpIds.length ? { appliedSteering: followUpIds } : {}),
+        ...(excludedPrompt(timing) && displayPrompt !== prompt ? { excludedDraft: prompt } : {}),
         blocks: [...blocks.slice(start), ...notices, timing] };
       if (runId) await session.endRun(runId, turn);
       else await session.appendTurn(turn);

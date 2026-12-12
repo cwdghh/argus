@@ -1,4 +1,5 @@
 /** Streaming session readers. Metadata may change between any two turns. */
+import { excludedPrompt } from "../agent/usage.mjs";
 import { stat } from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
@@ -55,6 +56,12 @@ export async function loadSession(name, { projectTurn = (turn) => turn } = {}) {
   const journalSlots = new Map();
   const steering = new Map();
   function placeTurn(turn) {
+    if (!excludedPrompt(turn.blocks?.findLast((block) => block.kind === "timing"))) {
+      if (turn.parentRunId) continuedRuns.add(turn.parentRunId);
+      if (Array.isArray(turn.appliedSteering)) {
+        for (const id of turn.appliedSteering) if (steering.has(id)) steering.get(id).state = "applied";
+      }
+    }
     const slot = journalSlots.get(turn.runId) ?? turns.length;
     turns[slot] = projectTurn(turn, slot + 1);
     journalSlots.delete(turn.runId);
@@ -88,7 +95,6 @@ export async function loadSession(name, { projectTurn = (turn) => turn } = {}) {
       else if (["run_start", "checkpoint", "run_end"].includes(record.type)) {
         if (record.type === "run_start") {
           applyMetadata(meta, record);
-          if (typeof record.parentRunId === "string") continuedRuns.add(record.parentRunId);
         }
         const active = journal.active.get(record.runId);
         const validCheckpoint = record.type === "checkpoint" && active && !active.damaged && record.seq === active.expected;

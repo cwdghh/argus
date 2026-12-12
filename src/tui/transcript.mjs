@@ -3,6 +3,7 @@ import { theme, themeRevision } from "../theme.mjs";
 import { formatDuration, toolLabel } from "../format.mjs";
 import { blockLinesCached } from "./blocks.mjs";
 import { checksPassed, summarizeEvidence, verificationPrompt } from "../agent/evidence.mjs";
+import { excludedPrompt } from "../agent/usage.mjs";
 import { sessionData } from "../session/index.mjs";
 import { dispWidth, stripAnsi, styleText, truncateMiddle } from "./renderers.mjs";
 
@@ -14,7 +15,12 @@ export function interactiveSessionData(data) {
   const session = sessionData(data);
   const prompts = [];
   const replacements = new Map();
-  for (const { messages, blocks } of data?.turns ?? []) {
+  for (const { messages, blocks, excludedDraft } of data?.turns ?? []) {
+    if (excludedPrompt(blocks?.at(-1)) && !messages?.length) {
+      const text = excludedDraft ?? blocks?.[0]?.text;
+      if (typeof text === "string") prompts.push(text);
+      continue;
+    }
     if (!Array.isArray(messages)) continue;
     for (const message of messages) {
       if (message.role !== "user" || typeof message.content !== "string") continue;

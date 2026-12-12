@@ -10,6 +10,7 @@
  * (assistant / result / error blocks). Long-running handlers wrap work in
  * `tui.withLocalTask` so the footer shows a live "working" phase.
  */
+import { excludedPrompt, turnTotals } from "../agent/usage.mjs";
 import { COMPACT_DEFAULTS } from "../compact.mjs";
 import { prefix } from "../graphemes.mjs";
 import { formatChars, formatDuration, formatTokens, toolLabel } from "../format.mjs";
@@ -97,10 +98,11 @@ export const COMMANDS = [
     name: "/status",
     description: "show the active session, model, cwd, context, and limits",
     run(tui) {
-      const turns = tui.history.filter((message) => message.role === "user").length;
+      const turns = tui.blocks.filter((block) => block.kind === "timing").length;
       const { tokens: ctx, budget: ctxBudget, label: ctxRatio } = contextUsage(tui);
       const timing = tui.blocks.findLast((block) => block.kind === "timing");
-      const reported = formatReportedTokens(timing?.requestUsage?.totals);
+      const reported = formatReportedTokens(turnTotals(timing));
+      const requestLabel = excludedPrompt(timing) ? "rejected, previous request" : "last request";
       tui.pushBlock({
         kind: "assistant",
         text:
@@ -110,7 +112,7 @@ export const COMMANDS = [
           `- Next turn: ${tui.verifyCommands.length} required checks, ${tui.checkCommands.length} optional\n` +
           (tui.config.readOnlyRoot ? `- Read-only root: \`${tui.config.readOnlyRoot}\`\n` : "") +
           `- Last turn: ${tui.lastTurnDurationMs == null ? "none yet" : formatDuration(tui.lastTurnDurationMs)}` +
-          `${formatTokens(tui.lastTurnUsage) ? ` (last request ${formatTokens(tui.lastTurnUsage)})` : ""}\n` +
+          `${formatTokens(tui.lastTurnUsage) ? ` (${requestLabel} ${formatTokens(tui.lastTurnUsage)})` : ""}\n` +
           (reported == null ? "" : `- Reported tokens (last turn, across requests): ${reported}\n`) +
           `- Context: ${ctx == null ? "—" : formatChars(ctx)} / ${formatChars(ctxBudget)} tokens${ctx == null ? "" : ` (${ctxRatio})`}\n` +
           `- ↑ input includes ≡ cache reads and ✚ writes. ↓ output includes ✶ reasoning. See /usage.\n` +

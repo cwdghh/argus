@@ -14,7 +14,7 @@ Paths are relative to the repository root.
 | `src/turn.mjs` | Shared frontend lifecycle, recovery decisions, timing and session publication |
 | `src/agent.mjs` | Turn coordinator (call model → run tools → repeat) |
 | `src/usage-report.mjs` / `src/astra.mjs` | Offline request totals, cache attribution, endpoint eligibility and versioned reference rates |
-| `src/agent/` | `model-step.mjs` (stream retry), `tool-call.mjs` (dispatch), `tool-result.mjs` (bounds/spill), `turn-state.mjs` (protocol/loop guards), `usage.mjs` (accounting), `evidence.mjs` (task checks) |
+| `src/agent/` | `context.mjs` (wire projection), `model-step.mjs` (stream retry), `tool-call.mjs` (dispatch), `tool-result.mjs` (bounds/spill), `turn-state.mjs` (protocol/loop guards), `usage.mjs` (accounting), `evidence.mjs` (task checks) |
 | `src/llm.mjs` | Streaming model client (Chat Completions + Responses): network, retries, timeouts |
 | `src/sse.mjs` | Pure SSE framing + chat-delta folding (Chat protocol layer of `llm.mjs`) |
 | `src/responses.mjs` | Pure Responses API translation + event folding (stateless, encrypted reasoning replay) |
@@ -280,7 +280,11 @@ The revision records a covered source range/hash and retains recent logical runs
 verbatim. It is sent as lower-trust assistant data, never promoted into the
 system prompt. A private indexed artifact lets the existing `read` tool retrieve
 omitted source detail. Real provider usage drives the trigger once available;
-measured characters provide the fallback. Per-result, active-turn, and full
+measured characters provide the fallback. Before writing a revision,
+`src/agent/context.mjs` checks that the full projected first request with
+the source path fits and is smaller than the current wire body. The wire
+limit can also trigger this comparison when the prior usage was low.
+Per-result, active-turn, and full
 request limits bound further growth. The digest is lossy and is not an exact
 request replay or semantic guarantee. Mid-run reduction remains open.
 

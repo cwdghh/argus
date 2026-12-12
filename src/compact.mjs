@@ -143,10 +143,9 @@ export function maybeCompact(messages, opts = {}) {
   const suffix = previousValid ? messages.slice(previous.coveredMessages) : messages;
   const projected = previousValid ? [summaryMessage(previous), ...suffix] : messages;
 
-  const atOrOver =
-    opts.lastTokens != null
-      ? opts.lastTokens >= compactAtTokens
-      : estimateChars(projected) >= compactAtChars;
+  const atOrOver = opts.force || (opts.lastTokens != null
+    ? opts.lastTokens >= compactAtTokens
+    : estimateChars(projected) >= compactAtChars);
   if (!atOrOver) {
     return { history: projected, compacted: false, dropped: 0, revision: previousValid ? previous : null };
   }
@@ -180,6 +179,7 @@ export function maybeCompact(messages, opts = {}) {
   const revision = {
     version: 1, method: "deterministic-v1", coveredMessages,
     sourceHash: sourceHash(messages.slice(0, coveredMessages)),
+    ...(opts.artifactPath ? { artifactPath: opts.artifactPath } : {}),
     summary: boundSummary(lines.join("\n"), summaryLimit),
     retainedMessageIds: Array.from({ length: messages.length - coveredMessages }, (_, i) => coveredMessages + i + 1),
   };

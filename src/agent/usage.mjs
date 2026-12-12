@@ -63,8 +63,22 @@ export function rejectedLocally(record) {
   return record?.reason === "request_size_limit" && record.requestUsage?.attempts?.length === 0;
 }
 
+/** Only a confirmed zero-POST size stop can be counted as a known zero. */
+export function turnTotals(record) {
+  if (rejectedLocally(record)) {
+    return { ...Object.fromEntries(fields.map((field) => [field, 0])), complete: true };
+  }
+  const ledger = record?.requestUsage;
+  return Array.isArray(ledger?.attempts) ? totalReportedUsage(ledger.attempts) : ledger?.totals ?? null;
+}
+
+/** A provider rejection still counts as an attempted request for accounting. */
+export function excludedPrompt(record) {
+  return rejectedLocally(record) || record?.reason === "prompt_context_limit";
+}
+
 export function lastContextUsage(blocks) {
-  return lastRequestUsage(blocks.findLast((block) => block.kind === "timing" && !rejectedLocally(block)));
+  return lastRequestUsage(blocks.findLast((block) => block.kind === "timing" && !excludedPrompt(block)));
 }
 
 /** For context size use one actual request. Older timing blocks without

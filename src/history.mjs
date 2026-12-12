@@ -46,7 +46,7 @@ export async function readTrail(session) {
     return { ...entry, continuedFrom };
   });
   if (!Number.isSafeInteger(total)) total = null;
-  const complete = total != null && turns.every((turn) => turn.complete && turn.tokens != null);
+  const complete = !saved.meta.damaged && total != null && turns.every((turn) => turn.complete && turn.tokens != null);
   return { version: 1, session, turns, tokens: total, complete, warnings: saved.meta.warnings ?? [] };
 }
 

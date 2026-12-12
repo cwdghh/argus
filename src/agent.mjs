@@ -6,11 +6,12 @@
 import { randomUUID } from "node:crypto";
 import { toolsFor } from "./tools.mjs";
 import { COMPACT_DEFAULTS, maybeCompact } from "./compact.mjs";
+import { planContext } from "./agent/context.mjs";
 import { createToolState } from "./tool-state.mjs";
 import { pricingProfile } from "./astra.mjs";
 import { runModelStep, stepBody } from "./agent/model-step.mjs";
 import { executeToolCall } from "./agent/tool-call.mjs";
-import { lastRequestUsage, reportedRequestUsage, totalReportedUsage } from "./agent/usage.mjs";
+import { excludedPrompt, lastRequestUsage, reportedRequestUsage, totalReportedUsage, turnTotals } from "./agent/usage.mjs";
 import { canonicalToolCall, detectCallLoop, LOOP_WINDOW, protocolSafeMessages, stableStringify } from "./agent/turn-state.mjs";
 import { createEvidence, verificationPrompt } from "./agent/evidence.mjs";
 import { workspaceFingerprint } from "./agent/workspace.mjs";
@@ -41,6 +42,7 @@ import { workspaceFingerprint } from "./agent/workspace.mjs";
  *   onCheckpoint?: (data: object) => Promise<void>,
  *   contextRevision?: object,
  *   historyTurnSizes?: number[],
+ *   contextArtifactPath?: () => string,
  *   onContextRevision?: (revision: object, source: Array) => Promise<object>,
  * }} [opts]
  * @returns {Promise<{ runId: string, outcome: string, reason: string|null, messages: Array, partial: object|null, finalText: string, cwd: string, usage: object|null, requestUsage: object }>}
@@ -105,8 +107,7 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
   const turnMessages = [{ role: "user", content: userMessage }];
   onEvent({ type: "user", text: userMessage });
 
-  // Most recently observed prompt and its own output. Attempt totals live separately.
-  const currentUsage = () => lastRequestUsage({ requestUsage: { attempts: requestAttempts } });
+  const ledger = { attempts: requestAttempts };
 
   const emit = (event) => {
     if (event.type === "text_delta") pendingText += event.delta;
@@ -137,36 +138,21 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
     if (saved.text) turnMessages.push({ role: "assistant", content: saved.text, partial: true });
     return saved;
   };
-  const finish = async (outcome, reason = null, { partial = null, finalText = "", message = null } = {}) => ({
-    runId,
-    outcome,
-    reason,
-    message,
-    messages: reason === "request_size_limit" && requestAttempts.length === 0 ? [] : protocolSafeMessages(turnMessages),
-    partial,
-    finalText,
-    cwd,
-    usage: currentUsage(),
-    requestUsage: { attempts: requestAttempts, totals: totalReportedUsage(requestAttempts) },
-    toolAttempts,
-    evidence: await evidence.result(),
-    contextRevision,
-  });
+  const finish = async (outcome, reason = null, { partial = null, finalText = "", message = null } = {}) => {
+    const record = { reason, requestUsage: ledger };
+    return {
+      runId, outcome, reason, message,
+      messages: excludedPrompt(record) ? [] : protocolSafeMessages(turnMessages),
+      partial, finalText, cwd,
+      usage: lastRequestUsage(record),
+      requestUsage: { ...ledger, totals: turnTotals(record) },
+      toolAttempts,
+      evidence: await evidence.result(),
+      contextRevision,
+    };
+  };
 
-  // Keep the model context within the window: drop the oldest turns and replace
-  // them with a compact summary when the history grows too large.
-  let { history: sendHistory, compacted, revision: contextRevision } = maybeCompact(history, {
-    compactAtTokens: opts.compactAtTokens,
-    compactAtChars: opts.compactAtChars,
-    keepTurns: opts.keepTurns,
-    // Real provider-reported tokens of the context the next request will
-    // carry (see compact.mjs `nextContextTokens`); falls back to the char
-    // safety net before the first usage report.
-    lastTokens: opts.lastTokens,
-    previousRevision: opts.contextRevision,
-    turnSizes: opts.historyTurnSizes,
-  });
-  if (compacted) emit({ type: "compacted" });
+  let contextRevision = opts.contextRevision ?? null;
 
   // Rolling window of executed (call, result) pairs for the no-progress guard.
   // Keying whole pairs — not just consecutive ones — lets the guard catch an
@@ -197,21 +183,30 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
   try {
     if (opts.onRunStart) await opts.onRunStart({ runId, prompt: userMessage, cwd, model: config.model,
       ...(opts.parentRunId ? { parentRunId: opts.parentRunId } : {}) });
-    if (compacted && contextRevision && opts.onContextRevision) {
-      contextRevision = await opts.onContextRevision(contextRevision, history.slice(0, contextRevision.coveredMessages));
-      sendHistory = maybeCompact(history, { previousRevision: contextRevision,
-        lastTokens: 0, compactAtChars: Infinity, keepTurns: opts.keepTurns,
-        turnSizes: opts.historyTurnSizes }).history;
+    const serialize = (prefix, remaining) => stepBody(config, [...prefix, ...turnMessages], toolList, {
+      remaining, maxToolChars: maxToolResultChars, maxRequestChars,
+    });
+    let { history: sendHistory, compacted, revision, body: initialBody } =
+      planContext(history, opts, (prefix) => serialize(prefix, maxSteps), maxRequestChars);
+    contextRevision = revision;
+    if (compacted) {
+      if (opts.onContextRevision) {
+        contextRevision = await opts.onContextRevision(revision, history.slice(0, revision.coveredMessages));
+        // Custom stores can return a different artifact location.
+        if (contextRevision.artifactPath !== revision.artifactPath) {
+          sendHistory = maybeCompact(history, { previousRevision: contextRevision, lastTokens: 0 }).history;
+          initialBody = serialize(sendHistory, maxSteps);
+        }
+      }
+      emit({ type: "compacted" });
     }
     while (true) {
       if (steps >= maxSteps) {
         return finish("limited", "step_limit", { message: `agent stopped after ${maxSteps} model steps (ARGUS_MAX_STEPS)` });
       }
       steps++;
-      const messages = [...sendHistory, ...turnMessages];
-      const body = stepBody(config, messages, toolList, {
-        remaining: maxSteps - steps + 1, maxToolChars: maxToolResultChars, maxRequestChars,
-      });
+      const body = initialBody ?? serialize(sendHistory, maxSteps - steps + 1);
+      initialBody = null;
       if (body.length > maxRequestChars) {
         return finish("limited", "request_size_limit", {
           message: `agent stopped before sending ${body.length} characters; the active request exceeds the ${maxRequestChars}-character context safety limit` +
@@ -364,6 +359,12 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
     }
   } catch (err) {
     if (err.operational || (signal?.aborted && !err.eventCallbackError && (err.name === "AbortError" || err === signal.reason))) {
+      if (!signal?.aborted && err.contextExceeded && steps === 1 && !err.partial?.text && !err.partial?.reasoning) {
+        return finish("limited", "prompt_context_limit", {
+          message: "Provider rejected the first request as too long. Prompt excluded from future requests. " +
+            "Shorten it, lower ARGUS_COMPACT_TOKENS or start a fresh session.",
+        });
+      }
       const saved = preservePartial(err.partial);
       return finish(signal?.aborted ? "interrupted" : "failed", signal?.aborted ? "user_abort" : "model_error", {
         partial: saved,
@@ -374,9 +375,9 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
     // Programming failures still throw with the completed audit trail.
     err.turnMessages = protocolSafeMessages(turnMessages);
     err.cwd = cwd;
-    err.usage = currentUsage();
     err.runId = runId;
-    err.requestUsage = { attempts: requestAttempts, totals: totalReportedUsage(requestAttempts) };
+    err.requestUsage = { ...ledger, totals: totalReportedUsage(requestAttempts) };
+    err.usage = lastRequestUsage(err);
     err.toolAttempts = toolAttempts;
     err.evidence = await evidence.result();
     throw err;

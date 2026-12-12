@@ -41,9 +41,16 @@ covers all reports in the turn. A missing usage report is not a zero.
 From 0.5.2, an attempt may have a `pricing` profile identifying the official
 model, reported Standard tier and default cache lifetime. No key or endpoint
 is needed to use the profile offline. A size limit with zero attempts leaves
-the prompt in local transcript blocks only. Resume excludes that turn from
-model history even for older records. A size stop after a tool retains the
-already attempted turn and its tool effects.
+the prompt in the local transcript. A first-step provider refusal with code
+`context_length_exceeded` also excludes the prompt from replay when no
+output has started. Such a POST still counts as an attempt. Rejected
+prompts with abbreviated previews keep an editable `excludedDraft`.
+An attempt after a tool retains the already attempted turn and its effects.
+
+A rejected follow-up does not resolve the parent run or consume its pending
+steering. From 0.5.4 a follow-up turn records `appliedSteering` IDs in
+the same final record that accepts its prompt. Live corrections between
+tool calls still use steering checkpoints.
 
 New evidence includes successful file tool actions and a required flag for
 checks. Missing flags in old sessions imply observation only. New workspace

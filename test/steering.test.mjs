@@ -121,6 +121,16 @@ test("late steering becomes a persisted follow-up draft after a completed reply"
   await running;
   assert.equal(tui.editor.buffer, "Next instruction");
   assert.equal((await loadSession("late-steer")).meta.pendingSteering.length, 1);
+  tui.config.maxRequestChars = 500;
+  tui.editor.buffer += "，请保留现有文件";
+  await tui.submit();
+  assert.equal(srv.calls(), 1);
+  assert.equal(tui.steeringQueue.length, 1);
+  const rejected = await loadSession("late-steer");
+  assert.equal(rejected.meta.pendingSteering.length, 1);
+  assert.equal(rejected.turns.at(-1).blocks[0].text, "Next instruction，请保留现有文件");
+  assert.equal(tui.editor.buffer, "Next instruction");
+  tui.config.maxRequestChars = 18000;
   await tui.submit();
   assert.equal((await loadSession("late-steer")).meta.pendingSteering.length, 0);
   assert.equal(tui.history.filter((message) => message.role === "user" && message.content === "Next instruction").length, 1);

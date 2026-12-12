@@ -5,7 +5,7 @@ import { toolsFor } from "../tools.mjs";
 import { configRecord } from "./data.mjs";
 import { contextDir, ensureDir, nameError, sanitizeName, sessionFilePath } from "./paths.mjs";
 import { acquireSessionOwnership } from "./ownership.mjs";
-import { writeContextArtifact } from "./context.mjs";
+import { contextArtifactPath, writeContextArtifact } from "./context.mjs";
 import { readStamp, scanSessionMeta, sessionStamp } from "./reader.mjs";
 
 export function toolSurfaceSnapshot(config) {
@@ -77,6 +77,7 @@ export class Session {
   }
 
   artifactDir() { return contextDir(this.sessionId); }
+  contextArtifactPath() { return contextArtifactPath(this.sessionId); }
 
   enqueue(write) {
     const next = this.writeQueue.then(write, write);

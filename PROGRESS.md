@@ -8,6 +8,13 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.5.4 · Recoverable prompts and measured context reductions
+
+- The 0.5.2 review found digests could enlarge requests. Compare actual serialized bodies, including the session artifact path, before publishing a reduction. Allow an over-limit first request to try shrinking older history while respecting retention.
+- Keep first-step context refusals editable and out of replay. A remote refusal still counts as a request. Local zero-request stops reconcile as zero in the ledger, trail and summary.
+- The 0.5.3 review exposed lost steering and continuation decisions. Accept follow-up corrections with the saved turn, preserve queued constraints across rejected submissions, and retain the original parent and disposition on retry.
+- `npm run verify` passed 512 tests, repository checks and offline installed-package smoke. Covered refused prompts, preserved tool effects, smaller wire fallback, interrupted recovery and steering. Workspace integrity passed.
+
 #### 2026-12-13 — ✅ 0.5.3 · Local usage and cost inspection
 
 - Added `/usage [turn]` and `--usage --session NAME [--turn N] [--json]`. Break down reported tokens and weighted cache reads. Price eligible requests at their individual thresholds, reporting incomplete coverage and net write overhead. Removed the zero-percent label on unknown context and an invalid continuation hint for local size stops.

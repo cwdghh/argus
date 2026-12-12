@@ -96,11 +96,16 @@ test("headless continuation gates uncertain effects and records an explicit disp
   await interrupted.ownerRelease(); // simulate process death after the synced intent
   const resumed = new Session("hs-uncertain", config);
   await assert.rejects(runHeadless(config, "", { session: resumed, continueRun: true, stdout: () => {}, stderr: () => {} }), /uncertain tool effects/);
-  await runHeadless(config, "", { session: resumed, continueRun: true, resolution: "abandon", stdout: () => {}, stderr: () => {} });
+  await runHeadless({ ...config, maxRequestChars: 500 }, "", {
+    session: resumed, continueRun: true, resolution: "abandon", stdout() {}, stderr() {},
+  });
+  assert.equal(srv.calls(), 0);
+  assert.equal((await loadSession("hs-uncertain")).meta.unfinishedRuns[0].resolution, "abandon");
+  await runHeadless(config, "", { session: resumed, continueRun: true, stdout() {}, stderr() {} });
   const loaded = await loadSession("hs-uncertain");
-  assert.equal(loaded.turns.length, 2);
+  assert.equal(loaded.turns.length, 3);
   assert.equal(loaded.turns[0].recovered, true);
-  assert.match(loaded.turns[1].messages[0].content, /user chose abandon/);
+  assert.match(loaded.turns[2].messages[0].content, /user chose abandon/);
   assert.equal(loaded.meta.unfinishedRuns[0].resolution, "continued");
   process.exitCode = 0;
 });
@@ -237,7 +242,7 @@ test("headless: persisted usage drives real-token compaction on a resumed run", 
     config: { baseUrl: "http://mock", model: "mock", systemPrompt: "s" },
     messages: [
       { role: "user", content: `q${n}` },
-      { role: "assistant", content: `a${n}`.repeat(80) },
+      { role: "assistant", content: `a${n}`.repeat(800) },
     ],
     blocks: [
       { kind: "user", text: `q${n}` },
@@ -287,4 +292,75 @@ test("headless: later request failure preserves completed tools and cwd", async 
   assert.ok(loaded.turns[0].messages.some((message) => message.role === "tool"));
   assert.equal(loaded.meta.cwd, join(process.cwd(), "src"));
   process.exitCode = 0;
+});
+
+test("provider context refusal remains auditable without contaminating the next request", async (t) => {
+  const { interactiveSessionData } = await import("../src/tui/transcript.mjs");
+  const { readUsage, readTrail } = await import("../src/history.mjs");
+  const bodies = [];
+  const srv = await createMockServer((i, body) => {
+    bodies.push(JSON.stringify(body));
+    if (i === 1) return { status: 400, body: { error: { code: "context_length_exceeded" } } };
+    return [{ content: "ok" }, { usage: { prompt_tokens: 800, completion_tokens: 2, total_tokens: 802 } }];
+  });
+  t.after(() => srv.close());
+  const config = { baseUrl: srv.url, apiKey: "", model: "mock", systemPrompt: "s", maxRetries: 2 };
+  const session = new Session("远端拒绝", config);
+  const opts = { session, stdout() {}, stderr() {} };
+  await runHeadless(config, "first", opts);
+  const rejected = "拒绝".repeat(200);
+  const refusal = await runHeadless(config, rejected, opts);
+  assert.equal(refusal.reason, "prompt_context_limit");
+  assert.equal(srv.calls(), 2);
+  const replay = interactiveSessionData(await loadSession(session.name));
+  assert.equal(replay.prompts.at(-1), rejected);
+  assert.equal(replay.history.length, 2);
+  await runHeadless(config, "z", opts);
+  assert.equal(process.exitCode, 0);
+  assert.match(bodies[2], /first/);
+  assert.doesNotMatch(bodies[2], /拒绝/);
+  const summary = (await readUsage(session.name)).report;
+  assert.equal(summary.requests, 3);
+  assert.equal(summary.reconciled, 2);
+  assert.equal(summary.totals.complete, false);
+  assert.equal((await readTrail(session.name)).complete, false);
+});
+
+test("a rejected continuation leaves the last attempted task resumable", async (t) => {
+  const srv = await createMockServer((i) => i === 0
+    ? { status: 400, body: { error: { code: "other_error" } } }
+    : [{ content: "ok" }, { usage: { prompt_tokens: 900, completion_tokens: 5, total_tokens: 905 } }]);
+  t.after(() => srv.close());
+  const config = { baseUrl: srv.url, apiKey: "", model: "mock", systemPrompt: "s" };
+  const session = new Session("retry-local", config);
+  const opts = { session, stdout() {}, stderr() {} };
+  await runHeadless(config, "first", opts);
+  await runHeadless({ ...config, maxRequestChars: 500 }, "", { ...opts, continueRun: true });
+  assert.equal(srv.calls(), 1);
+  await runHeadless(config, "", { ...opts, continueRun: true });
+  assert.equal(process.exitCode, 0);
+  const { turns } = await loadSession(session.name);
+  assert.equal(turns[2].parentRunId, turns[0].runId);
+});
+
+test("a local size stop adds zero to both trail and usage", async (t) => {
+  const { readUsage, readTrail } = await import("../src/history.mjs");
+  const srv = await createMockServer(() => [
+    { content: "ok" }, { usage: { prompt_tokens: 900, completion_tokens: 5, total_tokens: 905 } },
+  ]);
+  t.after(() => srv.close());
+  const config = { baseUrl: srv.url, apiKey: "", model: "mock", systemPrompt: "s" };
+  const session = new Session("account-local", config);
+  const opts = { session, stdout() {}, stderr() {} };
+  await runHeadless(config, "first", opts);
+  await runHeadless({ ...config, maxRequestChars: 500 }, "local", opts);
+  assert.equal(process.exitCode, 1);
+  process.exitCode = 0;
+  const { report } = await readUsage(session.name);
+  const trail = await readTrail(session.name);
+  assert.equal(trail.complete, true);
+  assert.equal(report.totals.complete, true);
+  assert.equal(trail.tokens, 905);
+  assert.equal(trail.tokens, report.totals.total_tokens);
+  assert.equal(trail.turns[1].tokens, 0);
 });

@@ -133,7 +133,11 @@ function errorCode(responseText) {
 }
 
 function requestError(res, responseText) {
-  return new Error(`LLM request failed (${res.status}): ${responseText.slice(0, 500)}`);
+  const error = new Error(`LLM request failed (${res.status}): ${responseText.slice(0, 500)}`);
+  if ([400, 413, 422].includes(res.status) && errorCode(responseText) === "context_length_exceeded") {
+    error.contextExceeded = true;
+  }
+  return error;
 }
 
 async function request({ baseUrl, path, apiKey, model, body, signal, requestTimeoutMs, maxRetries, quotaRetries, quotaRetryDelayMs, onEvent }) {
@@ -363,6 +367,13 @@ export async function* streamModel(config, body, { signal, onEvent }) {
     if (report) yield {
       type: "usage_report", attemptId, usage: report, serviceTier: item.json.response?.service_tier,
     };
+    const failure = item.json.type === "response.failed" ? item.json.response?.error
+      : item.json.type === "error" ? item.json : item.json.error;
+    if (failure?.code === "context_length_exceeded") {
+      const error = new Error("Model context length exceeded");
+      error.contextExceeded = true;
+      throw error;
+    }
     const folded = adapter.fold(state, item.json);
     state = folded.state;
     yield* folded.events;

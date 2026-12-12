@@ -7,7 +7,7 @@
  * home each, so the TUI and headless mode can never drift apart. Recovery
  * warnings from damaged JSONL records travel with the reconstructed data.
  */
-import { rejectedLocally } from "../agent/usage.mjs";
+import { excludedPrompt } from "../agent/usage.mjs";
 
 export function sessionData(data) {
   const blocks = [];
@@ -16,7 +16,7 @@ export function sessionData(data) {
   for (const turn of data?.turns ?? []) {
     if (Array.isArray(turn.blocks)) blocks.push(...turn.blocks);
     // Older versions also persisted the intercepted input in turn.messages.
-    if (rejectedLocally(turn.blocks?.findLast((block) => block.kind === "timing"))) continue;
+    if (excludedPrompt(turn.blocks?.findLast((block) => block.kind === "timing"))) continue;
     if (Array.isArray(turn.messages)) {
       history.push(...turn.messages);
       if (turn.messages.length) turnSizes.push(turn.messages.length);

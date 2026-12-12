@@ -143,7 +143,7 @@ test("an interrupted turn records only the steps that reported usage", async (t)
 test("real last-request tokens trigger compaction before the next turn", async (t) => {
   const history = [];
   for (let i = 0; i < 10; i++) {
-    history.push({ role: "user", content: `q${i}` }, { role: "assistant", content: `a${i}`.repeat(40) });
+    history.push({ role: "user", content: `q${i}` }, { role: "assistant", content: `a${i}`.repeat(400) });
   }
   let lastBody = null;
   const ev = [];

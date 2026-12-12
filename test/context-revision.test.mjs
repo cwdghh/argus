@@ -8,8 +8,8 @@ import { deleteSession, loadSession, renameSession, Session } from "../src/sessi
 import { runTurn } from "../src/agent.mjs";
 import { createMockServer } from "./helpers/mock-llm.mjs";
 
-function pair(n) {
-  return [{ role: "user", content: `task ${n}` }, { role: "assistant", content: `reply ${n}` }];
+function pair(n, repeats = 1) {
+  return [{ role: "user", content: `task ${n}` }, { role: "assistant", content: `reply ${n}`.repeat(repeats) }];
 }
 
 test("context revisions stay bounded, lower trust, and stable between runs", () => {
@@ -157,7 +157,7 @@ test("agent saves a context revision before sending its bounded model request", 
   let request;
   const srv = await createMockServer((_index, body) => (request = body, [{ content: "ok" }]));
   t.after(() => srv.close());
-  const history = Array.from({ length: 10 }, (_, n) => pair(n)).flat();
+  const history = Array.from({ length: 10 }, (_, n) => pair(n, 100)).flat();
   const session = new Session("context-run", { model: "mock" });
   let runId;
   const result = await runTurn({ baseUrl: srv.url, apiKey: "", model: "mock", systemPrompt: "s" },
@@ -180,7 +180,7 @@ test("an abort during context publication stops before any model request", async
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const srv = await createMockServer(() => [{ content: "must not run" }]);
   t.after(() => srv.close());
-  const history = Array.from({ length: 10 }, (_, n) => pair(n)).flat();
+  const history = Array.from({ length: 10 }, (_, n) => pair(n, 100)).flat();
   const controller = new AbortController();
   let markStarted;
   const started = new Promise((resolve) => { markStarted = resolve; });
@@ -205,7 +205,7 @@ test("a context publication failure stops before any model request", async (t) =
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const srv = await createMockServer(() => [{ content: "must not run" }]);
   t.after(() => srv.close());
-  const history = Array.from({ length: 10 }, (_, n) => pair(n)).flat();
+  const history = Array.from({ length: 10 }, (_, n) => pair(n, 100)).flat();
   await assert.rejects(runTurn({ baseUrl: srv.url, apiKey: "", model: "mock", systemPrompt: "s" },
     history, "new", () => {}, {
       cwd: home, compactAtChars: 10, keepTurns: 2, historyTurnSizes: Array(10).fill(2),
@@ -227,7 +227,7 @@ test("an omitted early constraint remains available through the existing read to
   const history = [
     { role: "user", content: `${"background ".repeat(20)} ${constraint}` },
     { role: "assistant", content: "acknowledged" },
-    ...Array.from({ length: 9 }, (_, n) => pair(n)).flat(),
+    ...Array.from({ length: 9 }, (_, n) => pair(n, 100)).flat(),
   ];
   let retrievalSeen = false;
   const srv = await createMockServer((index, body) => {
@@ -308,7 +308,7 @@ test("a missing source artifact is reported through read without breaking the tu
   const history = [
     { role: "user", content: "PRESERVE_THE_BLUE_MARKER" },
     { role: "assistant", content: "acknowledged" },
-    ...Array.from({ length: 9 }, (_, n) => pair(n)).flat(),
+    ...Array.from({ length: 9 }, (_, n) => pair(n, 100)).flat(),
   ];
   const srv = await createMockServer((index, body) => {
     if (index === 0) {
@@ -370,4 +370,41 @@ test("named-session shell and spill artifacts are removed with the session", asy
   await deleteSession("shell-artifacts");
   assert.equal(existsSync(tool.artifact.stdout), false);
   assert.equal(existsSync(tool.fullPath), false);
+});
+
+test("avoid publishing a larger digest or an unusable first request", async (t) => {
+  const requests = [];
+  const srv = await createMockServer((i, body) => { requests.push(body); return [{ content: "ok" }]; });
+  t.after(() => srv.close());
+  const history = [pair(1), pair(2), pair(3)].flat();
+  const config = { baseUrl: srv.url, apiKey: "", model: "mock", systemPrompt: "s", contextCache: true };
+  const opts = { compactAtTokens: 900, lastTokens: 1000, keepTurns: 2,
+    contextArtifactPath: () => "/this/is/the/anticipated/file",
+    onContextRevision() { assert.fail("must not publish a rejected projection"); } };
+  const run = await runTurn(config, history, "fourth", () => {}, opts);
+  assert.equal(run.outcome, "completed");
+  assert.equal(run.contextRevision, null);
+  assert.match(JSON.stringify(requests[0]), /task 1/);
+  const long = [pair(1, 1000), pair(2), pair(3)].flat();
+  const stopped = await runTurn(config, long, "too large", () => {}, { ...opts, maxRequestChars: 500 });
+  assert.equal(stopped.reason, "request_size_limit");
+  assert.equal(srv.calls(), 1);
+  const fallback = await runTurn(config, long, "wire fallback", () => {}, {
+    ...opts, lastTokens: 5, maxRequestChars: JSON.stringify(requests[0]).length + 1000, onContextRevision: undefined,
+  });
+  assert.equal(fallback.outcome, "completed");
+  assert.match(JSON.stringify(requests[1]), /context digest/);
+  assert.match(JSON.stringify(requests[1]), /task 2/);
+});
+
+test("provider context rejection after a tool keeps its observed result", async (t) => {
+  const srv = await createMockServer((i) => i === 0
+    ? [{ tool_calls: [{ index: 0, id: "r", function: { name: "read", arguments: '{"path":"package.json"}' } }] }]
+    : { status: 400, body: { error: { code: "context_length_exceeded" } } });
+  t.after(() => srv.close());
+  const result = await runTurn({ baseUrl: srv.url, apiKey: "", model: "mock", systemPrompt: "s" }, [], "inspect");
+  assert.equal(result.reason, "model_error");
+  assert.equal(result.messages.at(-1).role, "tool");
+  assert.equal(result.toolAttempts.length, 1);
+  assert.equal(srv.calls(), 2);
 });

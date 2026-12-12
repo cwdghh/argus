@@ -1,5 +1,6 @@
 /** A compact record of observed actions. No arguments, raw outputs or reasoning. */
 import { isAbsolute, relative, sep } from "node:path";
+import { turnTotals } from "./agent/usage.mjs";
 import { checksPassed } from "./agent/evidence.mjs";
 import { formatDuration } from "./format.mjs";
 
@@ -18,7 +19,7 @@ export function turnReview(turn, { session = null, model = null, answer = "" } =
     checks, files: evidence?.files ?? null,
     initiallyDirty: evidence?.initial?.dirty ?? null,
     tools: actions ? { calls: actions.length, errors: actions.filter((call) => call.resultError).length } : null,
-    usage: turn.requestUsage?.totals ?? null, durationMs: turn.durationMs ?? null, answer,
+    usage: turnTotals(turn), durationMs: turn.durationMs ?? null, answer,
   };
 }
 

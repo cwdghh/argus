@@ -238,9 +238,13 @@ An active turn can grow further. This setting does not increase the model’s
 window or cap spending. The character fallback and serialized request guard
 count characters, which vary widely per token across languages.
 
-If the local size guard rejects the very first request, its prompt stays
-in the local transcript and is excluded from later requests. Press ↑ in
-the same interactive session to shorten and resubmit it.
+The summary is used only when it shrinks the serialized request and fits
+the safety limit. A local stop before sending costs zero tokens. A provider
+can also reject an oversized first request. If the provider explicitly
+reports a context length error before producing output, argus counts the
+attempt and preserves the previous conversation. In either case, press ↑
+to edit the rejected prompt. It stays out of later requests. Pending
+corrections and the original continuation decision survive a rejected retry.
 
 Set `ARGUS_COMPACT_TOKENS` for a smaller model or to compact earlier.
 [Astra pricing](https://developers.openai.com/api/docs/models/gpt-6.3-astra)

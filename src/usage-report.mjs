@@ -1,5 +1,5 @@
 /** Numeric projections only. A session may combine models, missing replies and retries. */
-import { consistentUsage, count, rejectedLocally, totalReportedUsage } from "./agent/usage.mjs";
+import { consistentUsage, count, rejectedLocally, totalReportedUsage, turnTotals } from "./agent/usage.mjs";
 import { ASTRA_STANDARD, priceAttempt } from "./astra.mjs";
 
 function referenceCost(attempts, complete) {
@@ -40,7 +40,8 @@ export function usageSummary(turns, { damaged = false, number = null } = {}) {
     }
     for (const entry of entries) attempts.push(entry);
   }
-  const totals = totalReportedUsage(attempts);
+  const totals = unsent && !attempts.length && !unknownTurns
+    ? turnTotals(turns[0]) : totalReportedUsage(attempts);
   const reconciled = attempts.filter((entry) => consistentUsage(entry?.usage)).length;
   if (unknownTurns || damaged) totals.complete = false;
   const knownReads = totals.complete && attempts.every((entry) => count(entry.usage.cached_tokens) != null);

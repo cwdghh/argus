@@ -12,7 +12,7 @@
  * its history first) and the working directory is persisted there — even when
  * the turn errors, so the error block is preserved.
  */
-import { lastContextUsage, rejectedLocally } from "./agent/usage.mjs";
+import { lastContextUsage, excludedPrompt } from "./agent/usage.mjs";
 import { runRecordedTurn, continuationPrompt, continuationTarget } from "./turn.mjs";
 import { checkProject, loadSession, sessionData } from "./session/index.mjs";
 import { formatDuration, summarize, toolLabel } from "./format.mjs";
@@ -113,7 +113,7 @@ async function runHeadlessOnce(config, prompt, {
   for (const block of notices) {
     writeErr((block.kind === "error" ? "error: " + block.text : block.summary) + "\n");
   }
-  if (session && !rejectedLocally(timing) && ["limited", "interrupted"].includes(result.outcome)) {
+  if (session && !excludedPrompt(timing) && ["limited", "interrupted"].includes(result.outcome)) {
     writeErr(`Resume with --continue --session ${session.name}` +
       (verifyCommands?.length ? " and repeat --verify for checks you still require" : "") + "\n");
   }
