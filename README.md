@@ -97,7 +97,14 @@ from 1 to 9, or press Ctrl+T twice to jump to the next tab. In the picker,
 - `/new` and `/resume` replace the current conversation. Use a distinct name
   per task. If another terminal committed first, use `/resume <name>`.
   For a rejected request in the same folder, review the restored draft and
-  queued checks before sending it.
+  queued checks before sending it. If the saved conversation is no longer
+  available, `/new <unused-name>` can carry that unsent draft into a fresh
+  conversation in the same folder.
+
+When a switch and more typing arrive together, review the held draft
+before sending it. If the destination already has a draft or is waiting
+for approval, use ↑ to recall the extra text after leaving that state.
+Ctrl+C on an idle draft clears it and ↑ brings it back.
 
 Concurrent turns share the launch provider and can incur concurrent charges.
 Use separate checkouts for concurrent changes to the same project. Tabs
@@ -227,8 +234,8 @@ independent of the checkout, build the archive in an empty directory and
 install the resulting file on the destination machine.
 
 ```bash
-npm run bundle -- ../argus-dist
-npm install --global --offline --ignore-scripts ../argus-dist/argus-minimal-agent-*.tgz
+npm run bundle -- ./dist
+npm install --global --offline --ignore-scripts ./dist/argus-minimal-agent-*.tgz
 argus --version
 ```
 

@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 
+# Local installation archives
+/dist/
+
 # Dependencies
 node_modules/
 

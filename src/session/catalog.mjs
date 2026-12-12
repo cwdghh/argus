@@ -1,4 +1,5 @@
 /** Saved-session discovery and explicit housekeeping operations. */
+import { prefix } from "../graphemes.mjs";
 import { readdir, stat, rm, access, rename, open } from "node:fs/promises";
 import { join, basename } from "node:path";
 import { contextDir, ensureDir, nameError, sanitizeName, sessionFilePath, sessionsDir } from "./paths.mjs";
@@ -44,7 +45,7 @@ export async function sessionSummaries(limit = 20) {
         loaded = await loadSession(item.name, {
           projectTurn: (turn) => {
             const message = turn.messages?.find((m) => m.role === "user");
-            return String(message?.content ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+            return prefix(String(message?.content ?? "").replace(/\s+/g, " ").trim(), 200);
           },
         });
       } catch (err) {

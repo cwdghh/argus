@@ -116,6 +116,7 @@ async function main() {
   const sessionNames = (await listSessions()).map((s) => s.name);
 
   function createTab(initial, cwd) {
+    requireDirectory(cwd);
     return new MinimalTui(initial.model && !model ? { ...config, model: initial.model } : { ...config }, {
       defaultModel: config.model,
       sessionName: initial.sessionName,
@@ -170,7 +171,6 @@ async function main() {
     const saved = await sessionState(name, config);
     const destination = requested ?? (readOnly ? target : saved.savedCwd ?? current);
     if (requested || readOnly) checkProject(destination, saved.savedCwd);
-    if (!statSync(destination).isDirectory()) throw new Error("Missing project folder.");
     return createTab(saved, destination);
   });
   for (const name of options.open?.slice(1) ?? []) {
@@ -182,10 +182,18 @@ async function main() {
   tui.start();
 }
 
+function requireDirectory(path) {
+  if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
+    throw new Error("Project folder unavailable: " + path + ". Inspect history with --trail or --review.");
+  }
+}
+
 async function savedSession(name, config) {
   const loaded = await loadSession(name);
   if (!loaded) throw new Error("session not found: " + name);
-  return sessionState(name, config, loaded);
+  const saved = await sessionState(name, config, loaded);
+  requireDirectory(saved.cwd);
+  return saved;
 }
 
 async function sessionState(name, config, loaded = null) {

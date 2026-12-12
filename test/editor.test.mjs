@@ -143,3 +143,13 @@ test("editing never splits a composed character, including on vertical jumps", (
     assert.equal(e.buffer, "中\n中");
   }
 });
+
+test("inserting a joiner cannot leave the caret inside a new cluster", () => {
+  const e = new Editor();
+  e.insert("👩💻");
+  e.cursor = 2;
+  e.insert("\u200d");
+  assert.equal(e.cursor, e.buffer.length);
+  e.backspace();
+  assert.equal(e.buffer, "");
+});

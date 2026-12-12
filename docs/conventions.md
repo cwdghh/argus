@@ -84,6 +84,10 @@ version does not establish that the CI matrix passed. Live provider evals
 - Use UTF-16 offsets only for slicing. Move and split at grapheme boundaries,
   then budget terminal cells with the shared renderer. Exercise Chinese,
   combined characters, pasted text and narrow windows for visual changes.
+- When changing focus, session identity or terminal input, send the switch,
+  text and Return in a single batch and in split writes. Check the provider
+  requests, both saved histories and the active draft. Exercise pending
+  approvals, moved directories and stale writers when affected.
 - For an iteration with independent review, hand off an immutable revision
   and an isolated home. Have a fresh reviewer try the CLI before reading the
   implementation. Record reproducible failures, the fix or remaining limit

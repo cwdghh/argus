@@ -10,6 +10,7 @@
  * (assistant / result / error blocks). Long-running handlers wrap work in
  * `tui.withLocalTask` so the footer shows a live "working" phase.
  */
+import { prefix } from "../graphemes.mjs";
 import { formatChars, formatDuration, formatTokens, toolLabel } from "../format.mjs";
 import { contextUsage } from "./frames.mjs";
 import { handleSteeringInput } from "./steering.mjs";
@@ -65,7 +66,7 @@ export const KEY_HELP = `## Keyboard shortcuts
 ### Control Argus
 
 - Esc — abort the active turn
-- Ctrl-C — abort; press again to force quit (or quit immediately when idle)
+- Ctrl-C — abort a turn, clear a draft or quit when empty and idle
 - Ctrl-D — delete under the cursor, or quit when idle and the prompt is empty
 - Ctrl-L — clear and redraw the screen
 - Ctrl-T — switch conversations, including during a running task
@@ -247,7 +248,7 @@ export const COMMANDS = [
             const project = item.cwd ? " · " + item.cwd : "";
             const size = item.size != null ? ` · ${formatChars(item.size)}B` : "";
             const prompt = item.lastPrompt
-              ? ` — ${item.lastPrompt.replace(/`/g, "'").slice(0, 80)}${item.lastPrompt.length > 80 ? "…" : ""}`
+              ? ` — ${prefix(item.lastPrompt.replace(/`/g, "'"), 80)}${item.lastPrompt.length > 80 ? "…" : ""}`
               : "";
             return `${active} \`${item.name}\` — ${item.turns} turn${item.turns === 1 ? "" : "s"}, ${date}${project}${size}${prompt}`;
           });
@@ -296,7 +297,7 @@ export const COMMANDS = [
     },
   },
   {
-    name: "/resume",
+    name: "/resume", changesSession: true,
     args: "<name>",
     description: "switch to a saved session",
     async run(tui, args) {
@@ -306,13 +307,14 @@ export const COMMANDS = [
         tui.pushBlock({ kind: "error", text: "session switching is unavailable in this frontend" });
       } else if (args[0] !== tui.sessionName && tui.tabs?.find(args[0])) {
         tui.tabs.focus(tui.tabs.find(args[0]));
-      } else if (args[0] === tui.sessionName && !tui.recoveryRequired) {
-        tui.pushBlock({ kind: "result", ok: true, summary: `already in session ${tui.sessionName}` });
       } else {
         await tui.withLocalTask(async () => {
           const open = await tui.tabs?.matching(args[0]);
           if (open && open !== tui) return tui.tabs.focus(open);
           const next = await tui.resumeSession(args[0]);
+          if (tui.unsent && (next.sessionName !== tui.sessionName || next.cwd !== tui.cwd)) {
+            throw new Error("Unsent draft belongs to " + tui.cwd + ". Use /open to keep it separate.");
+          }
           tui.applySession(next, `resumed session ${next.sessionName}`);
           tui.refreshSessionNames();
         });
@@ -353,7 +355,7 @@ export const COMMANDS = [
     },
   },
   {
-    name: "/new",
+    name: "/new", changesSession: true,
     args: "[<name>]",
     description: "start a fresh session (optionally named)",
     async run(tui, args) {
@@ -365,7 +367,7 @@ export const COMMANDS = [
       try {
         if (name && tui.tabs?.find(name)) throw new Error("This session is open. Use Ctrl+T.");
         const next = await tui.newSession(name, tui.cwd);
-        tui.applySession({ ...next, blocks: [], history: [] }, `started session ${next.sessionName}`);
+        tui.applySession({ ...next, blocks: [], history: [] }, `started session ${next.sessionName}`, { carryUnsent: true });
         tui.refreshSessionNames();
       } catch (err) {
         tui.pushBlock({ kind: "error", text: err.message });

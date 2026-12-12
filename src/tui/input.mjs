@@ -1,6 +1,6 @@
 /** Terminal input decoding and actions, operating on the explicit TUI state. */
 import { decodeEscape } from "./keys.mjs";
-import { previousCharIndex, nextCharIndex, previousWordIndex } from "./renderers.mjs";
+import { previousCharIndex, nextCharIndex, previousWordIndex } from "../graphemes.mjs";
 
 // Pastes beyond either bound render the submitted user block as `[pasted N …]`
 // instead of flooding the transcript; the full text still persists and is what
@@ -79,7 +79,12 @@ export function tryEscape(tui) {
   return true;
 }
 
+function holdInput(tui, text) {
+  tui.transition.text += text.replace(/\r\n?/g, "\n").replace(/[\x00-\x09\x0b-\x1f\x7f]/g, "");
+}
+
 export function insertText(tui, text) {
+  if (tui.transition) return holdInput(tui, text);
   if (tui.tabs?.loading || (tui.tabs && tui.tabs.active !== tui)) return;
   // A PTY can batch Ctrl+T, a digit and Return in one read. Consume only
   // picker keys after Ctrl+T. Never submit or approve in either tab as a
@@ -110,7 +115,10 @@ export function insertText(tui, text) {
     }
     return tui.confirmKey(text);
   }
+  let offset = 0;
   for (const ch of text) {
+    if (tui.transition) return holdInput(tui, text.slice(offset));
+    offset += ch.length;
     const cp = ch.codePointAt(0);
     if (cp < 32 || cp === 127) {
       if (cp === 1) tui.editor.cursor = 0; // Ctrl-A
@@ -151,6 +159,7 @@ export function confirmKey(tui, text) {
 }
 
 export function pasteLiteral(tui, text) {
+  if (tui.transition) return holdInput(tui, text);
   if (tui.tabs && (tui.tabs.loading || tui.tabs.selected != null || tui.tabs.active !== tui)) return;
   if (tui.pendingConfirm) {
     if (text.startsWith("/steer ")) {
@@ -182,6 +191,7 @@ export function userPromptText(text, pasteMeta) {
 }
 
 export function runAction(tui, action) {
+  if (tui.transition) return;
   if (tui.tabs?.loading || (tui.tabs && tui.tabs.active !== tui)) return;
   if (tui.tabs?.selected != null) return tui.tabs.key(action.type);
   if (tui.stopped) return;

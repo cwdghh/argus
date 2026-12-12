@@ -3,17 +3,7 @@ import { realpath, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { homedir } from "node:os";
 import { nameError, newSessionName, sameSession } from "../session/index.mjs";
-import { theme } from "../theme.mjs";
-import { dispWidth, styleText, truncateEnd, truncateMiddle } from "./renderers.mjs";
-
-function status(tab) {
-  if (tab.pendingConfirm) return "approve?";
-  if (tab.mode !== "idle") return tab.mode;
-  if (tab.recoveryRequired) return "recover";
-  if (tab.editor.buffer) return "draft";
-  if (tab.unread) return tab.unread;
-  return "idle";
-}
+import { tabStatus, tabFrame } from "./tab-frame.mjs";
 
 async function targetDirectory(source, path) {
   if (!path) return null;
@@ -91,6 +81,7 @@ export class TerminalTabs {
 
   close(tab) {
     if (this.items.length === 1) throw new Error("Use /exit to leave the last tab.");
+    if (tab.unsent) throw new Error("Reload the unsent draft first with /resume " + tab.sessionName);
     if (tab.mode !== "idle" || this.loading) throw new Error("Wait for this tab to finish or stop it with Esc.");
     const index = this.items.indexOf(tab);
     this.items.splice(index, 1);
@@ -99,8 +90,10 @@ export class TerminalTabs {
 
   exitBlocker() {
     if (this.loading) return "Opening a tab. Try again shortly.";
-    const busy = this.items.find((t) => t !== this.active && (t.mode !== "idle" || t.editor.buffer));
-    if (busy) return "Tab " + busy.sessionName + " has work or a draft. Ctrl+T to switch, /close to close this tab.";
+    const busy = this.items.find((t) => t.unsent || (t !== this.active &&
+      (t.mode !== "idle" || t.editor.buffer || t.checkCommands.length || t.verifyCommands.length)));
+    if (busy) return busy.unsent ? "Unsent draft. Switch to " + busy.sessionName + " and /resume " + busy.sessionName
+      : "Tab " + busy.sessionName + " has work or a draft. Ctrl+T to switch, /close to close this tab.";
     return null;
   }
 
@@ -127,7 +120,8 @@ export class TerminalTabs {
 
   /** Only repaint the foreground when a background status actually changes. */
   tick() {
-    const signature = this.items.map((t) => status(t) + ":" + t.sessionName).join("|");
+    const clock = this.selected == null ? "" : Math.floor(this.active.now() / 1000);
+    const signature = clock + this.items.map((t) => tabStatus(t) + ":" + t.sessionName).join("|");
     if (signature !== this.signature) this.active.dirtyRendered = true;
     this.signature = signature;
   }
@@ -137,48 +131,27 @@ export class TerminalTabs {
     const prefix = count > 1 ? (this.items.indexOf(this.active) + 1) + "/" + count + " " : "";
     const others = this.items.filter((t) => t !== this.active);
     const alert = others.some((t) => t.pendingConfirm) ? "approval"
-      : others.some((t) => t.recoveryRequired || t.unread === "failed") ? "error"
+      : others.some((t) => t.recoveryRequired || ["failed", "unverified"].includes(t.unread)) ? "error"
       : others.some((t) => t.unread) ? "updated"
       : others.some((t) => t.mode !== "idle") ? "running" : "";
     return prefix + (alert ? alert + " " : "") + "Ctrl+T";
   }
 
   frame(width, height) {
-    const rows = new Array(height).fill("");
-    const label = (text, fg) => styleText(truncateEnd(text, width), { fg, bold: true });
-    rows[0] = label("◉ Conversations  ·  " + this.items.length + " open", theme.accent);
-    const count = Math.max(1, height - 3);
-    const start = Math.max(0, Math.min(this.selected - Math.floor(count / 2), this.items.length - count));
-    for (let i = start; i < Math.min(this.items.length, start + count); i++) {
-      const tab = this.items[i];
-      const selected = i === this.selected;
-      const prefix = (selected ? "▸ " : "  ") + (i + 1) + (tab === this.active ? "* " : "  ");
-      const phase = status(tab);
-      const free = Math.max(0, width - dispWidth(prefix + phase) - 2);
-      const name = truncateMiddle(tab.sessionName, width >= 40 ? Math.floor(free / 2) : free);
-      const where = truncateMiddle(tab.cwd, free - dispWidth(name) - 2);
-      const text = prefix + name + (where ? "  " + where : "");
-      const gap = " ".repeat(Math.max(1, width - dispWidth(text + phase)));
-      const fg = tab.pendingConfirm || tab.recoveryRequired ? theme.warning : selected ? theme.accent : theme.text;
-      if (height > 1) rows[1 + i - start] = styleText(truncateEnd(text + gap + phase, width),
-        { fg, bold: selected, bg: selected ? theme.highlight : null });
-    }
-    if (height > 3) rows[height - 2] = label(truncateMiddle(this.items[this.selected].cwd, width), theme.dim);
-    if (height > 2) rows[height - 1] = label("↑↓ Enter switch · n new · Esc back · /open <name> [folder]", theme.accent);
-    return { rows, editorHeight: 1, inputRow: Math.min(height - 1, this.selected - start + 1), inputCol: 0 };
+    return tabFrame(this, width, height);
   }
 }
 
 export const tabCommands = [
   {
-    name: "/open", args: "[name] [folder]", description: "open a separate conversation or project",
+    name: "/open", changesSession: true, args: "[name] [folder]", description: "open a separate conversation or project",
     async run(tui, args, raw) {
       const path = raw.slice(args[0]?.length ?? 0).trim();
       await tui.tabs.open(tui, args[0], path);
     },
   },
-  { name: "/tabs", description: "switch conversations (Ctrl+T)", run: (tui) => tui.tabs.picker() },
-  { name: "/close", description: "close this idle tab without deleting its session", run: (tui) => tui.tabs.close(tui) },
+  { name: "/tabs", changesSession: true, description: "switch conversations (Ctrl+T)", run: (tui) => tui.tabs.picker() },
+  { name: "/close", changesSession: true, description: "close this idle tab without deleting its session", run: (tui) => tui.tabs.close(tui) },
 ].map((command) => ({
   ...command,
   async run(tui, ...args) {

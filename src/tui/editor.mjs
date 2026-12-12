@@ -8,7 +8,8 @@
  * (`rows`, `caretPos`, `view`) share the same UTF-8-aware width math as the
  * transcript via `renderers.mjs`.
  */
-import { graphemes, wrap, charWidth, dispWidth, previousCharIndex, nextCharIndex } from "./renderers.mjs";
+import { wrap, charWidth, dispWidth } from "./renderers.mjs";
+import { graphemes, previousCharIndex, nextCharIndex } from "../graphemes.mjs";
 
 export class Editor {
   constructor() {
@@ -73,6 +74,10 @@ export class Editor {
   insert(text) {
     this.buffer = this.buffer.slice(0, this.cursor) + text + this.buffer.slice(this.cursor);
     this.cursor += text.length;
+    // Inserting a joiner between existing characters can erase a caret stop.
+    if (this.cursor && this.cursor < this.buffer.length) {
+      this.cursor = nextCharIndex(this.buffer, this.cursor - 1);
+    }
   }
 
   insertNewline() {

@@ -258,9 +258,37 @@ export class MinimalTui {
     if (!command) {
       this.pushBlock({ kind: "error", text: `unknown command: ${name} (try /help)` });
     } else {
-      await command.run(this, args, text.trim().slice(name.length).trim());
+      const run = () => command.run(this, args, text.trim().slice(name.length).trim());
+      if (command.changesSession) await this.changeSession(run);
+      else await run();
     }
     this.dirtyRendered = true;
+  }
+
+  /** A command and the next input can arrive in one terminal read. Keep
+   * typeahead separate until the destination owns its history and writer. */
+  async changeSession(run) {
+    if (this.transition) return;
+    const transition = { text: "" };
+    this.transition = transition;
+    try {
+      await run();
+    } finally {
+      this.transition = null;
+      const target = this.tabs?.active ?? this;
+      const text = transition.text.replace(/[\r\n]+$/, "");
+      if (text) {
+        if (target.editor.buffer || target.pendingConfirm || target.tabs?.selected != null) {
+          target.editor.history.push(text);
+          target.tabError = "Input held in prompt history. Review before sending.";
+        } else {
+          target.pasteLiteral(text);
+          target.tabError = "Draft held during switch. Enter to send.";
+        }
+      }
+      if (target.tabs) target.tabs.awaitingPaint = true;
+      target.dirtyRendered = true;
+    }
   }
 
   async withLocalTask(task) {
@@ -279,8 +307,9 @@ export class MinimalTui {
     }
   }
 
-  applySession(next, summary) {
-    const retry = next.sessionName === this.sessionName && next.cwd === this.cwd ? this.unsent : null;
+  applySession(next, summary, { carryUnsent = false } = {}) {
+    const reloading = (next.sessionName === this.sessionName || (carryUnsent && this.unsent)) && next.cwd === this.cwd;
+    const retry = reloading ? this.unsent : null;
     this.unsent = null;
     this.sessionName = next.sessionName;
     this.session = next.session;
@@ -294,8 +323,8 @@ export class MinimalTui {
     this.nextContinuationParent = null;
     this.steeringQueue = next.pendingSteering ?? [];
     this.activeRunId = null;
-    this.checkCommands = retry?.checks ?? [];
-    this.verifyCommands = retry?.verify ?? [];
+    this.checkCommands = reloading ? [...new Set([...(retry?.checks ?? []), ...this.checkCommands])] : [];
+    this.verifyCommands = reloading ? [...new Set([...(retry?.verify ?? []), ...this.verifyCommands])] : [];
     this.blocks = [...(next.blocks ?? []), { kind: "result", ok: true, summary }];
     this._renderStamp++;
     this.lastTurnDurationMs = [...(next.blocks ?? [])].reverse().find((block) => block.kind === "timing")?.durationMs ?? null;
@@ -445,7 +474,17 @@ export class MinimalTui {
   }
 
   handleCtrlC() {
-    if (this.mode === "idle") return this.stop();
+    if (this.mode === "idle") {
+      if (!this.editor.buffer) return this.stop();
+      this.editor.history.push(this.editor.buffer);
+      this.editor.historyIndex = -1;
+      this.editor.buffer = "";
+      this.editor.cursor = 0;
+      this.suggestion = null;
+      this.tabError = "Draft cleared. Up to restore.";
+      this.dirtyRendered = true;
+      return;
+    }
     // A local-command confirmation has no model turn or AbortController to
     // cancel. Treat Ctrl-C like "no" and leave the TUI usable; otherwise the
     // stale `aborting` flag would make the next Ctrl-C force-quit.

@@ -7,6 +7,8 @@
  * string out, no state.
  */
 
+import { prefix as textPrefix, suffix as textSuffix } from "./graphemes.mjs";
+
 /**
  * A compact human duration, e.g. "3.2s", "1m 05s", "2h 30m". Sub-100ms
  * durations render as "<0.1s" so live feedback never shows a bare "0s".
@@ -63,12 +65,12 @@ export function summarize(result) {
   }
   if (result.stdout != null) {
     const first = String(result.stdout).trim().split("\n")[0];
-    return (first ? `stdout: ${first.slice(0, 80)}${first.length > 80 ? "…" : ""}` : "ok (no output)") + suffix;
+    return (first ? `stdout: ${textPrefix(first, 80)}${first.length > 80 ? "…" : ""}` : "ok (no output)") + suffix;
   }
   const readText = result.numberedText ?? result.content;
   if (readText != null) {
     const c = String(readText).trim();
-    return (c ? `${c.split("\n")[0].slice(0, 80)}${c.length > 80 ? "…" : ""}` : "ok") + suffix;
+    return (c ? `${textPrefix(c.split("\n")[0], 80)}${c.length > 80 ? "…" : ""}` : "ok") + suffix;
   }
   if (result.ok) {
     const extra = Object.entries(result)
@@ -77,7 +79,7 @@ export function summarize(result) {
       .join(", ");
     return extra ? `${extra} — ok` : "ok";
   }
-  return JSON.stringify(result).slice(0, 80) + suffix;
+  return textPrefix(JSON.stringify(result), 80) + suffix;
 }
 
 /** "… N more lines" (or "… (truncated)") when a result was paged or cut. */
@@ -109,7 +111,7 @@ export function toolLabel(name, args = {}) {
   const primary = name === "bash" || name === "sh" ? command : file;
   if (typeof primary === "string" && primary.trim()) {
     const trimmed = primary.trim();
-    parts.push(`→ ${trimmed.length > TOOL_LABEL_MAX ? `${trimmed.slice(0, TOOL_LABEL_MAX - 1)}…` : trimmed}`);
+    parts.push(`→ ${trimmed.length > TOOL_LABEL_MAX ? `${textPrefix(trimmed, TOOL_LABEL_MAX - 1)}…` : trimmed}`);
   }
   const contents = [];
   for (const key of CONTENT_KEYS) {
@@ -142,7 +144,7 @@ export function previewResult(result, { maxLines = PREVIEW_MAX_LINES, maxChars =
     const lines = result.preview.split("\n");
     const tail = lines.slice(-maxLines).join("\n");
     const prefix = lines.length > maxLines || tail.length > maxChars ? "…\n" : "";
-    return prefix + tail.slice(-(maxChars - prefix.length));
+    return prefix + textSuffix(tail, maxChars - prefix.length);
   }
   const errorOutput = result.error
     ? [
@@ -180,7 +182,7 @@ export function previewResult(result, { maxLines = PREVIEW_MAX_LINES, maxChars =
     out += "\n… (truncated)";
   }
   if (out.length > maxChars) {
-    out = out.slice(0, maxChars - 8);
+    out = textPrefix(out, maxChars - 8);
     const at = out.lastIndexOf("\n");
     out = (at > 0 ? out.slice(0, at) : out) + "\n…";
   }

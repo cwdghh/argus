@@ -8,6 +8,26 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.4.1 · Guard project switches and qualify the installed CLI
+
+- An independent installation trial of 0.4.0 found that input sent in the same
+  batch as a switch could go to the old session. It also reproduced a stale
+  draft lost on exit and reopening a moved project. Held input across all five
+  switch paths, guarded recovery, allowed same-name refresh and checked saved
+  directories. Separated the tab layout and shared grapheme-safe excerpt cuts.
+- `npm run verify` passed 486 tests and an offline installation check.
+  Replayed /new, /open, /resume, /tabs and /close with batched Chinese input
+  and Return in tmux. Neither original session gained a turn. The overview
+  was checked at 35 sizes. The 0.4.0 GitHub matrix passed.
+- Installed the private archive in a disposable prefix. Two simultaneous paid
+  Astra Responses tasks (low effort, nine-step cap each) fixed different
+  `calc.mjs` files in synthetic projects, each with a failing baseline,
+  existing comments and an untracked file. Both read three files, made one
+  edit, passed the exact designated command and preserved the comments,
+  tests, instructions and untracked file. Independently reran both tests,
+  checked both current reviews and reopened the tabs in reverse order.
+  Reported 8,207 and 8,417 tokens. These were small fixtures, not a benchmark.
+
 #### 2026-12-13 — ✅ 0.4.0 · Reopen projects and verify an installable archive
 
 - Independent 0.3.0 trial reproduced a batched shortcut sending a draft,

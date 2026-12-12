@@ -1,4 +1,5 @@
 /** User-facing Git views. Never send the local diff to the model. */
+import { prefix } from "../graphemes.mjs";
 import { execFile } from "node:child_process";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
@@ -20,7 +21,7 @@ export async function gitBadge(cwd) {
 }
 
 function preview(text) {
-  const lines = text.slice(0, 16000).split("\n");
+  const lines = prefix(text, 16000).split("\n");
   if (text.length <= 16000 && lines.length <= 160) return text;
   return lines.slice(0, 160).join("\n") + "\n… Partial preview. Narrow with /diff <path> or inspect with git diff.";
 }
@@ -47,6 +48,6 @@ export async function workspaceDiff(cwd, path = "") {
       throw new Error("Git output exceeds 1 MiB. Narrow with /diff <path>.");
     }
     if (err.code === "ENOENT") throw new Error("Git or the current directory is unavailable.");
-    throw new Error(err.stderr?.trim().slice(0, 320) || "Cannot inspect changes. Check git status in this folder.");
+    throw new Error(prefix(err.stderr?.trim() ?? "", 320) || "Cannot inspect changes. Check git status in this folder.");
   }
 }

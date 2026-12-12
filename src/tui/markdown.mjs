@@ -13,9 +13,9 @@ import {
   stripAnsi,
   dispWidth,
   charWidth,
-  graphemes,
   wrap,
 } from "./renderers.mjs";
+import { graphemes } from "../graphemes.mjs";
 import { theme } from "../theme.mjs";
 // ---------------------------------------------------------------------------
 // Markdown: inline tokenisation (streaming-tolerant, nested)

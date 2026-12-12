@@ -29,11 +29,12 @@ Paths are relative to the repository root.
 | `src/headless.mjs` | One-shot CLI mode (no TUI) |
 | `src/review.mjs`, `src/history.mjs` | Single-turn summaries, numbered trails and current verification |
 | `src/agent/workspace.mjs` | Bounded asynchronous Git fingerprints and comparison |
-| `src/tui/tabs.mjs` | Open conversations, focus, project selection and the live switcher |
+| `src/tui/tabs.mjs`, `src/tui/tab-frame.mjs` | Open conversations, focus, project selection and the live switcher |
 | `src/tui/review.mjs` | Local trail, turn review and diff commands |
 | `src/tui/git.mjs` | Local Git status badge and bounded diff preview |
 | `src/tui.mjs` + `src/tui/*.mjs` | Terminal controller, input, editor, keys, suggestions, commands and lifecycle |
 | `src/tui/transcript.mjs`, `src/tui/welcome.mjs` | Interactive history, folded results and empty-session hints |
+| `src/graphemes.mjs` | Grapheme boundaries and length-bounded display excerpts |
 | `src/format.mjs` | Neutral value formatting (durations, tokens, result summaries) |
 | `src/transcript.mjs` | Shared transcript block folding (used by TUI + headless) |
 | `src/theme.mjs` | Colors / styling tokens |
@@ -161,7 +162,10 @@ The interactive CLI shares a terminal clock and input stream among
 `TerminalTabs`. Each tab owns a `MinimalTui` with its own editor, model
 selection, working directory, history, pending approval and cancellation.
 Only the foreground controller paints or accepts keys. Background turns
-continue through their own run coordinator. SIGTERM cancels the group.
+continue through their own run coordinator. Session-changing commands hold
+typeahead until the target owns its writer, editor and history. Extra input
+can become a draft or a recall entry, never an automatic submission.
+SIGTERM cancels the group.
 
 `MinimalTui` owns conversation state and wires components together:
 
@@ -198,7 +202,8 @@ for task execution, saved reviews and current verification.
 
 The CLI reads configuration at launch and resolves an explicit `--cwd` once.
 The frontends pass the starting directory to the coordinator without changing
-process cwd. A new TUI session starts there again. Switching saved sessions
+process cwd. New conversations inherit the current tab directory unless
+an explicit folder was selected. Switching saved sessions
 can restore the saved cwd, except in read-only mode where the root stays fixed.
 Piped text is consumed only with `--stdin` before starting a turn.
 

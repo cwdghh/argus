@@ -108,3 +108,13 @@ test("previewResult: errors and non-text results degrade cleanly", () => {
     "… result exceeded the tool-result limit (4.0M chars)"
   );
 });
+
+test("preview budgets cannot cut a surrogate pair or joined emoji", () => {
+  const emoji = "👩🏽‍💻";
+  const result = toolLabel("read", { path: "a".repeat(58) + emoji + ".md" });
+  assert.equal(result, "read → " + "a".repeat(58) + "…");
+  assert.equal(summarize({ content: "中".repeat(79) + emoji }), "中".repeat(79) + "…");
+  const tail = previewResult({ truncated: true, termination: "completed", preview: "path:" + emoji + "结果" },
+    { maxChars: 6 });
+  assert.equal(tail, "…\n结果");
+});

@@ -1,4 +1,6 @@
 /** TUI turn lifecycle: agent events, visible timing, and session persistence. */
+import { suffix } from "../graphemes.mjs";
+import { checksPassed } from "../agent/evidence.mjs";
 import { runRecordedTurn } from "../turn.mjs";
 import { handleSteeringInput } from "./steering.mjs";
 
@@ -22,7 +24,7 @@ function trackActivity(tui, ev, toolStarted) {
     tui.activeTool = { name: ev.name, args: ev.args };
     if (tui.mode !== "aborting") tui.mode = "working";
   } else if (ev.type === "tool_output") {
-    if (tui.activeTool) tui.activeTool.outputPreview = ev.text.replace(/\s+/g, " ").trim().slice(-100);
+    if (tui.activeTool) tui.activeTool.outputPreview = suffix(ev.text.replace(/\s+/g, " ").trim(), 100);
   } else if (ev.type === "thinking_delta") {
     tui.mode = "thinking";
   } else if (ev.type === "text_delta" || ev.type === "tool_result" || ev.type === "compacted" || ev.type === "retrying") {
@@ -46,6 +48,7 @@ async function markApplied(tui, item) {
 }
 
 export async function submitTurn(tui) {
+  if (tui.transition || (tui.tabs && tui.tabs.active !== tui)) return;
   if (tui.mode !== "idle") {
     const draft = tui.editor.buffer.trim();
     if (tui.tabs && !tui.pendingConfirm && /^\/(open|tabs)(\s|$)/.test(draft)) {
@@ -118,7 +121,11 @@ export async function submitTurn(tui) {
       takeSteering: () => [...tui.steeringQueue],
       markSteeringApplied: (item) => markApplied(tui, item),
     });
-    if (tui.tabs && tui.tabs.active !== tui) tui.unread = result.outcome;
+    if (tui.tabs && tui.tabs.active !== tui) {
+      const required = result.evidence?.checks?.filter((check) => check.required) ?? [];
+      tui.unread = result.outcome === "completed" && required.length && !checksPassed(required)
+        ? "unverified" : result.outcome;
+    }
     tui.history.push(...result.messages);
     tui.historyTurnSizes.push(result.messages.length);
     if (result.contextRevision) tui.contextRevision = result.contextRevision;

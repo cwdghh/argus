@@ -259,3 +259,70 @@ test("aliases of a session file share one tab and cannot bypass delete protectio
   await assert.rejects(deleteSession("alias", { exclude: first.sessionName }), /active/);
   assert.ok(await loadSession("甲"));
 });
+
+for (const command of ["/new 新任务", "/open 甲", "/resume 甲", "/close", "/tabs"]) {
+  test("typeahead after " + command + " stays local until a separate submit", async (t) => {
+    const { first, tabs, a } = await fixture(t);
+    await tabs.open(first, "乙");
+    const second = tabs.active;
+    second.newSession = async (name) => ({
+      sessionName: name, cwd: a, session: new Session(name, second.config).restoreMetadata(null),
+    });
+    second.resumeSession = async () => assert.fail("should focus the existing tab");
+    const old = [first, second];
+    for (const tab of old) {
+      tab.session.beginRun = () => assert.fail("request reached the writer");
+    }
+    const task = "还没准备发🦊";
+    second.onData(Buffer.from(command + "\r" + task + "\r"));
+    for (let i = 0; second.transition && i < 100; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.ok(!second.transition);
+    for (const tab of old) {
+      assert.equal(tab.mode, "idle");
+      assert.equal(tab.history.length, 0);
+      assert.equal(tab.blocks.filter((b) => b.kind === "user").length, 0);
+    }
+    assert.equal(await loadSession("甲"), null);
+    assert.equal(await loadSession("乙"), null);
+    assert.equal(await loadSession("新任务"), null);
+    if (command === "/tabs") {
+      assert.notEqual(tabs.selected, null);
+      assert.equal(second.editor.history.at(-1), task);
+    } else {
+      assert.equal(tabs.active.sessionName, command.startsWith("/new") ? "新任务" : "甲");
+      assert.equal(tabs.active.editor.buffer, task);
+    }
+  });
+}
+
+test("tab picker fits compact screens and exit protects outstanding recovery", async (t) => {
+  const { dispWidth } = await import("../src/tui/renderers.mjs");
+  const { first, tabs } = await fixture(t);
+  first.unsent = { text: "草稿", verify: ["npm test"] };
+  first.recoveryRequired = true;
+  for (let i = 0; i < 12; i++) await tabs.open(tabs.active, "数据核对" + i);
+  assert.match(tabs.exitBlocker(), /甲/);
+  assert.throws(() => tabs.close(first), /unsent/);
+  tabs.picker();
+  for (const width of [16, 22, 38, 48, 64, 92, 160]) {
+    for (const height of [5, 8, 10, 16, 30]) {
+      const { rows, inputRow } = tabs.frame(width, height);
+      assert.equal(rows.length, height);
+      assert.match(stripAnsi(rows[inputRow]), /▸/);
+      assert.ok(rows.every((row) => dispWidth(stripAnsi(row)) <= width));
+    }
+  }
+});
+
+test("an unavailable stale session can transfer an unsent draft to a new name", async (t) => {
+  const { first, a } = await fixture(t);
+  first.unsent = { text: "原始草稿", checks: [], verify: ["npm test"] };
+  first.recoveryRequired = true;
+  first.newSession = async (name, cwd) => ({ sessionName: name, cwd });
+  await first.runCommand("/new 新名");
+  assert.equal(first.cwd, a);
+  assert.equal(first.sessionName, "新名");
+  assert.equal(first.editor.buffer, "原始草稿");
+  assert.deepEqual(first.verifyCommands, ["npm test"]);
+  assert.equal(first.history.length, 0);
+});

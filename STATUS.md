@@ -42,6 +42,6 @@ from the command line without submitting work.
 
 ## Next step
 
-Repeat the larger pre-edited repository exercise at a fixed step limit and
-compare the numbered trails. See [priorities](NEXT_STEPS.md) and the
+Repeat the larger pre-edited repository exercise at a fixed step limit.
+Compare numbered trails and verify that project switches preserve work. See [priorities](NEXT_STEPS.md) and the
 [module map](docs/architecture.md#module-map).
