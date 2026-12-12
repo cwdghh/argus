@@ -40,6 +40,7 @@ The [private bundle](README.md#install-as-argus) includes an offline
 installation check. List saved projects and reopen several conversations
 from the command line without submitting work. The switcher shows queued
 checks, and a failed switch identifies the tab that remains active.
+A shared terminal parser keeps split pastes together across tab changes.
 
 ## Next step
 

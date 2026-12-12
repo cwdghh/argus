@@ -107,13 +107,10 @@ export class MinimalTui {
     this.timer = null;
     this.gitTimer = null;
     this.stopped = false;
-    this.rawBuf = "";
-    this.decoder = new TextDecoder();
+    this.terminalInput = new input.TerminalInput();
     this.abortController = null;
     this.aborting = false;
-    this.escTimer = null;
     this.pendingConfirm = null;
-    this.pasting = false;
     // Live suggestion state for @path and /command completions, recomputed by
     // refreshSuggestions() after every input mutation. Null when no popup is
     // shown. Otherwise: { kind: "path"|"slash", items, selected, start, end,
@@ -409,15 +406,7 @@ export class MinimalTui {
 
   // ---- raw input parsing --------------------------------------------------
 
-  onData(chunk) { return input.onData(this, chunk); }
-
-  consumeInput() { return input.consumeInput(this); }
-
-  scheduleEscTimeout() { return input.scheduleEscTimeout(this); }
-
-  clearEscTimeout() { return input.clearEscTimeout(this); }
-
-  tryEscape() { return input.tryEscape(this); }
+  onData(chunk) { this.terminalInput.feed(this, chunk); }
 
   insertText(text) { return input.insertText(this, text); }
 
@@ -579,9 +568,6 @@ export class MinimalTui {
     }
     this.lastFrame = rows;
     this.lastCaret = caret;
-    if (this.tabs) {
-      this.tabs.awaitingPaint = false;
-      this.tabs.typeahead = null;
-    }
+    this.tabs?.painted();
   }
 }

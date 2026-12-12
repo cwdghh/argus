@@ -386,9 +386,8 @@ test("split paste after switching stays literal and cannot approve a pending act
   assert.deepEqual(other.editor.history, ["y\n"]);
   other.resolveConfirm(false);
   assert.equal(await decision, false);
-  assert.equal(first.rawBuf, "");
-  assert.equal(first.pasting, false);
-  assert.equal(other.pasting, false);
+  assert.equal(first.terminalInput, other.terminalInput);
+  assert.equal(tabs.input.pending, false);
 });
 
 test("failed switches keep the destination error and quarantine rapid input from Return", async (t) => {
@@ -443,3 +442,44 @@ test("queued checks are visible and block exit or close consistently across tabs
   await first.runCommand("/check clear");
   assert.equal(tabs.exitBlocker(), null);
 });
+
+for (const scenario of ["empty", "existing", "failed", "approval"]) {
+  test("paste spans async /open and multiple frames into " + scenario, async (t) => {
+    const { tabs, first } = await fixture(t);
+    await tabs.open(first, "乙");
+    const other = tabs.active;
+    const command = scenario === "failed" ? "/open 不存在 ../没有" : "/open 乙";
+    const target = scenario === "failed" ? first : other;
+    if (scenario === "existing") other.editor.insert("已有草稿");
+    const approval = scenario === "approval" && other.confirm("review");
+    tabs.focus(first);
+    tabs.painted();
+    first.onData(Buffer.from(command + "\r\x1b[200~粘贴首段"));
+    assert.equal(tabs.input.pasting, true);
+    while (first.transition) await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(tabs.active, target);
+    for (const tab of tabs.items) tab.submit = () => assert.fail("unexpected submit");
+    tabs.painted();
+    target.onData(Buffer.from("第二段\r\t第三段🦊\x1b[20"));
+    tabs.painted();
+    target.onData(Buffer.from("1~\r"));
+    tabs.painted();
+    assert.equal(tabs.input.pending, false);
+    const text = "粘贴首段第二段\n\t第三段🦊";
+    if (scenario === "empty") assert.equal(target.editor.buffer, text);
+    else {
+      assert.equal(target.editor.buffer, scenario === "existing" ? "已有草稿" : "");
+      assert.equal(target.editor.history.at(-1), text);
+    }
+    if (approval) {
+      assert.ok(other.pendingConfirm);
+      other.resolveConfirm(false);
+      assert.equal(await approval, false);
+    }
+    if (scenario === "failed") assert.match(first.tabError, /Switch failed/);
+    tabs.focus(first);
+    tabs.painted();
+    first.onData(Buffer.from("继续"));
+    assert.equal(first.editor.buffer, "继续");
+  });
+}

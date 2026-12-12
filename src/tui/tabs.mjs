@@ -21,15 +21,24 @@ export class TerminalTabs {
   constructor(initial, load) {
     this.items = [initial];
     this.active = initial;
-    this.decoder = initial.decoder;
+    this.input = initial.terminalInput;
     this.load = load;
     this.selected = null;
     this.loading = false;
     initial.tabs = this;
   }
 
+  // A frame is not an input boundary. Do not release held input while a
+  // paste or an escape sequence that started during a switch is incomplete.
+  painted() {
+    if (this.input.pending) return;
+    this.awaitingPaint = false;
+    this.typeahead = null;
+  }
+
   add(tab) {
     tab.tabs = this;
+    tab.terminalInput = this.input;
     tab.themeMode = this.active.themeMode;
     tab.background = this.active.background;
     tab.fullView = this.active.fullView;
@@ -48,7 +57,6 @@ export class TerminalTabs {
   }
 
   focus(tab) {
-    this.active.clearEscTimeout();
     this.selected = null;
     this.active = tab;
     this.awaitingPaint = true;

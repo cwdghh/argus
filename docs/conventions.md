@@ -86,7 +86,9 @@ version does not establish that the CI matrix passed. Live provider evals
   combined characters, pasted text and narrow windows for visual changes.
 - When changing focus, session identity or terminal input, send the switch,
   text and Return in a single batch and in split writes. Check the provider
-  requests, both saved histories and the active draft. Exercise pending
+  requests, both saved histories and the active draft. For bracketed paste,
+  pause between chunks until asynchronous focus and a repaint have both
+  occurred. Include a newline, a tab and a trailing Return. Exercise pending
   approvals, moved directories and stale writers when affected.
 - For an iteration with independent review, hand off an immutable revision
   and an isolated home. Have a fresh reviewer try the CLI before reading the

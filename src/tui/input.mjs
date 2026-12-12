@@ -7,85 +7,64 @@ import { previousCharIndex, nextCharIndex, previousWordIndex } from "../grapheme
 // actually reaches the model.
 const PASTE_ABBREV_CHARS = 1000;
 const PASTE_ABBREV_LINES = 20;
-export function onData(tui, chunk) {
-  // A switch can fall inside a split UTF-8 sequence. The stream, including
-  // incomplete code points, belongs to the terminal rather than a tab.
-  tui.rawBuf += (tui.tabs?.decoder ?? tui.decoder).decode(chunk, { stream: true });
-  tui.consumeInput();
-  // An escape sequence or paste may have started in the same read as a
-  // tab switch and continue on the next read from this terminal.
-  const active = tui.tabs?.active;
-  if (active && active !== tui && (tui.rawBuf || tui.pasting)) {
-    tui.clearEscTimeout();
-    active.rawBuf = tui.rawBuf;
-    active.pasting = tui.pasting;
-    tui.rawBuf = "";
-    tui.pasting = false;
-    if (active.rawBuf === "\x1b" && !active.pasting) active.scheduleEscTimeout();
-  }
-}
 
-export function consumeInput(tui) {
-  if (tui.pasting) {
-    const end = tui.rawBuf.indexOf("\x1b[201~");
-    if (end === -1) return;
-    // Normalize CRLF/CR to LF but keep every other byte — a paste is data,
-    // not key presses, so control bytes must not be interpreted.
-    const pasted = tui.rawBuf.slice(0, end).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-    tui.rawBuf = tui.rawBuf.slice(end + 6);
-    tui.pasting = false;
-    if (tui.tabs?.awaitingPaint) keepDraft(tui.tabs.active, pasted, { literal: true });
-    else tui.pasteLiteral(pasted);
-    tui.consumeInput();
-    return;
+/** One input stream per terminal. Unparsed escape sequences, UTF-8 fragments
+ * and bracketed paste must stay together even across asynchronous focus changes. */
+export class TerminalInput {
+  decoder = new TextDecoder();
+  buffer = "";
+  pasting = false;
+  timer = null;
+
+  get pending() {
+    return this.pasting || !!this.buffer;
   }
-  const esc = tui.rawBuf.indexOf("\x1b");
-  if (esc === -1) {
-    if (tui.rawBuf) {
-      deliverText(tui, tui.rawBuf);
-      tui.rawBuf = "";
+
+  clearTimer() {
+    clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  feed(source, chunk) {
+    this.clearTimer();
+    this.buffer += this.decoder.decode(chunk, { stream: true });
+    const tabs = source.tabs;
+    while (this.buffer) {
+      const target = tabs?.active ?? source;
+      if (this.pasting) {
+        const end = this.buffer.indexOf("\x1b[201~");
+        if (end < 0) break;
+        const text = this.buffer.slice(0, end).replace(/\r\n?/g, "\n");
+        this.buffer = this.buffer.slice(end + 6);
+        this.pasting = false;
+        if (tabs?.awaitingPaint) keepDraft(target, text, { literal: true });
+        else target.pasteLiteral(text);
+        continue;
+      }
+      const esc = this.buffer.indexOf("\x1b");
+      if (esc !== 0) {
+        const end = esc < 0 ? this.buffer.length : esc;
+        const text = this.buffer.slice(0, end);
+        this.buffer = this.buffer.slice(end);
+        deliverText(target, text);
+        continue;
+      }
+      const decoded = decodeEscape(this.buffer);
+      if (!decoded) {
+        if (this.buffer === "\x1b") {
+          this.timer = setTimeout(() => {
+            this.buffer = "";
+            if (!target.stopped && (!tabs || tabs.active === target)) target.runAction({ type: "escape" });
+          }, 60);
+        }
+        break;
+      }
+      this.buffer = this.buffer.slice(decoded.consumed);
+      if (decoded.pasting) this.pasting = true;
+      else if (decoded.action) target.runAction(decoded.action);
     }
-    tui.clearEscTimeout();
-    return;
+    if (tabs?.awaitingPaint) tabs.active.dirtyRendered = true;
   }
-  if (esc > 0) {
-    deliverText(tui, tui.rawBuf.slice(0, esc));
-    tui.rawBuf = tui.rawBuf.slice(esc);
-  }
-  if (tui.tryEscape()) {
-    tui.clearEscTimeout();
-    tui.consumeInput();
-  } else if (tui.rawBuf === "\x1b") {
-    tui.scheduleEscTimeout();
-  }
-}
-
-export function scheduleEscTimeout(tui) {
-  if (tui.escTimer) return;
-  tui.escTimer = setTimeout(() => {
-    tui.escTimer = null;
-    if (tui.stopped) return;
-    if (tui.rawBuf === "\x1b") {
-      tui.rawBuf = "";
-      tui.runAction({ type: "escape" });
-    }
-  }, 60);
-}
-
-export function clearEscTimeout(tui) {
-  if (tui.escTimer) {
-    clearTimeout(tui.escTimer);
-    tui.escTimer = null;
-  }
-}
-
-export function tryEscape(tui) {
-  const decoded = decodeEscape(tui.rawBuf);
-  if (!decoded) return false;
-  tui.rawBuf = tui.rawBuf.slice(decoded.consumed);
-  if (decoded.pasting) tui.pasting = true;
-  else if (decoded.action) tui.runAction(decoded.action);
-  return true;
 }
 
 function printable(text) {

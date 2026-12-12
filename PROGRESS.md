@@ -8,6 +8,18 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.4.4 · Keep split pastes together across asynchronous focus
+
+- A fresh 0.4.3 install trial reproduced a paste spanning a delayed /open
+  and screen refresh. Input state now belongs to the terminal for the full
+  sequence. Rendering cannot release the switch guard midway through a paste.
+- `npm run verify` passed 496 tests and offline installation. Four cross-frame
+  cases covered an empty destination, a pre-existing draft, a failed switch
+  and pending approval. In tmux waited 340 ms between paste chunks on each
+  of a successful and failed switch. The complete Chinese text, newline,
+  indentation and emoji were present in the draft or recall. Neither session
+  gained a turn and typing remained responsive. No new paid requests.
+
 #### 2026-12-13 — ✅ 0.4.3 · Preserve failed-switch prompts, indentation and check queues
 
 - Independent installation review of 0.4.2 passed concurrent projects,

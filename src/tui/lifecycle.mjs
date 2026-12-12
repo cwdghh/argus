@@ -137,7 +137,7 @@ export async function stopTui(tui, exitCode = 0, flushMs = null) {
   tui.stopped = true;
   clearInterval(tui.timer);
   clearInterval(tui.gitTimer);
-  tui.clearEscTimeout();
+  tui.terminalInput.clearTimer();
   // Flush the queued session writes (e.g. a just-finished turn) before exit so
   // a Ctrl-D right after Enter doesn't drop the last persisted record.
   try {
@@ -150,7 +150,7 @@ export async function stopTui(tui, exitCode = 0, flushMs = null) {
   process.stdout.write("\x1b[?1000l\x1b[?1006l\x1b[?2004l"); // restore terminal modes
   process.stdin.setRawMode(false);
   process.stdin.pause();
-  tui.decoder.decode();
+  tui.terminalInput.decoder.decode();
   process.stdout.write(`${ESC}[?25h\n`);
   process.exit(exitCode);
 }
