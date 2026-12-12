@@ -129,3 +129,17 @@ test("Editor history recall stashes a live draft and restores it on walk-off", (
   assert.equal(e.draft, null, "the draft is consumed once restored");
 });
 
+
+test("editing never splits a composed character, including on vertical jumps", () => {
+  for (const item of ["𠮷", "🇨🇳", "👩🏽‍💻", "👨‍👩‍👧", "♥️", "e\u0301", "1️⃣"]) {
+    const e = new Editor();
+    e.insert("中" + item + "\n中" + item);
+    assert.ok(e.moveCaretVertical(-1, 22));
+    assert.equal(e.cursor, 1 + item.length);
+    e.backspace();
+    assert.equal(e.buffer, "中\n中" + item);
+    e.cursor = 3;
+    e.deleteAtCursor();
+    assert.equal(e.buffer, "中\n中");
+  }
+});

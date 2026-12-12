@@ -43,14 +43,23 @@ export function stripAnsi(text) {
   return text.replace(/\x1b\[[0-9;]*m/g, "");
 }
 
+const segmenter = new Intl.Segmenter("und", { granularity: "grapheme" });
+const simple = /^[\x20-\x7e\u3000-\u3029\u3400-\u9fff\uff01-\uff60]*$/u;
+
+/** Common single-unit ASCII and Han runs need no ICU calls. */
+export function* graphemes(text) {
+  if (simple.test(text)) yield* text;
+  else for (const { segment } of segmenter.segment(text)) yield segment;
+}
+
 export function wrap(text, width) {
   width = Math.max(1, width);
   const out = [];
   let line = "";
   let columns = 0;
-  for (const ch of text) {
+  for (const ch of graphemes(text)) {
     const cw = charWidth(ch);
-    if (line && columns + cw > width) {
+    if (columns && columns + cw > width) {
       out.push(line);
       line = "";
       columns = 0;
@@ -64,21 +73,22 @@ export function wrap(text, width) {
 
 export function previousCharIndex(text, index) {
   if (index <= 0) return 0;
-  const cp = text.codePointAt(index - 1);
-  return index - (cp >= 0xdc00 && cp <= 0xdfff ? 2 : 1);
+  if (simple.test(text)) return index - 1;
+  return segmenter.segment(text).containing(index - 1).index;
 }
 
 export function nextCharIndex(text, index) {
   if (index >= text.length) return text.length;
-  const cp = text.codePointAt(index);
-  return index + (cp > 0xffff ? 2 : 1);
+  if (simple.test(text)) return index + 1;
+  const item = segmenter.segment(text).containing(index);
+  return item.index + item.segment.length;
 }
 
 export function previousWordIndex(text, index) {
-  let i = index;
-  while (i > 0 && /\s/.test(text.slice(previousCharIndex(text, i), i))) i = previousCharIndex(text, i);
-  while (i > 0 && !/\s/.test(text.slice(previousCharIndex(text, i), i))) i = previousCharIndex(text, i);
-  return i;
+  let end = index;
+  while (end && /\s/u.test(text[end - 1])) end--;
+  while (end && !/\s/u.test(text[end - 1])) end--;
+  return end > 0 && end < index ? previousCharIndex(text, end + 1) : end;
 }
 
 export function truncateMiddle(text, max) {
@@ -86,7 +96,7 @@ export function truncateMiddle(text, max) {
   if (dispWidth(text) <= max) return text;
   if (max === 1) return "…";
 
-  const chars = [...text];
+  const chars = [...graphemes(text)];
   const leftBudget = Math.ceil((max - 1) / 2);
   const rightBudget = Math.floor((max - 1) / 2);
   let left = "";
@@ -114,7 +124,7 @@ export function truncateEnd(text, max) {
   if (max === 1) return "…";
   let out = "";
   let width = 0;
-  for (const ch of text) {
+  for (const ch of graphemes(text)) {
     const charColumns = charWidth(ch);
     if (width + charColumns > max - 1) break;
     out += ch;
@@ -125,16 +135,12 @@ export function truncateEnd(text, max) {
 
 export function charWidth(ch) {
   const cp = ch.codePointAt(0);
-  return isZeroWidthCp(cp) ? 0 : isWideCp(cp) ? 2 : 1;
-}
-
-/** Zero-width code points: never occupy a terminal column. */
-function isZeroWidthCp(cp) {
-  return (
-    /[\p{Mn}\p{Me}\p{Cf}]/u.test(String.fromCodePoint(cp)) ||
-    (0x1160 <= cp && cp <= 0x11ff) || // Hangul Jungseong/Jongseong jamo (compose)
-    (0x1f3fb <= cp && cp <= 0x1f3ff) // emoji skin tone modifiers
-  );
+  if (cp < 128 && ch.length === 1) return 1;
+  if (/^[\p{Mn}\p{Me}\p{Cf}\p{Emoji_Modifier}]$/u.test(String.fromCodePoint(cp)) ||
+      (cp >= 0x1160 && cp <= 0x11ff)) return 0;
+  if (/^\p{Regional_Indicator}$/u.test(ch)) return 1;
+  if (/\p{Emoji_Presentation}/u.test(ch) || /\p{Emoji}\ufe0f|\u20e3/u.test(ch)) return 2;
+  return isWideCp(cp) ? 2 : 1;
 }
 
 /** Code points rendered two columns wide (East Asian wide + emoji). */
@@ -155,90 +161,14 @@ function isWideCp(cp) {
     (0xffe0 <= cp && cp <= 0xffe6) || // Fullwidth Signs
     (0x20000 <= cp && cp <= 0x2fffd) || // CJK Ext B+
     (0x30000 <= cp && cp <= 0x3fffd) || // CJK Ext G+
-    isBmpEmojiCp(cp) ||
-    isAstralEmojiCp(cp)
-  );
-}
-
-/** BMP emoji that render wide even without VS16. */
-function isBmpEmojiCp(cp) {
-  return (
-    cp === 0x231a || cp === 0x231b || // watch, hourglass
-    (0x23e9 <= cp && cp <= 0x23ec) || // fast-forward/rewind arrows
-    cp === 0x23f0 || cp === 0x23f3 || // alarm clock, hourglass done
-    (0x25fd <= cp && cp <= 0x25fe) || // ◽ ◾
-    (0x2614 <= cp && cp <= 0x2615) || // umbrella with rain, hot beverage
-    (0x2648 <= cp && cp <= 0x2653) || // zodiac signs
-    cp === 0x267f || // wheelchair symbol
-    cp === 0x2693 || // anchor
-    cp === 0x26a1 || // high voltage
-    (0x26aa <= cp && cp <= 0x26ab) || // ⚪ ⚫
-    (0x26bd <= cp && cp <= 0x26be) || // soccer, baseball
-    (0x26c4 <= cp && cp <= 0x26c5) || // snowman, sun behind cloud
-    cp === 0x26ce || cp === 0x26d4 || // ophiuchus, no entry
-    cp === 0x26ea || // church
-    (0x26f2 <= cp && cp <= 0x26f3) || // fountain, flag in hole
-    cp === 0x26f5 || cp === 0x26fa || cp === 0x26fd || // sailboat, tent, fuel pump
-    cp === 0x2705 || // white heavy check mark
-    (0x270a <= cp && cp <= 0x270b) || // raised fist, raised hand
-    cp === 0x2728 || // sparkles
-    cp === 0x274c || cp === 0x274e || // cross mark, cross button
-    (0x2753 <= cp && cp <= 0x2755) || // question/ exclamation marks
-    cp === 0x2757 || // heavy exclamation mark
-    (0x2795 <= cp && cp <= 0x2797) || // heavy plus/minus/division
-    cp === 0x27b0 || cp === 0x27bf // curly loop, double curly loop
-  );
-}
-
-/** Astral-plane emoji (U+1F000+). Skin tones are zero-width, checked first. */
-function isAstralEmojiCp(cp) {
-  return (
-    cp === 0x1f004 || // mahjong red dragon
-    cp === 0x1f0cf || // joker
-    cp === 0x1f18e || // AB button
-    (0x1f191 <= cp && cp <= 0x1f19a) || // squared Latin letters
-    (0x1f200 <= cp && cp <= 0x1f320) || // squared CJK .. shooting star
-    (0x1f32d <= cp && cp <= 0x1f335) || // hot dog .. cactus
-    (0x1f337 <= cp && cp <= 0x1f37c) || // tulip .. baby bottle
-    (0x1f37e <= cp && cp <= 0x1f393) || // champagne .. graduation cap
-    (0x1f3a0 <= cp && cp <= 0x1f3ca) || // carousel .. swimmer
-    (0x1f3cf <= cp && cp <= 0x1f3d3) || // cricket .. ping pong
-    (0x1f3e0 <= cp && cp <= 0x1f3f0) || // houses .. castle
-    cp === 0x1f3f4 || // black flag
-    (0x1f3f8 <= cp && cp <= 0x1f43e) || // badminton .. paw prints
-    cp === 0x1f440 || // eyes
-    (0x1f442 <= cp && cp <= 0x1f4fc) || // ear .. videocassette
-    (0x1f4ff <= cp && cp <= 0x1f53d) || // prayer beads .. down button
-    (0x1f54b <= cp && cp <= 0x1f54e) || // kaaba .. menorah
-    (0x1f550 <= cp && cp <= 0x1f567) || // clocks
-    cp === 0x1f57a || // man dancing
-    (0x1f595 <= cp && cp <= 0x1f596) || // middle finger, vulcan salute
-    cp === 0x1f5a4 || // black heart
-    (0x1f5fb <= cp && cp <= 0x1f64f) || // mount fuji .. person with folded hands
-    (0x1f680 <= cp && cp <= 0x1f6c5) || // rocket .. left luggage
-    cp === 0x1f6cc || // person in bed
-    (0x1f6d0 <= cp && cp <= 0x1f6d2) || // synagogue, mosque, hindu temple
-    (0x1f6d5 <= cp && cp <= 0x1f6d7) || // hut .. elevator
-    (0x1f6eb <= cp && cp <= 0x1f6ec) || // airplane departure/arrival
-    (0x1f6f4 <= cp && cp <= 0x1f6fc) || // scooter .. roller skate
-    (0x1f7e0 <= cp && cp <= 0x1f7eb) || // colored circles/squares
-    cp === 0x1f7f0 || // heavy equals sign
-    (0x1f90c <= cp && cp <= 0x1f93a) || // pinched fingers .. fencer
-    (0x1f93c <= cp && cp <= 0x1f945) || // wrestlers .. goal net
-    (0x1f947 <= cp && cp <= 0x1f9ff) || // medals .. nazar amulet
-    (0x1fa70 <= cp && cp <= 0x1fa7c) || // ballet shoes .. crutch
-    (0x1fa80 <= cp && cp <= 0x1fa88) || // yo-yo .. flute
-    (0x1fa90 <= cp && cp <= 0x1fabe) || // ringed planet .. labrador
-    (0x1fabf <= cp && cp <= 0x1fac5) || // mouse .. pregnant person
-    cp === 0x1face || // moose
-    (0x1fae0 <= cp && cp <= 0x1fae8) || // melting face .. shaking face
-    (0x1faf0 <= cp && cp <= 0x1faf8) // handshake .. heart hands
+    (0x1f200 <= cp && cp <= 0x1f251) // enclosed ideographs
   );
 }
 
 /** Approximate terminal display width of a string. */
 export function dispWidth(text) {
+  if (/^[\x20-\x7e]*$/.test(text)) return text.length;
   let w = 0;
-  for (const ch of text) w += charWidth(ch);
+  for (const ch of graphemes(text)) w += charWidth(ch);
   return w;
 }

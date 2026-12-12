@@ -1,5 +1,6 @@
 /** Conservative single-writer ownership for one local session file. */
-import { randomUUID } from "node:crypto";
+import { basename, dirname, join } from "node:path";
+import { randomUUID, createHash } from "node:crypto";
 import { hostname } from "node:os";
 import { open, readFile, rm } from "node:fs/promises";
 
@@ -19,8 +20,16 @@ async function createLock(path, identity) {
   }
 }
 
+// Keep existing lock names unless the suffix alone would exceed NAME_MAX.
+function sidecar(file, suffix) {
+  const name = basename(file);
+  if (Buffer.byteLength(name + suffix) <= 255) return file + suffix;
+  const digest = createHash("sha256").update(name.toLowerCase()).digest("hex");
+  return join(dirname(file), "." + digest + suffix);
+}
+
 async function recoverDeadOwner(path, observed) {
-  const guardPath = `${path}.recover`;
+  const guardPath = sidecar(path, ".recover");
   const guard = await open(guardPath, "wx", 0o600);
   try {
     await guard.writeFile(`${process.pid}\n`, "utf8");
@@ -40,7 +49,7 @@ async function recoverDeadOwner(path, observed) {
 }
 
 export async function acquireSessionOwnership(file) {
-  const path = `${file}.lock`;
+  const path = sidecar(file, ".lock");
   const identity = { pid: process.pid, host: hostname(), token: randomUUID() };
   for (let attempt = 0; attempt < 2; attempt++) {
     try {

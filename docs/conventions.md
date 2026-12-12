@@ -75,6 +75,16 @@ The declared minimum remains in `package.json`. A local run on a different Node
 version does not establish that the CI matrix passed. Live provider evals
 (`npm run eval:tools`) are a separate, opt-in check with possible API cost.
 
+### Terminal and release checks
+
+- Use UTF-16 offsets only for slicing. Move and split at grapheme boundaries,
+  then budget terminal cells with the shared renderer. Exercise Chinese,
+  combined characters, pasted text and narrow windows for visual changes.
+- For an iteration with independent review, hand off an immutable revision
+  and an isolated home. Have a fresh reviewer try the CLI before reading the
+  implementation. Record reproducible failures, the fix or remaining limit
+  and the checks performed. Keep live model usage separately attributed.
+
 ## Commits and reference tags
 
 - Keep a commit reviewable: implementation, relevant tests, and the owning docs.

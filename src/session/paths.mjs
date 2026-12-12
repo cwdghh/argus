@@ -13,7 +13,7 @@ export function contextDir(sessionId) {
   return join(argusHome(), "context", sessionId);
 }
 
-const NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
+const NAME_RE = /^[a-zA-Z0-9\p{Unified_Ideograph}][a-zA-Z0-9\p{Unified_Ideograph}_-]*$/u;
 
 // NAME_MAX on common filesystems is 255 bytes per path component, and names
 // map 1:1 to filenames, so enforce the cap up front instead of leaking a raw
@@ -24,17 +24,17 @@ const NAME_MAX_LEN = 255 - ".jsonl".length;
 /** Sanitize a proposed session name, or null when it can't be a filename. */
 export function sanitizeName(name) {
   const n = String(name ?? "").trim();
-  return NAME_RE.test(n) && n.length <= NAME_MAX_LEN ? n : null;
+  return NAME_RE.test(n) && Buffer.byteLength(n) <= NAME_MAX_LEN ? n : null;
 }
 
 /** A human-readable reason a session name is invalid, or null when valid. */
 export function nameError(name) {
   const raw = String(name ?? "").trim();
-  if (raw.length > NAME_MAX_LEN) {
-    return `invalid session name: too long (max ${NAME_MAX_LEN} characters)`;
+  if (Buffer.byteLength(raw) > NAME_MAX_LEN) {
+    return `invalid session name: too long (max ${NAME_MAX_LEN} UTF-8 bytes)`;
   }
   if (!NAME_RE.test(raw)) {
-    return `invalid session name: ${JSON.stringify(raw)} — use letters, digits, "-" and "_" (no spaces)`;
+    return `invalid session name: ${JSON.stringify(raw)} — use Han characters, ASCII letters, digits, "-" and "_" (no spaces)`;
   }
   return null;
 }

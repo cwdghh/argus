@@ -8,6 +8,15 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.2.0 · Chinese input and display
+
+- Unified wrapping, Markdown, clipping, navigation and deletion at grapheme
+  boundaries. Supported Han session names and byte-safe locks at the limit.
+- `npm run verify` passed 466 tests. In tmux 3.7c a mixed Han, fullwidth,
+  family, flag and accent sample occupied 17 cells. The editor cursor landed
+  at 19 including the prompt, then 12 after two deletes, left and backspace.
+  The raw terminal and editor agreed. Other terminal settings may differ.
+
 #### 2026-12-13 — ✅ Make the terminal easier to scan and edit
 
 - Added a responsive welcome screen, palette selection and compact tool

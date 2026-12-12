@@ -8,7 +8,7 @@
  * (`rows`, `caretPos`, `view`) share the same UTF-8-aware width math as the
  * transcript via `renderers.mjs`.
  */
-import { wrap, charWidth, dispWidth, previousCharIndex, nextCharIndex } from "./renderers.mjs";
+import { graphemes, wrap, charWidth, dispWidth, previousCharIndex, nextCharIndex } from "./renderers.mjs";
 
 export class Editor {
   constructor() {
@@ -88,7 +88,7 @@ export class Editor {
     const targetRow = pos.rows[target];
     let col = 0;
     let w = 0;
-    for (const ch of targetRow) {
+    for (const ch of graphemes(targetRow)) {
       const cw = charWidth(ch);
       if (w + cw > wantCol) break;
       w += cw;

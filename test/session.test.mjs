@@ -34,7 +34,10 @@ test("naming helpers", () => {
   assert.equal(sanitizeName("  padded  "), "padded", "outer whitespace is trimmed");
   assert.equal(sanitizeName("../evil"), null);
   assert.equal(sanitizeName("my session"), null, "internal spaces are rejected");
-  assert.equal(sanitizeName("\u4e2d\u6587"), null, "non-ASCII is rejected");
+  assert.equal(sanitizeName("中文"), "中文");
+  assert.equal(sanitizeName("发票-2026_甲"), "发票-2026_甲");
+  assert.equal(sanitizeName("中".repeat(84)), null);
+  assert.equal(sanitizeName("中文\u202e"), null);
   assert.equal(sanitizeName("a".repeat(249)), "a".repeat(249));
   assert.equal(sanitizeName("a".repeat(250)), null, "the name plus .jsonl must fit in NAME_MAX");
   assert.match(newSessionName(), /^argus-\d{8}-\d{6}-\d{3}$/);
@@ -460,4 +463,17 @@ test("renameSession(old, next, handle) drains in-flight writes and repoints the 
   assert.equal(loaded.turns.length, 2);
   assert.equal(loaded.turns[1].messages[0].content, "queued", "the queued turn lands in the renamed file");
   assert.equal(await loadSession("drain-old"), null);
+});
+
+test("a maximum-byte Han name can be locked, released and renamed", async () => {
+  const name = "甲".repeat(83);
+  const s = new Session(name, config);
+  await s.beginRun({ runId: "unicode", prompt: "复核", cwd: "/tmp", model: "mock" });
+  try {
+    await assert.rejects(new Session(name, config).beginRun({ runId: "second" }), /owned/);
+  } finally {
+    await s.leaveRunUnfinished();
+  }
+  await renameSession(name, "复核_1", s);
+  assert.equal((await loadSession("复核_1")).turns[0].messages[0].content, "复核");
 });

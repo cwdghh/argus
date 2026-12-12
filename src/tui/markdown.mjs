@@ -13,6 +13,7 @@ import {
   stripAnsi,
   dispWidth,
   charWidth,
+  graphemes,
   wrap,
 } from "./renderers.mjs";
 import { theme } from "../theme.mjs";
@@ -163,27 +164,36 @@ function segsFromInline(text, base) {
   return out;
 }
 
-/** Keep styled spans intact and wrap on code points, including across spans. */
+/** A grapheme that crosses an inline style boundary takes its first style. */
 function wrapSegments(segs, width) {
   const max = Math.max(1, width);
   const lines = [];
   let line = "";
   let columns = 0;
-  for (const { text, style } of segs) {
-    let piece = "";
-    for (const ch of text) {
-      const cells = charWidth(ch);
-      if (columns && columns + cells > max) {
-        lines.push(line + (piece ? styleText(piece, style) : ""));
-        line = "";
-        piece = "";
-        columns = 0;
-      }
-      piece += ch;
-      columns += cells;
+  let offset = 0;
+  let index = 0;
+  let end = segs[0]?.text.length ?? 0;
+  let piece = "";
+  let style;
+  for (const ch of graphemes(segs.map((seg) => seg.text).join(""))) {
+    while (offset >= end) end += segs[++index].text.length;
+    const cells = charWidth(ch);
+    const newline = columns && columns + cells > max;
+    if (piece && (newline || style !== segs[index].style)) {
+      line += styleText(piece, style);
+      piece = "";
     }
-    if (piece) line += styleText(piece, style);
+    if (newline) {
+      lines.push(line);
+      line = "";
+      columns = 0;
+    }
+    style = segs[index].style;
+    piece += ch;
+    columns += cells;
+    offset += ch.length;
   }
+  if (piece) line += styleText(piece, style);
   if (line || !lines.length) lines.push(line);
   return lines;
 }

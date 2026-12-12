@@ -71,6 +71,9 @@ for a fresh TUI. Read-only starts fresh unless you name a session. See
 
 ### Terminal display
 
+Session names can include Chinese characters, for example `argus --session 发票修复`.
+The editor moves and deletes by visible character, including joined emoji.
+
 Use `/view compact` to keep successful calls on one line. A ◐ marks a
 paged or truncated result. Errors, approval requests and stale checks stay
 visible. Use `/view full` for recorded previews and timings. Pressing Ctrl+O

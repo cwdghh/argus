@@ -99,8 +99,9 @@ TTY. Exact-once effects are not guaranteed after an uncertain crash.
 Persisted `/steer` applies at safe model/tool boundaries; ordinary input remains
 a next-turn draft. Open: optional kitty keyboard negotiation, richer live shell
 output browsing beyond the footer preview, desktop notifications, and easier
-full-result discovery. Width handling covers common CJK/emoji but is not a
-complete grapheme implementation. See [interaction](docs/interrupt-resume.md).
+full-result discovery. Grapheme width follows a two-cell emoji and narrow
+ambiguous-width convention. Font fallback and some terminal configurations
+can disagree. See [interaction](docs/interrupt-resume.md).
 
 ## 9. Testing and evals
 

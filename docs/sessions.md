@@ -7,8 +7,10 @@ the module flow is in [architecture](architecture.md).
 ## Storage and records
 
 Each named session is an append-only `<name>.jsonl` file below `ARGUS_HOME/sessions`.
-Names use ASCII letters, digits, `-`, and `_`, begin with a letter or digit, and
-fit within 249 characters. Renaming changes the filename, not old records. The
+Names can start with a Han ideograph, ASCII letter or digit. Later characters
+can also include `-` and `_`. The limit is 249 UTF-8 bytes, leaving room for
+`.jsonl`. Oversize lock filenames use a compact digest in the same folder.
+Renaming changes the filename, not old records. The
 API key is excluded from the persisted `config` allowlist.
 
 | Record | Meaning |

@@ -57,10 +57,10 @@ test("charWidth: emoji are two columns and joiners are zero width", () => {
   assert.equal(dispWidth("🚀"), 2); // transport emoji block (1F680)
   assert.equal(dispWidth("👋"), 2);
   assert.equal(dispWidth("👍🏽"), 2); // skin tone modifier counts 0
-  assert.equal(dispWidth("👨\u200D👩\u200D👧"), 6); // ZWJ joins three emoji
+  assert.equal(dispWidth("👨\u200D👩\u200D👧"), 2); // one joined family
   assert.equal(dispWidth("🇨🇳"), 2); // flag = two regional indicators
   assert.equal(dispWidth("⌚"), 2); // BMP emoji
-  assert.equal(dispWidth("❤️"), 1); // heart + VS16 (0)
+  assert.equal(dispWidth("❤️"), 2); // emoji presentation
 });
 
 test("tables keep borders aligned with CJK and emoji cells", () => {
@@ -75,4 +75,20 @@ test("tables keep borders aligned with CJK and emoji cells", () => {
   const widths = out.map((l) => dispWidth(l));
   assert.ok(widths.length > 0);
   assert.ok(widths.every((w) => w === widths[0]), `every line is ${widths[0]} display columns`);
+});
+
+test("width, wrapping and clipping use one cell model for Chinese and combined emoji", async () => {
+  const { wrap, truncateMiddle, truncateEnd } = await import("../src/tui/renderers.mjs");
+  const text = "中文，Ａ👨‍👩‍👧👍🏽❤️🇨🇳é";
+  assert.equal(dispWidth(text), 17);
+  assert.equal(dispWidth("𠮷。ａｂｶ"), 9);
+  for (const width of [2, 3, 4, 5, 7, 10, 16]) {
+    const rows = wrap(text, width);
+    assert.equal(rows.join(""), text);
+    for (const row of [...rows, truncateMiddle(text, width), truncateEnd(text, width)]) {
+      assert.ok(dispWidth(row) <= width);
+      assert.doesNotMatch(row, /(?:^|…)\p{Mark}|\u200d(?:…|$)|(?:^|…)\u200d/u);
+    }
+  }
+  assert.deepEqual(render("1234**👩**‍💻中", 6), ["1234👩‍💻", "中"]);
 });
