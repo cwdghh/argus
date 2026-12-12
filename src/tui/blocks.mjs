@@ -30,12 +30,19 @@ export function blockLinesCached(block, width) {
   return lines;
 }
 
+// User input, runtime diagnostics and tool output must preserve literal
+// identifiers, backslashes and wildcards when reflowing or reopening a session.
+function literal(text, style, width) {
+  return text.split("\n").flatMap((line) => wrap(line.replaceAll("\t", "    "), width))
+    .map((line) => styleText(line, style));
+}
+
 export function blockLines(block, width) {
   switch (block.kind) {
     case "user": {
       const out = [];
       block.text.split("\n").forEach((l, idx) => {
-        out.push(...renderSimple(`${idx === 0 ? "❯ " : "  "}${l}`, { fg: theme.user, bold: true }, width));
+        out.push(...literal(`${idx === 0 ? "❯ " : "  "}${l}`, { fg: theme.user, bold: true }, width));
       });
       return out;
     }
@@ -72,7 +79,7 @@ export function blockLines(block, width) {
       // `label` is what new blocks persist (built from the shared toolLabel
       // resolver); blocks written by older sessions still carry raw `args`.
       const label = block.label ?? toolLabel(block.name ?? "", block.args ?? {});
-      const pieces = renderSimple(`⚙ ${label}`, { fg: theme.tool, bold: true }, contentWidth);
+      const pieces = literal(`⚙ ${label}`, { fg: theme.tool, bold: true }, contentWidth);
       return pieces.map((ln, idx) => styleText("│", { fg: theme.tool, bold: true }) + " " + ln);
     }
     case "result": {
@@ -82,7 +89,7 @@ export function blockLines(block, width) {
       const prefix = block.summary?.includes("interrupted") ? "" : `${block.ok ? "✓" : "✗"} `;
       const contentWidth = Math.max(1, width - 4);
       const accent = block.ok ? theme.good : theme.bad;
-      const out = renderSimple(`${prefix}${timing}${block.summary}`, {
+      const out = literal(`${prefix}${timing}${block.summary}`, {
         fg: accent,
         bold: true,
       }, contentWidth).map((ln, idx) => styleText("│", { fg: accent, bold: true }) + " " + ln);
@@ -92,7 +99,7 @@ export function blockLines(block, width) {
         for (const raw of block.detail.split("\n")) {
           const line = raw.trim();
           if (!line) continue;
-          out.push(...renderSimple(line, { fg: theme.dim }, contentWidth)
+          out.push(...literal(line, { fg: theme.dim }, contentWidth)
             .map((ln) => styleText("│", { fg: theme.dim, bold: true }) + " " + ln));
         }
       }
@@ -116,7 +123,7 @@ export function blockLines(block, width) {
       return [styleText(truncateEnd(label + (suffix ? " · " + suffix : ""), width), { fg: theme.dim })];
     }
     case "error":
-      return renderSimple(`error: ${block.text}`, { fg: theme.bad }, width);
+      return literal(`error: ${block.text}`, { fg: theme.bad }, width);
     default:
       return [];
   }

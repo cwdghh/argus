@@ -103,8 +103,16 @@ function parseInlineTokens(text) {
       i++;
       continue;
     }
+    if (ch === "_" && /[\p{L}\p{N}_]/u.test(text[i - 1] ?? "")) {
+      plain += ch;
+      i++;
+      continue;
+    }
     if (ch === "*" || ch === "_") {
-      const closer = text.indexOf(ch, i + 1);
+      let closer = text.indexOf(ch, i + 1);
+      while (ch === "_" && closer !== -1 && /[\p{L}\p{N}_]/u.test(text[closer + 1] ?? "")) {
+        closer = text.indexOf(ch, closer + 1);
+      }
       if (closer !== -1) {
         flushPlain();
         tokens.push({ type: "em", children: parseInlineTokens(text.slice(i + 1, closer)) });

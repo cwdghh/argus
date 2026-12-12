@@ -251,3 +251,27 @@ test("the Astra tool loop replays commentary and a denied result without executi
   assert.equal(replay[4].call_id, call.call_id);
   assert.match(JSON.parse(replay[4].output).message, /denied/);
 });
+
+test("pricing requires the actual response model, independently of the requested model", async (t) => {
+  const { usageSummary, formatUsage } = await import("../src/usage-report.mjs");
+  const astra = { baseUrl: "https://api.openai.com/v1", model: "gpt-6.3-astra", apiStyle: "responses",
+    apiKey: "", systemPrompt: "s", maxRetries: 0 };
+  const replies = [astra.model, "private-routing-id", undefined];
+  t.mock.method(globalThis, "fetch", async () => {
+    const response = { model: replies.shift(), service_tier: "default", status: "completed",
+      output: [messageItem("private-answer")], usage };
+    return new Response('data: ' + JSON.stringify({ type: "response.completed", response }) + '\n\n', {
+      headers: { "Content-Type": "text/event-stream" },
+    });
+  });
+  for (let i = 0; i < 3; i++) {
+    const run = await runTurn(astra, [], "private-prompt");
+    const report = usageSummary([run], { number: 1 });
+    assert.equal(report.totals.total_tokens, 120);
+    assert.equal(report.cost.complete, i === 0);
+    assert.equal(report.breakdown[0].unavailable, i === 0 ? null : "model_unconfirmed");
+    assert.equal(report.breakdown[0].estimatedUsd, i === 0 ? 0.001534 : null);
+    assert.doesNotMatch(JSON.stringify(report), /private-/);
+    assert.doesNotMatch(formatUsage(report), /private-/);
+  }
+});

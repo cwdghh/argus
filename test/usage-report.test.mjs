@@ -75,3 +75,15 @@ test("paired read-only trace agrees with independently computed Standard costs",
   assert.equal(b.cost.estimatedUsd, 0.1053764);
   assert.equal(b.cacheReadPercent, 32.95);
 });
+
+test("a turn identifies price gaps, with a compact layout at 44 columns", () => {
+  const rows = [request(272001, 250000, 1000), request(1, null), { usage: null },
+    { ...request(5), pricing: null, pricingUnavailable: "tier_unconfirmed" }];
+  const report = usageSummary([turn(...rows)], { number: 2 });
+  assert.equal(report.breakdown[0].context, "long");
+  assert.equal(report.breakdown[0].cacheRead, 250000);
+  assert.deepEqual(report.breakdown.map((row) => row.unavailable),
+    [null, "no_cache", "no_usage", "tier_unconfirmed"]);
+  for (const line of formatUsage(report).split("\n")) assert.ok(line.length <= 44, line);
+  assert.equal(usageSummary([turn(...rows)]).breakdown, undefined);
+});

@@ -1,6 +1,6 @@
 /** Numeric projections only. A session may combine models, missing replies and retries. */
 import { consistentUsage, count, rejectedLocally, totalReportedUsage, turnTotals } from "./agent/usage.mjs";
-import { ASTRA_STANDARD, priceAttempt } from "./astra.mjs";
+import { ASTRA_MODEL, ASTRA_STANDARD, priceAttempt } from "./astra.mjs";
 
 function referenceCost(attempts, complete) {
   let priced = 0;
@@ -53,34 +53,74 @@ export function usageSummary(turns, { damaged = false, number = null } = {}) {
     version: 1, number, turns: turns.length, unsent, unknownTurns, damaged,
     requests: attempts.length, reconciled, totals, detailsComplete, cacheReadPercent,
     cost: referenceCost(attempts, totals.complete),
+    ...(number != null ? { breakdown: attempts.map(requestRow) } : {}),
   };
 }
 
 const tokens = (n) => n == null ? "—" : n.toLocaleString("en-US");
 const usd = (n) => "$" + n.toFixed(7).replace(/0{1,5}$/, "");
 
+const missingPrice = {
+  no_usage: "usage unavailable",
+  invalid_usage: "incomplete or inconsistent usage",
+  model_unconfirmed: "Astra model unconfirmed",
+  tier_unconfirmed: "Standard tier unconfirmed",
+  no_profile: "no applicable price profile",
+  no_cache: "cache details unavailable",
+  overflow: "price exceeds safe range",
+};
+
+function priceIssue(attempt) {
+  if (!attempt?.usage) return "no_usage";
+  if (!consistentUsage(attempt.usage)) return "invalid_usage";
+  if (["model_unconfirmed", "tier_unconfirmed"].includes(attempt.pricingUnavailable)) return attempt.pricingUnavailable;
+  if (attempt.pricing !== ASTRA_STANDARD || attempt.model !== ASTRA_MODEL) return "no_profile";
+  if (attempt.usage.cached_tokens == null || attempt.usage.cache_creation_input_tokens == null) return "no_cache";
+  return "overflow";
+}
+
+// Only allow numeric facts and local labels in the public report. Session data
+// may include arbitrary model IDs, commands and private provider diagnostics.
+function requestRow(attempt, index) {
+  const u = attempt?.usage;
+  const cost = priceAttempt(attempt);
+  return {
+    number: index + 1, input: count(u?.prompt_tokens), output: count(u?.completion_tokens),
+    cacheRead: count(u?.cached_tokens), cacheWrite: count(u?.cache_creation_input_tokens),
+    context: !cost ? null : cost.longContext ? "long" : "short",
+    estimatedUsd: cost ? cost.units / 1e7 : null, unavailable: cost ? null : priceIssue(attempt),
+  };
+}
+
 export function formatUsage(report) {
   const { number, turns, requests, totals, cacheReadPercent, cost } = report;
   const scope = number != null ? "Turn #" + number : turns + (turns === 1 ? " turn" : " turns");
-  const lines = [scope + " · " + requests + (requests === 1 ? " recorded request" : " recorded requests")];
-  if (report.unsent) lines.push("Local size stops before sending · " + report.unsent);
-  if (report.unknownTurns) lines.push("Turns without a request ledger · " + report.unknownTurns);
+  const lines = [scope + " · " + requests + (requests === 1 ? " request" : " requests")];
+  if (report.unsent) lines.push("Local stops before sending · " + report.unsent);
+  if (report.unknownTurns) lines.push("Turns without a ledger · " + report.unknownTurns);
   if (report.damaged) lines.push("Incomplete session log");
-  if (!requests) return lines.concat("No reported requests to measure.").join("\n");
-  const readRate = cacheReadPercent == null ? "" : " (" + cacheReadPercent + "% of input)";
+  if (!requests) return lines.concat(totals.complete ? "0 tokens sent" : "No reported requests to measure.").join("\n");
   lines.push(
-    "Tokens · " + tokens(totals.total_tokens) + (totals.complete ? "" : " (partial)") +
-      " · input " + tokens(totals.prompt_tokens) + " · output " + tokens(totals.completion_tokens),
-    "Cache · read " + tokens(totals.cached_tokens) + readRate + " · wrote " + tokens(totals.cache_creation_input_tokens),
-    "Reasoning within output · " + tokens(totals.reasoning_tokens),
+    "Tokens    " + tokens(totals.total_tokens) + (totals.complete ? "" : " (partial)"),
+    "Input     " + tokens(totals.prompt_tokens) + (cacheReadPercent == null ? "" : " · " + cacheReadPercent + "% cached"),
+    "Cache     " + tokens(totals.cached_tokens) + " read · " + tokens(totals.cache_creation_input_tokens) + " written",
+    "Output    " + tokens(totals.completion_tokens) + " · " + tokens(totals.reasoning_tokens) + " reasoning",
   );
-  if (!report.detailsComplete) lines.push("Some details missing or inconsistent · — unavailable");
-  if (cost.estimatedUsd == null) lines.push("Cost unavailable · requires Standard Astra pricing and complete cache data");
+  if (!report.detailsComplete) lines.push("Partial details · — unavailable");
+  if (cost.estimatedUsd == null) lines.push("Cost unavailable");
   else {
-    lines.push("Astra Standard estimate · " + usd(cost.estimatedUsd) + (cost.complete ? "" : " (partial)") +
-      " · priced " + cost.priced + "/" + requests + " · long context " + cost.longContext);
-    lines.push("Cache " + (cost.cacheSavingsUsd < 0 ? "overhead" : "savings") + " vs ordinary input · " +
-      usd(Math.abs(cost.cacheSavingsUsd)));
+    lines.push("Astra Standard estimate · " + usd(cost.estimatedUsd));
+    lines.push("Priced " + cost.priced + "/" + requests + " · long context " + cost.longContext + (cost.complete ? "" : " (partial)"));
+    lines.push("Cache " + (cost.cacheSavingsUsd < 0 ? "overhead" : "savings") + " · " + usd(Math.abs(cost.cacheSavingsUsd)));
   }
+  if (report.breakdown) {
+    lines.push("");
+    for (const row of report.breakdown) {
+      const rate = row.unavailable ? missingPrice[row.unavailable] : row.context + " · " + usd(row.estimatedUsd);
+      lines.push("#" + row.number + "  " + rate);
+      lines.push("    ↑" + tokens(row.input) + " ↓" + tokens(row.output) +
+        "  ≡" + tokens(row.cacheRead) + " ✚" + tokens(row.cacheWrite));
+    }
+  } else if (!cost.complete) lines.push("See a turn for pricing details.");
   return lines.join("\n");
 }

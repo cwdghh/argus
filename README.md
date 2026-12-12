@@ -169,7 +169,9 @@ Cache reads (`≡`) and writes (`✚`) are input details. Reasoning tokens (`✶
 output. A partial count means the provider reports could not be reconciled.
 
 Use `argus --usage --session invoice` or add `--turn 2 --json` for a local
-breakdown without prompts, commands or answers. The cache share is total
+breakdown without prompts, commands or answers. `/usage 2` and `--turn 2`
+also show each attempt in order, including retries, the pricing tier or the
+reason no price is available. The cache share is total
 read tokens divided by total input, including retries. Missing input or read
 reports suppress the percentage. Some providers omit cache or reasoning
 details. Partial values cover only reported counts.
@@ -179,8 +181,9 @@ and [30-minute cache writes](https://developers.openai.com/api/docs/guides/promp
 as of December 2026. Each eligible request is priced separately. Cache savings
 compare the same input at ordinary rates, including the extra cost of writes.
 This estimate excludes account discounts, taxes and unreported usage.
-Only recognized prices and complete input, output, total, cache read and
-write counts qualify. Older sessions and other endpoints may show tokens
+New records require an exact match between the requested and returned
+Astra model, a confirmed Standard tier and reconciled input, output, total,
+cache read and write counts. Older sessions and other endpoints may show tokens
 without a price. The provider bill remains authoritative.
 
 `--trail` lists numbered turns, continuations, outcomes and reported usage.

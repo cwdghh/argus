@@ -10,9 +10,11 @@ export function isAstraResponses(config) {
     config.baseUrl?.replace(/\/+$/, "") === OPENAI_URL;
 }
 
-export function pricingProfile(config, serviceTier) {
-  if (isAstraResponses(config) && ["default", "standard"].includes(serviceTier)) return ASTRA_STANDARD;
-  return null;
+export function requestPricing(config, serviceTier, responseModel) {
+  if (!isAstraResponses(config)) return null;
+  if (responseModel !== ASTRA_MODEL) return { pricing: null, pricingUnavailable: "model_unconfirmed" };
+  if (!["default", "standard"].includes(serviceTier)) return { pricing: null, pricingUnavailable: "tier_unconfirmed" };
+  return { pricing: ASTRA_STANDARD, pricingUnavailable: null };
 }
 
 // Tenths of a microdollar per token. Preserve this historical price schedule.

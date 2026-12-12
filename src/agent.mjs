@@ -8,7 +8,7 @@ import { toolsFor } from "./tools.mjs";
 import { COMPACT_DEFAULTS, maybeCompact } from "./compact.mjs";
 import { planContext } from "./agent/context.mjs";
 import { createToolState } from "./tool-state.mjs";
-import { pricingProfile } from "./astra.mjs";
+import { requestPricing } from "./astra.mjs";
 import { runModelStep, stepBody } from "./agent/model-step.mjs";
 import { executeToolCall } from "./agent/tool-call.mjs";
 import { excludedPrompt, lastRequestUsage, reportedRequestUsage, totalReportedUsage, turnTotals } from "./agent/usage.mjs";
@@ -124,9 +124,8 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
         // updates completion and total. Never borrow input across retries.
         report.prompt_tokens ??= attempt.usage?.prompt_tokens ?? null;
         attempt.usage = report;
-        const profile = pricingProfile(config, event.serviceTier);
-        if (profile) attempt.pricing = profile;
-        else delete attempt.pricing;
+        const pricing = requestPricing(config, event.serviceTier, event.responseModel);
+        if (pricing) Object.assign(attempt, pricing);
         if (report.prompt_tokens != null) onEvent({ type: "usage", usage: report });
       }
     }

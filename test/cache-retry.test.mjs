@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ASTRA_STANDARD, pricingProfile } from "../src/astra.mjs";
+import { ASTRA_STANDARD, requestPricing } from "../src/astra.mjs";
 import { stepBody } from "../src/agent/model-step.mjs";
 import { runTurn } from "../src/agent.mjs";
 import { buildBody, buildRequestBody } from "../src/llm.mjs";
@@ -42,11 +42,16 @@ test("Astra preserves each reusable input boundary across changing countdowns", 
 });
 
 test("only standard official Astra attempts qualify for the price reference", () => {
-  assert.equal(pricingProfile(astra, "default"), ASTRA_STANDARD);
-  for (const tier of ["priority", "flex", "auto", null, undefined]) assert.equal(pricingProfile(astra, tier), null);
+  assert.equal(requestPricing(astra, "default", astra.model).pricing, ASTRA_STANDARD);
+  for (const model of ["other-model", undefined]) {
+    assert.equal(requestPricing(astra, "default", model).pricingUnavailable, "model_unconfirmed");
+  }
+  for (const tier of ["priority", "flex", "auto", null, undefined]) {
+    assert.equal(requestPricing(astra, tier, astra.model).pricingUnavailable, "tier_unconfirmed");
+  }
   for (const change of [{ baseUrl: "https://example.com/v1" }, { model: "other" }, { apiStyle: "chat" }]) {
     const other = { ...astra, ...change };
-    assert.equal(pricingProfile(other, "default"), null);
+    assert.equal(requestPricing(other, "default", astra.model), null);
     if (other.apiStyle === "responses") {
       const body = buildRequestBody(other, [{ role: "user", content: "hi" }], []);
       assert.equal(body.instructions, "stable");

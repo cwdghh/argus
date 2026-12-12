@@ -8,6 +8,12 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.5.5 · Explain each request and preserve literal diagnostics
+
+- Added request rows to numbered usage reports with cache counts, tier and pricing gaps. New estimates require a matching response model and Standard service tier. Preserved literal identifiers and paths in user text, tool output and diagnostics after independent 0.5.4 testing. Shortened the usage view for narrow terminals.
+- `npm run verify` passed 516 tests, repository checks and offline installation. Mocked mismatched and absent response models, checked literal rendering and exercised the 44-column report.
+- One additional paid eligibility probe returned the requested Astra model and default tier, reporting 326 input and 5 output. Across 0.5.0–0.5.5 validation, 18 of 19 live attempts reported 40,999 tokens, estimated $0.342982 for that known portion at Standard prices. The interruption remains unpriced.
+
 #### 2026-12-13 — ✅ 0.5.4 · Recoverable prompts and measured context reductions
 
 - The 0.5.2 review found digests could enlarge requests. Compare actual serialized bodies, including the session artifact path, before publishing a reduction. Allow an over-limit first request to try shrinking older history while respecting retention.

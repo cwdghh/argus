@@ -92,3 +92,8 @@ test("width, wrapping and clipping use one cell model for Chinese and combined e
   }
   assert.deepEqual(render("1234**👩**‍💻中", 6), ["1234👩‍💻", "中"]);
 });
+
+test("technical identifiers survive inline emphasis", () => {
+  assert.deepEqual(render("请检查 ARGUS_COMPACT_TOKENS、foo_bar_baz 和 _斜体_。"),
+    ["请检查 ARGUS_COMPACT_TOKENS、foo_bar_baz 和 斜体。"]);
+});

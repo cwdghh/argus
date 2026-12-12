@@ -39,7 +39,10 @@ including for older files whose display usage mixed several requests.
 Files without attempts retain the legacy estimate. `requestUsage.totals`
 covers all reports in the turn. A missing usage report is not a zero.
 From 0.5.2, an attempt may have a `pricing` profile identifying the official
-model, reported Standard tier and default cache lifetime. No key or endpoint
+model, reported Standard tier and default cache lifetime. Starting with
+0.5.5, new pricing profiles also require a matching response model.
+An unconfirmed model or tier may instead produce a local `pricingUnavailable`
+label. Older price profiles keep their recorded eligibility. No key or endpoint
 is needed to use the profile offline. A size limit with zero attempts leaves
 the prompt in the local transcript. A first-step provider refusal with code
 `context_length_exceeded` also excludes the prompt from replay when no

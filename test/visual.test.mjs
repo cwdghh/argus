@@ -217,3 +217,13 @@ test("styled CJK and emoji move together to the next line when only one cell is 
     assert.ok(dispWidth(stripAnsi(line)) <= 8);
   }
 });
+
+test("user input, errors and tool messages keep literal paths and configuration keys", async () => {
+  const { blockLines } = await import("../src/tui/blocks.mjs");
+  const text = "中文 ARGUS_COMPACT_TOKENS **read** foo\\bar_*_test";
+  for (const block of [{ kind: "user", text }, { kind: "error", text }, { kind: "tool", label: text },
+    { kind: "result", summary: text, ok: false }]) {
+    assert.ok(blockLines(block, 84).map(stripAnsi).join("").includes(text));
+    for (const line of blockLines(block, 26)) assert.ok(dispWidth(stripAnsi(line)) <= 26);
+  }
+});

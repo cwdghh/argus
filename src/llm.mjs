@@ -365,7 +365,8 @@ export async function* streamModel(config, body, { signal, onEvent }) {
     // Preserve usage even when this very frame fails protocol validation.
     const report = adapter === responses ? toChatUsage(item.json.response?.usage) : item.json.usage;
     if (report) yield {
-      type: "usage_report", attemptId, usage: report, serviceTier: item.json.response?.service_tier,
+      type: "usage_report", attemptId, usage: report,
+      serviceTier: item.json.response?.service_tier, responseModel: item.json.response?.model,
     };
     const failure = item.json.type === "response.failed" ? item.json.response?.error
       : item.json.type === "error" ? item.json : item.json.error;
