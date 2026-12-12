@@ -30,10 +30,24 @@ then `~/.argus/.env`, then built-in defaults.
 
 ## Interactive use
 
-Start with `npm start -- --read-only` to explore an unfamiliar project.
-This opens a fresh session unless you name one. The model can list folders
-and read files under the launch directory. It cannot run commands or edit.
-Exit and restart normally to work on a change.
+From this checkout, point Argus at a project without copying your credentials.
+Replace `../my-project` with the project directory.
+
+```bash
+npm start -- --cwd ../my-project --read-only --session investigate
+# After inspecting the project, exit and reopen with editing enabled.
+npm start -- --cwd ../my-project --session investigate
+```
+
+Use a unique session name per project. `--cwd` sets the initial tool directory
+even on a named resume. Configuration and relative `ARGUS_HOME` still come
+from the launch folder. The target's `.env` does not configure Argus.
+Read-only starts fresh unless you name a session. The model can list folders
+and read files under the starting directory. It cannot run commands or edit.
+
+For a fix, enter `/verify npm test` on its own line, then describe the bug.
+After the turn, compare `/review` with `/diff`. The first reports recorded
+actions and checks. The second shows current Git changes, including your own.
 
 Streaming text and reasoning, Markdown tables, a scrollable transcript, a
 multiline editor, and a footer showing cwd, model, git state, timing, and token
@@ -59,6 +73,7 @@ Review @src/agent.mjs and explain its failure modes.
 | `/continue`, `/resolve retry\|abandon` | Resume an unfinished run |
 | `/steer <text>`, `/check <command>` | Queue a correction / mark a check |
 | `/verify <command>`, `/review` | Request verification on the next turn / inspect the last turn |
+| `/diff [path]` | Local staged and unstaged preview under the current folder, plus untracked names |
 | `/show <n>`, `/exit` | Replay a transcript block, quit |
 
 Starting without flags resumes the session associated with the current folder.
@@ -69,6 +84,7 @@ Session records, crash recovery, and `/continue` semantics are specified in
 
 ```bash
 npm start -- --read-only "Trace the entry point and cite the files involved"
+git diff | npm run --silent start -- --stdin --read-only "Review this patch"
 npm start -- "fix the issue" --verify "npm test" --session my-task
 npm start -- --review --session my-task
 npm run --silent start -- --review --session my-task --json
@@ -79,6 +95,9 @@ Assistant text goes to stdout. Reasoning, tool calls and errors go to stderr.
 Commands needing approval are blocked. Use `--json` for one result on stdout
 instead of streamed text. Use `npm run --silent start` or the linked CLI to
 avoid npm's banner. Startup and persistence errors can leave stdout empty.
+With `--stdin`, up to 256 KiB of piped UTF-8 becomes the prompt or follows
+the positional prompt. Use only input you intend to send to the provider.
+The interactive `/diff` stays local.
 
 ### Check the result
 

@@ -14,6 +14,7 @@ import { formatChars, formatDuration, formatTokens, toolLabel } from "../format.
 import { contextUsage } from "./frames.mjs";
 import { handleSteeringInput } from "./steering.mjs";
 import { formatReview, turnReview } from "../review.mjs";
+import { workspaceDiff } from "./git.mjs";
 
 function checkCommand(required) {
   const name = required ? "/verify" : "/check";
@@ -96,6 +97,8 @@ export const COMMANDS = [
         text:
           `## Status\n\n- Session: \`${tui.sessionName ?? "none"}\`\n` +
           `- Model: \`${tui.config.model}\`\n- Cwd: \`${tui.cwd}\`\n` +
+          `- Protocol: ${tui.config.apiStyle ?? "chat"} · Effort: ${tui.config.reasoningEffort ?? "default"}\n` +
+          `- Next turn: ${tui.verifyCommands.length} required checks, ${tui.checkCommands.length} optional\n` +
           (tui.config.readOnlyRoot ? `- Read-only root: \`${tui.config.readOnlyRoot}\`\n` : "") +
           `- Last turn: ${tui.lastTurnDurationMs == null ? "none yet" : formatDuration(tui.lastTurnDurationMs)}` +
           `${tui.lastTurnUsage ? ` (${formatTokens(tui.lastTurnUsage)})` : ""}\n` +
@@ -368,7 +371,17 @@ export const COMMANDS = [
           ? "Unfinished run. Inspect the recovered transcript before continuing." : "No completed turn to review yet." });
         return;
       }
-      tui.pushBlock({ kind: "assistant", text: formatReview(turnReview(timing)) });
+      tui.pushBlock({ kind: "assistant", text: formatReview(turnReview(timing), tui.cwd) });
+    },
+  },
+  {
+    name: "/diff",
+    args: "[path]",
+    description: "inspect local Git changes, including prior edits",
+    async run(tui, args, raw = args.join(" ")) {
+      await tui.withLocalTask(async () => {
+        tui.pushBlock({ kind: "diff", text: await workspaceDiff(tui.cwd, raw) });
+      });
     },
   },
   {

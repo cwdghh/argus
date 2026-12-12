@@ -26,6 +26,7 @@ Paths are relative to the repository root.
 | `src/session/` | `paths.mjs` (naming), `catalog.mjs` (discovery/housekeeping), `reader.mjs` (streaming loads), `journal.mjs` (crash prefixes), `ownership.mjs` (single writer), `context.mjs` (source artifacts), `store.mjs` (writer), `resume.mjs` (folder matching), `data.mjs` (reconstruction) — import from `index.mjs` |
 | `src/headless.mjs` | One-shot CLI mode (no TUI) |
 | `src/review.mjs` | Shared turn summary, JSON projection and offline review |
+| `src/tui/git.mjs` | Local Git status badge and bounded diff preview |
 | `src/tui.mjs` + `src/tui/*.mjs` | Terminal UI: controller; input/turn orchestration; editor, keys, suggestions, frames, markdown, blocks, commands, layout, lifecycle |
 | `src/format.mjs` | Neutral value formatting (durations, tokens, result summaries) |
 | `src/transcript.mjs` | Shared transcript block folding (used by TUI + headless) |
@@ -148,6 +149,20 @@ Both frontends show the normalized terminal outcome. Headless exits zero only
 for normal model completion, 130 for user interruption, and 1 for failed,
 truncated, or limited runs. Designated check outcomes render separately from
 model prose. No check is inferred merely from a shell command.
+
+## Project selection and inspection
+
+The CLI reads configuration at launch and resolves an explicit `--cwd` once.
+The frontends pass the starting directory to the coordinator without changing
+process cwd. A new TUI session starts there again. Switching saved sessions
+can restore the saved cwd, except in read-only mode where the root stays fixed.
+Piped text is consumed only with `--stdin` before starting a turn.
+
+The local Git view uses literal path arguments, optional locks disabled,
+and no external diff or text conversion. It covers the current folder, even
+inside a larger repository. Untracked files appear by name only. The preview
+caps display at 160 lines or 16,000 characters. Local command blocks sit
+outside the saved turn and model history.
 
 ## Verification evidence
 

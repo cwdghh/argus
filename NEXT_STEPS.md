@@ -6,11 +6,11 @@ work IDs, dependencies, and reusable session requests live in
 [the implementation briefs](docs/improvements-plan.md).
 [GAPS.md](GAPS.md) owns current open questions; history lives in [PROGRESS.md](PROGRESS.md).
 
-1. **Compare against the E0 baseline:** a 2026-12-05 baseline exists
-   (18/18 trials on GPT-6.2 Sol at xhigh over Responses; see
-   [PROGRESS.md](PROGRESS.md)). Re-run the same six tasks after material
-   model, protocol, prompt, or context changes, and report deltas with spread;
-   small samples are diagnostic, not a provider ranking.
+1. **Extend E0 beyond the six small fixtures.** Try a multi-module change in
+   a larger, already edited project with independent checks for unrelated
+   changes and correctness. Keep the existing six tasks comparable with the
+   [recorded runs](PROGRESS.md) after model, protocol, prompt or context
+   changes. Record spread and failures alongside passes.
 2. **Qualify E2–E3 and I1–I2:** expand crash injection to the remaining effect
    boundaries and verify continuation at the remaining interruption points.
    Offline write-failure tests, real permission failures at

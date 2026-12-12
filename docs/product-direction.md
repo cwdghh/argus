@@ -86,6 +86,28 @@ a comparison with the simpler approach, defined state/permission ownership,
 failure recovery, and an independently verifiable success criterion. Such work
 is a separate product decision, not an implicit extension of this roadmap.
 
+## Daily use design references
+
+The costliest observed failure on a small task was the long test log. Following
+the focus on tool interfaces in [SWE-agent](https://arxiv.org/abs/2405.15793),
+we changed how the existing shell tool presents failures and measured the
+same prompts and fixtures [before and after](../eval/results/astra-2026-12-13.csv).
+The trials combine a description change with output handling, so they cannot
+isolate each contribution.
+
+For the handoff, [Codex non-interactive mode](https://developers.openai.com/codex/noninteractive/)
+informed the separation of program output and diagnostics. The
+[Claude Code interactive commands](https://code.claude.com/docs/en/interactive-mode)
+and [Aider's Git workflow](https://aider.chat/docs/git.html) informed the local
+review flow. Argus leaves the index and commit decision with the developer.
+Compare the current Git view with what was actually observed during a turn.
+
+Two studies on [repository context](https://arxiv.org/abs/2602.11988) and
+[instruction adherence](https://arxiv.org/abs/2611.13709) motivate a question
+for Argus. Can a user tell whether a requested command ran even when the model
+sounds confident? The check record answers that locally. Repeating instructions
+in every project file would still leave the question open.
+
 ## What is deliberately undecided
 
 - Whether sharing a task across machines is valuable enough to justify portable

@@ -103,8 +103,8 @@ complete grapheme implementation. See [interaction](docs/interrupt-resume.md).
 ## 9. Testing and evals
 
 Offline regression tests, six external-verifier coding fixtures, and opt-in
-provider evaluators exist. A paid live baseline was recorded 2026-12-05:
-18/18 trials on GPT-6.2 Sol at xhigh over Responses (PROGRESS.md). Optional
+provider evaluators exist. [PROGRESS.md](PROGRESS.md) records Sol and Astra
+baselines, including the effect of noisy commands on the latter. Optional
 and required exact-command checks record status and freshness. A final
 fingerprint catches persistent scoped changes, but it cannot attribute the
 writer or cover ignored dependencies. See [scope](docs/architecture.md#verification-evidence).

@@ -9,7 +9,7 @@ function sensitive(name) {
 function checkPath(root, file) {
   const path = relative(root, file);
   if (isAbsolute(path) || path.split(sep).some((part) => part === ".." || sensitive(part))) {
-    throw new Error("read-only mode excludes paths outside the launch directory and common credential paths");
+    throw new Error("read-only mode excludes paths outside the project directory and common credential paths");
   }
 }
 

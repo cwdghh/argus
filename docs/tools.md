@@ -54,7 +54,7 @@ directory and @ marks a symlink. Re-list after changes. Listings do not grant
 coverage for range edits. Special files such as FIFOs are rejected.
 
 With `--read-only` the schema and dispatcher expose only `read`. Paths must
-stay under the launch directory before and after symlink resolution. Common
+stay under the starting directory (`--cwd` if supplied) before and after symlink resolution. Common
 credential names (.env variants except .env.example, .npmrc, .ssh, .key and
 .pem files) and .git are omitted and denied. This is a guard against mistakes.
 Hard links, races, sensitive files with other names, explicit session history

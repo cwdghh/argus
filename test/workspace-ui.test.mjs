@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import { execFile, execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { parseArgs, readStdinPrompt } from "../src/main.mjs";
+import { turnReview, formatReview } from "../src/review.mjs";
+import { MinimalTui } from "../src/tui.mjs";
+import { gitBadge, workspaceDiff } from "../src/tui/git.mjs";
+import { blockLines } from "../src/tui/blocks.mjs";
+import { stripAnsi } from "../src/tui/renderers.mjs";
+import { createMockServer } from "./helpers/mock-llm.mjs";
+
+function fixture(t) {
+  const root = mkdtempSync(join(tmpdir(), "argus-ui-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const cwd = join(root, "other project");
+  mkdirSync(cwd);
+  return { root, cwd, git: (...args) => execFileSync("git", args, { cwd, stdio: "ignore" }) };
+}
+
+test("stdin is explicit, bounded by bytes and preserves split UTF-8 and line breaks", async () => {
+  const bytes = Buffer.from("中文\n");
+  assert.equal(await readStdinPrompt([bytes.subarray(0, 1), bytes.subarray(1)], "review"), "review\n\n中文\n");
+  await assert.rejects(readStdinPrompt([bytes], "", 6), /exceeds/);
+  await assert.rejects(readStdinPrompt(["  \n"]), /no text/);
+  await assert.rejects(readStdinPrompt({ isTTY: true }), /piped/);
+  for (const args of [["--stdin", "--new"], ["--cwd"], ["--cwd", "--json"], ["--review", "--session", "x", "--stdin"]]) {
+    assert.throws(() => parseArgs(args));
+  }
+});
+
+test("piped CLI input uses launch configuration and read-only tools see the target project", async (t) => {
+  const { root, cwd } = fixture(t);
+  writeFileSync(join(cwd, "target"), "only in project");
+  writeFileSync(join(cwd, ".env"), "ARGUS_MODEL=unexpected\nARGUS_BASE_URL=http://127.0.0.1:1\n");
+  const requests = [];
+  const srv = await createMockServer((i, body) => {
+    requests.push(body);
+    if (i === 0) return [{ tool_calls: [{ index: 0, id: "one", function: {
+      name: "read", arguments: JSON.stringify({ path: "target" }),
+    } }] }];
+    return [{ content: "ok" }];
+  });
+  t.after(() => srv.close());
+  writeFileSync(join(root, ".env"), "ARGUS_BASE_URL=" + srv.url + "\nARGUS_MODEL=launch\n");
+  const env = { ...process.env, ARGUS_HOME: join(root, "home"), OPENAI_API_KEY: "",
+    ARGUS_API_KEY: "", ARGUS_API_STYLE: "chat", ARGUS_MAX_RETRIES: "0" };
+  delete env.ARGUS_MODEL;
+  delete env.ARGUS_BASE_URL;
+  const cli = fileURLToPath(new URL("../src/main.mjs", import.meta.url));
+  const report = await new Promise((resolve, reject) => {
+    const child = execFile(process.execPath, [cli, "--cwd", "other project", "--read-only", "--stdin", "--json", "review"],
+      { env, cwd: root, timeout: 10000 }, (err, stdout) => err ? reject(err) : resolve(stdout));
+    child.stdin.end("核对 target");
+  });
+  assert.equal(JSON.parse(report).answer, "ok");
+  assert.equal(requests[0].model, "launch");
+  assert.deepEqual(requests[0].tools.map((tool) => tool.function.name), ["read"]);
+  assert.match(requests[0].messages.at(-1).content, /review\n\n核对 target/);
+  assert.match(requests[1].messages.at(-1).content, /only in project/);
+});
+
+test("local diff shows both layers on an unborn branch and preserves literal paths and text", async (t) => {
+  const { cwd, git } = fixture(t);
+  git("init", "-q");
+  assert.equal((await gitBadge(cwd)).dirty, false);
+  assert.match(await workspaceDiff(cwd), /No changes/);
+  const file = "a  b[1].txt";
+  writeFileSync(join(cwd, file), "initial\n");
+  git("add", file);
+  writeFileSync(join(cwd, file), "**revision**\n");
+  writeFileSync(join(cwd, "other"), "untracked body");
+  assert.equal((await gitBadge(cwd)).dirtyCount, 2);
+  const diff = await workspaceDiff(cwd);
+  assert.match(diff, /Staged[\s\S]*\+initial[\s\S]*Unstaged[\s\S]*-initial/);
+  assert.match(diff, /\?\? other/);
+  assert.doesNotMatch(diff, /untracked body/);
+  const tui = new MinimalTui({ model: "mock", readOnlyRoot: cwd }, { initialCwd: cwd });
+  tui.width = 70;
+  tui.height = 15;
+  assert.match(tui.buildFrame().join("\n"), /like to inspect/);
+  await tui.runCommand("/diff " + file);
+  const block = tui.blocks.at(-1);
+  assert.equal(block.kind, "diff");
+  assert.doesNotMatch(block.text, /other/);
+  assert.match(blockLines(block, 75).map(stripAnsi).join("\n"), /\+\*\*revision\*\*/);
+  assert.deepEqual(tui.history, []);
+  await tui.runCommand("/diff ../");
+  assert.equal(tui.blocks.at(-1).kind, "error");
+  assert.equal(tui.mode, "idle");
+});
+
+test("an older turn has unknown counts and only local review paths are shortened", (t) => {
+  const report = turnReview({ evidence: { files: [
+    { tool: "write", path: "/repo/lib/a" }, { tool: "edit", path: "/other/b" },
+  ] } });
+  assert.equal(report.tools, null);
+  assert.match(formatReview(report, "/repo"), /write lib\/a\n- edit \/other\/b/);
+  assert.match(formatReview(report), /write \/repo\/lib\/a/);
+});
+
+test("a long diff gives a narrowing hint, a queued check stays visible", async (t) => {
+  const { cwd, git } = fixture(t);
+  git("init", "-q");
+  writeFileSync(join(cwd, "big"), "x\n".repeat(2000));
+  git("add", "big");
+  const text = await workspaceDiff(cwd);
+  assert.match(text, /Partial preview/);
+  assert.ok(text.split("\n").length < 165);
+  const tui = new MinimalTui({ model: "mock" }, { initialCwd: cwd });
+  tui.width = 70;
+  tui.height = 15;
+  await tui.runCommand("/verify node test.mjs");
+  assert.match(tui.buildFrame().at(-3), /Verify next turn: node test.mjs/);
+  await tui.runCommand("/verify clear");
+  assert.doesNotMatch(tui.buildFrame().at(-3), /Verify next turn/);
+});

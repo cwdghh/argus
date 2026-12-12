@@ -6,23 +6,19 @@
  * same fields) so the controller stays thin and the terminal plumbing is
  * separable — the controller only keeps one-line facade methods.
  */
-import { exec } from "node:child_process";
-import { promisify } from "node:util";
+import { gitBadge } from "./git.mjs";
 import { setTheme } from "../theme.mjs";
 
-const execAsync = promisify(exec);
 const ESC = "\x1b";
 
 /** Refresh the git branch/dirty badge for the controller's cwd. */
 export async function refreshGitStatus(tui) {
   const cwd = tui.cwd;
   try {
-    const { stdout: branch } = await execAsync("git rev-parse --abbrev-ref HEAD", { cwd });
-    const { stdout: porcelain } = await execAsync("git status --porcelain", { cwd });
-    const count = porcelain.split("\n").filter((l) => l.trim()).length;
-    tui.git = { branch: branch.trim() || "?", dirty: count > 0, dirtyCount: count };
+    const badge = await gitBadge(cwd);
+    if (tui.cwd === cwd) tui.git = badge;
   } catch {
-    tui.git = { branch: null, dirty: false, dirtyCount: 0 };
+    if (tui.cwd === cwd) tui.git = { branch: null, dirty: false, dirtyCount: 0 };
   }
   tui.dirtyRendered = true;
 }

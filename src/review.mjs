@@ -1,4 +1,5 @@
 /** A compact record of observed actions. No arguments, raw outputs or reasoning. */
+import { isAbsolute, relative, sep } from "node:path";
 import { checksPassed } from "./agent/evidence.mjs";
 import { formatDuration } from "./format.mjs";
 
@@ -9,14 +10,14 @@ export function turnReview(turn, { session = null, model = null, answer = "" } =
     exitCode: attempts.at(-1)?.exitCode ?? null,
   }));
   const required = checks.filter((check) => check.required);
-  const actions = turn.toolAttempts ?? [];
+  const actions = turn.toolAttempts;
   return {
     version: 1, session, runId: turn.runId ?? null, model: turn.model ?? model,
     outcome: turn.outcome ?? "unknown", reason: turn.reason ?? null,
     verification: !required.length ? "not_requested" : checksPassed(required) ? "passed" : "unmet",
     checks, files: evidence?.files ?? null,
     initiallyDirty: evidence?.initial?.dirty ?? null,
-    tools: { calls: actions.length, errors: actions.filter((call) => call.resultError).length },
+    tools: actions ? { calls: actions.length, errors: actions.filter((call) => call.resultError).length } : null,
     usage: turn.requestUsage?.totals ?? null, durationMs: turn.durationMs ?? null, answer,
   };
 }
@@ -32,7 +33,13 @@ export function savedReview(saved, session) {
   });
 }
 
-export function formatReview(report) {
+function displayPath(path, cwd) {
+  if (!cwd || !isAbsolute(path)) return path;
+  const short = relative(cwd, path);
+  return !short || isAbsolute(short) || short.split(sep)[0] === ".." ? path : short;
+}
+
+export function formatReview(report, cwd) {
   const lines = [
     `Turn: ${report.outcome}${report.reason ? " (" + report.reason + ")" : ""}`,
     `Model: ${report.model ?? "unknown"}`,
@@ -41,7 +48,7 @@ export function formatReview(report) {
   if (report.initiallyDirty) lines.push("Workspace already had changes when the turn started.");
   if (report.files) {
     lines.push(`File tool actions: ${report.files.length} (excludes shell and external changes)`);
-    for (const file of report.files) lines.push(`- ${file.tool} ${file.path}`);
+    for (const file of report.files) lines.push(`- ${file.tool} ${displayPath(file.path, cwd)}`);
   } else lines.push("File tool evidence unavailable.");
   if (report.outcome === "unfinished") lines.push("Inspect uncertain effects before continuing.");
   if (!report.checks.length) lines.push("No designated checks recorded.");

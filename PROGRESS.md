@@ -8,6 +8,27 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ Project selection, local review and Astra repeat
+
+- Added `--cwd`, explicit bounded `--stdin`, and a local `/diff [path]`.
+  Kept configuration at launch and the live Git view outside model history.
+  Made pending verification visible and separated unknown tool counts from zero.
+- Ran `npm run verify` (103 modules, 19 live documents, 425/425 tests) and
+  `git diff --check`. On a real terminal opened the invoice fixture from
+  another directory, inspected the existing note and the fix in `/diff`,
+  compared `/review`, then exited. In a separate paid Astra Responses run,
+  sent SIGINT after a Node process appended a marker. Headless exited 130.
+  `--continue` read it once, exited 0, and an independent count remained 1.
+- Paid E0 on clean 37756ce, OpenAI Responses, Astra xhigh, Node v24.22.1
+  on macOS. All six fixtures passed 3/3 including their independent verifiers.
+  All 18 trials completed in 12.3–18.5 s each with no infrastructure errors.
+  Total input 137,179 (67,331 cached), output 5,738. Each large-output trial
+  observed the original command fail with clipped output and then pass.
+  [Per-trial figures](eval/results/astra-2026-12-13.csv) include the earlier
+  7be7286 run. Matched prompt and fixture hashes. For another paid sample use
+  `ARGUS_EVAL_TRIALS=3 npm run --silent eval:coding` with that configuration.
+  A local comparison of two small runs cannot establish provider quality or cost.
+
 #### 2026-12-13 — ✅ Noisy command diagnostics
 
 - Kept both stream endings beyond the shell preview limit. Oversized shell

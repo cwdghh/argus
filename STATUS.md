@@ -14,7 +14,11 @@ The project now uses `gpt-6.3-astra` with `xhigh` reasoning over the OpenAI Resp
 
 For documentation changes, use the [verification guide](docs/conventions.md#verification). The transition check is recorded in [PROGRESS.md](PROGRESS.md).
 
-The offline suite and a mock CLI session restart passed. OpenAI returned the expected model ID through the configured proxy with `NODE_USE_ENV_PROXY=1`. Astra generation and tool choice remain unmeasured. The 18/18 E0 result from 2026-12-05 belongs to GPT-6.2 Sol. See [PROGRESS.md](PROGRESS.md) for the checks and earlier qualification runs.
+The offline suite passed. Astra completed the six E0 fixtures at three trials
+each after the long-output changes. A separate real CLI exercise covered
+read-only inspection, resuming into a fix, fresh verification and offline
+review. One interrupted shell call was resumed without repeating its effect.
+See [PROGRESS.md](PROGRESS.md) for revisions, results and limits.
 
 ## Current outputs
 
@@ -30,6 +34,8 @@ Working source in this checkout with offline tests and evaluation harnesses ([ev
 
 ## Next step
 
-The next opt-in comparison is to repeat the six E0 coding fixtures on Astra at `xhigh` using the same three trials per fixture as the Sol baseline.
+The next qualification target is a larger pre-edited repository under an
+independent verifier. See the [daily workflow](README.md#interactive-use)
+for trying a new target from this checkout.
 
 See [NEXT_STEPS.md](NEXT_STEPS.md) for the interruption, disk-full, concurrent-edit, and context retrieval checks.

@@ -5,7 +5,7 @@
  * errors. Pure functions: given a block and a width, return lines.
  */
 import { formatDuration, formatTokens, toolLabel } from "../format.mjs";
-import { styleText } from "./renderers.mjs";
+import { styleText, wrap } from "./renderers.mjs";
 import { markdownLines, renderSimple } from "./markdown.mjs";
 import { theme, themeRevision } from "../theme.mjs";
 
@@ -53,6 +53,12 @@ export function blockLines(block, width) {
     }
     case "assistant":
       return markdownLines(block.text, width);
+    case "diff":
+      return block.text.split("\n").flatMap((line) => {
+        const fg = line.startsWith("+") ? theme.good : line.startsWith("-") ? theme.bad
+          : /^(?:@@|diff --git|Staged|Unstaged)/.test(line) ? theme.accent : theme.dim;
+        return wrap(line.replaceAll("\t", "    "), width).map((piece) => styleText(piece, { fg }));
+      });
     case "tool": {
       const contentWidth = Math.max(1, width - 4);
       // `label` is what new blocks persist (built from the shared toolLabel

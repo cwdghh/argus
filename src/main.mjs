@@ -3,7 +3,7 @@
  * Entry point. Run `argus --help` for usage; prompts go through
  * src/headless.mjs, the interactive TUI through src/tui.mjs.
  */
-import { realpathSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { getConfig, validateConfig, loadHomeEnv } from "./config.mjs";
 import { runDoctor } from "./doctor.mjs";
@@ -31,6 +31,8 @@ Usage:
   argus                           start the TUI (resume latest session)
   argus --new                     start a fresh TUI session
   argus --read-only [prompt]      inspect this folder with read only (no shell)
+  argus --cwd <dir> [prompt]      work there using the launch folder's config
+  argus --stdin [prompt]          append piped text, or read the entire prompt
   argus --session <name>          TUI: resume/create a named session
   argus "<prompt>"                headless: run one prompt to stdout
   argus "<prompt>" --session X    headless: append to a named session
@@ -57,6 +59,12 @@ export function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--new") out.forceNew = true;
     else if (argv[i] === "--read-only") out.readOnly = true;
+    else if (argv[i] === "--stdin") out.stdin = true;
+    else if (argv[i] === "--cwd") {
+      const path = argv[++i];
+      if (!path?.trim() || path.startsWith("--")) throw new Error("--cwd requires a directory");
+      out.directory = path;
+    }
     else if (argv[i] === "--json") out.json = true;
     else if (argv[i] === "--review") out.review = true;
     else if (argv[i] === "--model") {
@@ -93,23 +101,38 @@ export function parseArgs(argv) {
     else positional.push(argv[i]);
   }
   if (out.forceNew && out.name) throw new Error("--new and --session cannot be used together");
-  if (out.forceNew && positional.length) throw new Error("--new is only valid in interactive mode");
+  if (out.forceNew && (positional.length || out.stdin)) throw new Error("--new is only valid in interactive mode");
   if (out.continueRun && !out.name) throw new Error("--continue requires --session <name>");
   if (out.resolution && !out.continueRun) throw new Error("--resolve requires --continue");
-  if (out.review && (!out.name || out.continueRun || positional.length || out.model || out.verifyCommands || out.checkCommands)) {
+  if (out.review && (!out.name || out.continueRun || positional.length || out.model || out.verifyCommands ||
+      out.checkCommands || out.directory || out.stdin || out.readOnly)) {
     throw new Error("--review requires --session <name> and no prompt or run options");
   }
   if (out.readOnly && (out.checkCommands || out.verifyCommands)) throw new Error("--read-only cannot run shell checks");
-  if (!out.continueRun && positional.length === 0 && !out.review && (out.json || out.checkCommands || out.verifyCommands)) {
+  if (!out.continueRun && !out.stdin && positional.length === 0 && !out.review && (out.json || out.checkCommands || out.verifyCommands)) {
     throw new Error("--json, --check and --verify require a headless prompt; use /check or /verify inside the TUI");
   }
   if (positional.length) out.prompt = positional.join(" ");
   return out;
 }
 
+export async function readStdinPrompt(input, prompt, maxBytes = 256 * 1024) {
+  if (input.isTTY) throw new Error("--stdin expects piped text");
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of input) {
+    bytes += Buffer.byteLength(chunk);
+    if (bytes > maxBytes) throw new Error(`--stdin exceeds ${maxBytes} bytes`);
+    chunks.push(Buffer.from(chunk));
+  }
+  const text = Buffer.concat(chunks).toString("utf8");
+  if (!text.trim()) throw new Error("--stdin received no text");
+  return prompt ? prompt + "\n\n" + text : text;
+}
+
 async function main() {
-  const { forceNew, name, prompt, help, doctor, continueRun, resolution, checkCommands,
-    verifyCommands, readOnly, json, review, model } = parseArgs(process.argv.slice(2));
+  const { forceNew, name, prompt: text, help, doctor, continueRun, resolution, checkCommands,
+    verifyCommands, readOnly, json, review, model, directory, stdin } = parseArgs(process.argv.slice(2));
   if (help) {
     process.stdout.write(USAGE);
     return;
@@ -131,13 +154,19 @@ async function main() {
     return;
   }
   const config = getConfig();
+  // Keep credentials and relative ARGUS_HOME anchored at launch. A target
+  // repository's .env cannot silently select another provider for --cwd.
+  const target = directory ? realpathSync(directory) : process.cwd();
+  if (!statSync(target).isDirectory()) throw new Error("--cwd requires a directory");
+  const explicitCwd = directory || readOnly ? target : undefined;
   if (model) config.model = model;
-  if (readOnly) config.readOnlyRoot = process.cwd();
+  if (readOnly) config.readOnlyRoot = target;
   if (doctor) {
     if (!await runDoctor(config)) process.exitCode = 1;
     return;
   }
   validateConfig(config);
+  const prompt = stdin ? await readStdinPrompt(process.stdin, text) : text;
 
   // Headless one-shot mode.
   if (prompt != null || continueRun) {
@@ -148,7 +177,7 @@ async function main() {
       await pruneSessions(config.sessionKeep, { exclude: name ?? undefined });
     }
     await runHeadless(config, prompt ?? "", { session, continueRun, resolution, checkCommands,
-      verifyCommands, json, modelOverride: model });
+      verifyCommands, json, modelOverride: model, cwd: explicitCwd });
     return;
   }
 
@@ -161,7 +190,7 @@ async function main() {
   else if (forceNew || readOnly) sessionName = newSessionName();
   // Default: resume the newest session used in (or below) this folder, so each
   // project picks up its own work instead of another repo's latest session.
-  else sessionName = await defaultSessionName(process.cwd());
+  else sessionName = await defaultSessionName(target);
 
   // Optional housekeeping: keep only the newest ARGUS_SESSION_KEEP sessions,
   // always preserving the session we are about to open.
@@ -182,7 +211,7 @@ async function main() {
     initialContextRevision: initial.contextRevision,
     unfinishedRuns: initial.unfinishedRuns,
     pendingSteering: initial.pendingSteering,
-    initialCwd: initial.cwd,
+    initialCwd: explicitCwd ?? initial.cwd,
     // `sessionNames` drives /resume completion; `newSession(name)` names a
     // fresh session, and `renameSession` renames the current one (pure file
     // move + handle update in the TUI).
@@ -199,7 +228,7 @@ async function main() {
       return {
         sessionName: nextName,
         session: new Session(nextName, config),
-        cwd: process.cwd(),
+        cwd: target,
       };
     },
     listSessions: () => sessionSummaries(20),
@@ -209,7 +238,9 @@ async function main() {
       if (!safe) throw new Error(nameError(nextName) ?? `invalid session name: ${nextName}`);
       const loaded = await loadSession(safe);
       if (!loaded) throw new Error(`session not found: ${safe}`);
-      return sessionState(safe, config, loaded);
+      const state = await sessionState(safe, config, loaded);
+      if (readOnly) state.cwd = target;
+      return state;
     },
   });
   tui.start();

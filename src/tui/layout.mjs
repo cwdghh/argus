@@ -52,28 +52,28 @@ export function buildFrame(state) {
   for (let r = 0; r < transcriptHeight; r++) {
     rows[1 + r] = lines[start + r] ?? "";
   }
-  // Blank separator line between transcript and editor
-  rows[1 + transcriptHeight] = "";
-
   if (state.blocks.length === 0) {
-    const hint =
-      width >= 55
-        ? [
-            "What would you like to build?",
-            "Type a task, or reference a file with @path.",
-            "/help for commands  ·  Tab completes @paths & /commands  ·  Esc aborts",
-          ]
-        : width >= 40
-          ? ["What would you like to build?", "Type a task or use @path.", "/help commands  ·  Tab @ or /  ·  Esc aborts"]
-          : width >= 30
-            ? ["What would you like to build?", "Type a task or use @path.", "/help  ·  Tab @ or /  ·  Esc aborts"]
-            : ["What will you build?", "Type a task or @path.", "/help  ·  Tab  ·  Esc"];
+    const inspect = state.config?.readOnlyRoot;
+    const title = inspect ? "What would you like to inspect?" : "What would you like to build?";
+    const hint = [
+      width >= 32 ? title : inspect ? "Inspect this project" : "What will you build?",
+      width >= 45 ? "Type a task, or reference a file with @path." : "Type a task or @path.",
+      ...(width >= 45 && transcriptHeight >= 5 ? [
+        inspect ? "Read only  ·  No model edits or shell calls" : "/verify <command>  ·  /diff  ·  /review",
+      ] : []),
+      width >= 55 ? "/help commands  ·  Tab completes  ·  Esc interrupts" : "/help  ·  Tab  ·  Esc",
+    ].slice(0, transcriptHeight);
     const startRow = Math.max(0, Math.floor((transcriptHeight - hint.length) / 2));
     hint.forEach((line, i) => {
       const l = truncateEnd(line, width);
       const centered = " ".repeat(Math.max(0, Math.floor((width - dispWidth(l)) / 2))) + l;
       rows[1 + startRow + i] = styleText(centered, { fg: theme.dim });
     });
+  }
+
+  if (state.verifyCommands?.length) {
+    const label = "Verify next turn: " + state.verifyCommands.join("  ·  ");
+    rows[1 + transcriptHeight] = styleText(truncateEnd(label, width), { fg: theme.accent });
   }
 
   let inputCol;

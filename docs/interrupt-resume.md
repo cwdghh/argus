@@ -18,8 +18,9 @@ context publication and provider retry.
 
 A named compatible provider must pass a small opt-in continuation matrix before
 its message projection is claimed compatible. Text-only chat behavior does not
-prove support for reasoning or signature extensions. A machine-readable headless
-result is still a possible refinement, subject to a concrete automation need.
+prove support for reasoning or signature extensions. Inspect an interrupted
+headless turn using the [offline review](../README.md#check-the-result)
+before deciding whether to continue.
 
 ## Steering
 
