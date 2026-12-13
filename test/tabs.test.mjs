@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MinimalTui } from "../src/tui.mjs";
 import { TerminalTabs } from "../src/tui/tabs.mjs";
-import { stripAnsi } from "../src/tui/renderers.mjs";
+import { dispWidth, stripAnsi } from "../src/tui/renderers.mjs";
 import { stopOnSignal } from "../src/tui/lifecycle.mjs";
 import { Session, loadSession, checkProject } from "../src/session/index.mjs";
 import { createMockServer } from "./helpers/mock-llm.mjs";
@@ -508,7 +508,11 @@ test("one launch opens new project tabs, reuses names and rejects accidental rel
   assert.equal(tabs.active.config.model, "other");
   tabs.close(tabs.active);
   assert.equal((await launch("--open", "后端=" + b, "--open", "前端")).items[1].cwd, a);
-  await assert.rejects(launch("--open", "前端=" + b), /belongs/);
+  await assert.rejects(launch("--open", "前端=" + b), (error) => {
+    assert.match(error.message, /belongs.*argus --open 前端/);
+    assert.doesNotMatch(error.message, /--cwd/);
+    return true;
+  });
   await assert.rejects(launch("--open", "missing"), /not found/);
   await assert.rejects(createTerminalTabs({ ...config, readOnlyRoot: a },
     parseArgs(["--open", "后端=" + b])), /Read-only/);
@@ -578,4 +582,18 @@ test("an 80-column switch error keeps both the project path and recovery hint lo
   assert.match(view, /Chooseadifferentname/);
   assert.equal(first.history.length, 0);
   assert.equal(await loadSession("甲"), null);
+});
+
+test("a 40-column read-only header keeps the pending tab number and shortcut", async (t) => {
+  const { tabs, first } = await fixture(t);
+  await tabs.open(first, "审阅");
+  const review = tabs.active;
+  review.width = 40;
+  review.config.readOnlyRoot = review.cwd;
+  for (const state of ["completed", "unverified"]) {
+    first.unread = state;
+    const header = stripAnsi(review.header());
+    assert.match(header, /read-only.*!#1 Ctrl\+T/);
+    assert.ok(dispWidth(header) <= 40);
+  }
 });

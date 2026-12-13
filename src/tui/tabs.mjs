@@ -159,10 +159,11 @@ export class TerminalTabs {
     this.signature = signature;
   }
 
-  badge() {
+  badge(compact = false) {
     const count = this.items.length;
     const prefix = count > 1 ? (this.items.indexOf(this.active) + 1) + "/" + count + " " : "";
     const tab = this.attention();
+    if (compact) return tab ? "!#" + (this.items.indexOf(tab) + 1) + " Ctrl+T" : prefix + "Ctrl+T";
     const state = tab?.pendingConfirm ? "approval"
       : tab?.recoveryRequired || ["failed", "unverified"].includes(tab?.unread) ? "error" : "updated";
     const alert = tab ? state + " #" + (this.items.indexOf(tab) + 1)

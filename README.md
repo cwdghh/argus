@@ -146,7 +146,8 @@ Send the next prompt in the new tab. Use Ctrl+T to see which conversation
 needs approval or finished in the background. Use ↑/↓ and Enter, a digit
 from 1 to 9, or press Ctrl+T twice to jump to the next tab. In the picker,
 `a` jumps to the tab needing attention, starting with pending approvals.
-The header shows its number. Switching tabs never answers the approval.
+The header shows its number. On a narrow screen, `!#2 Ctrl+T` means tab 2
+has an update. Switching tabs never answers the approval.
 `n` creates a new conversation in the current folder. Esc goes back.
 
 - `/open <name> [folder]` switches to an open tab, resumes a saved session or

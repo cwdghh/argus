@@ -151,8 +151,10 @@ export function headerText(s) {
     right = s.hasToolPairs ? (s.fullView ? "Ctrl+O compact" : "Ctrl+O details") : "/help";
   }
   if (s.tabs && s.scrollOffset == null) {
-    const badge = s.tabs.badge();
-    if (s.width >= dispWidth(title + mode + badge) + 6) {
+    const space = s.width - dispWidth(title + mode) - 6;
+    const full = s.tabs.badge();
+    const badge = dispWidth(full) <= space ? full : s.tabs.badge(true);
+    if (dispWidth(badge) <= space) {
       right = right && s.width >= dispWidth(title + mode + right + badge) + 23 ? badge + "  ·  " + right : badge;
     }
   }

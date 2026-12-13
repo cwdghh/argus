@@ -8,6 +8,11 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.6.6 · Compact alerts and usable project recovery hints
+
+- The 0.6.5 reviewer confirmed multi-project overlap, draft recovery and inspection isolation. A 40-column read-only header could hide background updates, and an explicit tab conflict suggested an incompatible flag. Display a short numbered alert when space is limited and suggest reopening the saved tab by name.
+- `npm run verify` passed 557 tests, checks and offline installation. Added checks for a 40-column Chinese read-only session with background updates and a launch conflict with a directly usable command. Branch and main CI passed for 0.6.5. That archive also passed its checksum, offline install, scripted cross-protocol continuation and ten-file regression.
+
 #### 2026-12-13 — ✅ 0.6.5 · Keep switch failures readable in a narrow terminal
 
 - The independent 0.6.4 trial confirmed separate project histories, deliberate recovery and safe rejection of mismatched folders. It found the 80-column divider could hide a path and its recovery hint. Use the existing local error block to wrap the message and retain the short switch indicator. Document first-save timing, subdirectory resume and npm path resolution.

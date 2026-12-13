@@ -26,13 +26,14 @@ function withinFolder(candidate, folder) {
 }
 
 /** An explicit target must not silently relocate an unrelated conversation. */
-export function checkProject(target, saved) {
+export function checkProject(target, saved, tabName) {
   if (!target || !saved || target === saved) return;
   let canonical = saved;
   try { canonical = realpathSync(saved); } catch { /* report the saved path */ }
   if (!withinFolder(canonical, realpathSync(target))) {
-    throw new Error("This session belongs to " + saved + ". Choose a different session for " + target +
-      " or use --cwd with the saved folder.");
+    const hint = tabName ? "Reopen the saved tab with argus --open " + tabName + "."
+      : "Use --cwd with the saved folder.";
+    throw new Error(`This session belongs to ${saved}. Choose a different session for ${target}. ${hint}`);
   }
 }
 

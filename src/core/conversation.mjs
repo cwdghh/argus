@@ -37,7 +37,7 @@ export async function openConversation(config, {
   }
   const target = cwd ?? config.readOnlyRoot ?? saved.cwd ?? fallbackCwd ?? process.cwd();
   if (config.readOnlyRoot) checkProject(config.readOnlyRoot, target);
-  if (cwd || config.readOnlyRoot) checkProject(target, saved.cwd);
+  if (cwd || config.readOnlyRoot) checkProject(target, saved.cwd, config.readOnlyRoot ? undefined : name);
   requireDirectory(target);
   session?.restoreMetadata?.(data?.meta);
   const model = modelOverride || saved.model || config.model;
