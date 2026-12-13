@@ -8,6 +8,11 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.9.2 · Portable workspace guidance
+
+- The independent 0.9.2 trial confirmed busy direct opens stop before starting a second turn, completed sessions reopen normally and stale drafts recover. [Branch](https://github.com/cwdghh/argus/actions/runs/49088005619) and [main](https://github.com/cwdghh/argus/actions/runs/49088119821) verification passed on Linux and macOS with Node 22 and 24.
+- A separate managed-workspace check required a resolvable reference to the optional shared guide. Replaced a prose-only location with a portable Markdown reference. The workspace integrity check passed, as did `npm run check` in an isolated standalone checkout without a parent guide.
+
 #### 2026-12-13 — ✅ 0.9.2 · Distinguish an in-flight named turn from crash recovery
 
 - Direct opens consult the same advisory writer state as the picker. An active owner stops the open with a status hint. Releasing the owner without a final record still permits recovery. Writer ownership and revision checks remain authoritative.

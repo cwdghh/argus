@@ -1,9 +1,11 @@
 # Working with argus
 
-Work in the current checkout. Follow the original workspace's shared
-`AGENTS.md` when present, including from a worktree. For a checkout under
-`projects/`, that file is two levels above the repository. See the [README](README.md)
-for setup and [STATUS](STATUS.md) when resuming work.
+Work in the current checkout. In a managed workspace, follow the
+[shared guidance][workspace] from the original checkout when present,
+including from a worktree. Standalone clones need only this repository.
+See the [README](README.md) for setup and [STATUS](STATUS.md) when resuming work.
+
+[workspace]: ../../AGENTS.md
 
 ## Project constraints
 
