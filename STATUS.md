@@ -6,7 +6,8 @@ Updated 2026-12-13
 
 Keep a terminal coding task easy to inspect, interrupt, continue and verify.
 The [product decisions](docs/product-direction.md) and [tool contract](docs/tool-surface.md)
-define the scope. This checkout runs directly on Node. The package is private.
+define the scope. This checkout runs directly on Node. The source repository
+is public. The npm package remains private.
 
 ## Working state
 
@@ -43,6 +44,11 @@ filesystem durability and context retrieval cost. Git comparisons omit
 ignored files and external dependencies. Use trusted projects.
 
 ## Installation
+
+The [first-run guide](README.md#start-from-any-folder) covers launching
+from another project with the checkout's configuration, including a
+[Chinese walkthrough](README.md#中文快速上手). The optional
+[sponsorship image](README.md#support-argus) stays in the README.
 
 The [private bundle](README.md#install-as-argus) includes an offline
 installation check. List saved projects and reopen several conversations

@@ -8,6 +8,12 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ Launch from another folder and README sponsorship
+
+- Added a Chinese walkthrough and separate paths for a configured checkout, an npm link and a fixed archive. Kept optional Alipay support at the end of the README. No terminal startup changes.
+- `npm run verify` passed 517 tests, repository checks and offline installation. Tested the launch command in a terminal from a separate folder with Han characters, spaces and no package manifest. With a local scripted provider, resumed a read-only task, edited a fixture, ran `node --test` and confirmed the saved review was current. Both installation paths worked under temporary npm prefixes.
+- The original JPEG and the desktop and mobile layout previews decoded to the same QR content offline. Workspace integrity passed. No payment or paid model call was made.
+
 #### 2026-12-13 — ✅ 0.5.6 · Respect explicit request limits
 
 - The 0.5.5 reviewer reproduced a silent fallback to a 1.6M character limit after setting a 10-character cap. Reject malformed explicit limits before live execution. Doctor reports the configuration failure without probing the endpoint. Offline usage stays available. Added reasoning within each numbered request row.

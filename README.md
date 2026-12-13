@@ -1,45 +1,71 @@
-# argus
-
-Kind: software
-Created: 2026-12-05
+# Argus
 
 A terminal coding agent with four tools, no runtime dependencies and a local
 record of its work. Ask Argus to fix a bug, interrupt it, then check which
 tests passed and whether their results still apply to your working tree.
 
+[中文快速上手](#中文快速上手) · [Install the command](#install-as-argus) ·
+[Multiple projects](#work-on-several-projects) · [Usage and costs](#review-later)
+
 ## Start here
 
-Use Node.js 22.9 or later. From this checkout, configure a provider once.
+Use Node.js 22.9 or later. These examples work in Bash and Zsh.
+If you already have the checkout, skip the clone and open its directory.
+No dependency install is needed.
 
 ```bash
-cp -n .env.example .env     # set OPENAI_API_KEY in .env or your shell
-npm start -- --read-only
+git clone https://github.com/cwdghh/argus.git
+cd argus
+node --version
+ARGUS_DIR="$PWD"
+node src/main.mjs --version
+(umask 077 && cp -n .env.example .env)
 ```
 
+Set `OPENAI_API_KEY` in `.env` or your shell, then run `npm start -- doctor`.
 The template uses [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
 over OpenAI Responses. [Configuration](#configuration) covers compatible
-servers, model changes and proxies. Run `npm start -- doctor` to check Node,
-configuration and endpoint reachability without sending credentials. A successful
-diagnosis does not test your key or model.
+servers, model changes and proxies. The doctor checks Node, configuration
+and endpoint reachability without sending credentials. It cannot verify
+your key or model. Sending a prompt can incur provider charges even in
+read-only mode.
+
+### Start from any folder
+
+In the same shell, change to a trusted project and run the following command.
+In a new shell, set `ARGUS_DIR` to the absolute path of the Argus checkout first.
+
+```bash
+npm --prefix "$ARGUS_DIR" start -- --cwd "$PWD" --read-only --session invoice
+```
+
+`--prefix` selects the Argus installation and its configuration. `--cwd`
+selects the folder the tools start in. This works even when your project
+has no `package.json`. Type `/status` to check **Cwd** before sending a task.
+Use a different session name for each project and task. To install the
+shorter `argus` command, see [Install as argus](#install-as-argus).
+
+### 中文快速上手
+
+1. 按[启动说明](#start-here)进入 Argus 仓库，在 `.env` 中配置模型和密钥，执行 `ARGUS_DIR="$PWD"`。
+2. 在同一个终端进入目标项目，运行[上面的只读命令](#start-from-any-folder)。先用 `/status` 确认工作目录，再输入「请读项目说明，指出入口文件和测试命令」。只读模式也会向模型服务商发送相关内容，可能产生费用。
+3. 用 `/exit` 退出，去掉 `--read-only` 并保留会话名重新启动，即可接着修改代码。每个项目和任务使用独立的会话名，例如 `订单修复`。
+4. 先单独输入 `/verify npm test`，再发送任务。请将 `npm test` 换成项目实际的测试命令。完成后用 `/review` 看验收结果、`/diff` 看改动、`/usage` 看用量。
 
 ## Interactive use
 
-Keep your credentials here and replace `../my-project` with a trusted project.
-Use a unique session name for each task.
-
-```bash
-npm start -- --cwd ../my-project --read-only --session invoice
-```
-
-Ask a question such as `Where does @src/invoice.mjs apply the discount?`
+In the read-only session, try `Find the entry point and the test command.`
 The model can list directories and read files under the starting folder.
-To enable editing, exit and reopen that session.
+To enable editing, type `/exit`, then reopen the same session from the
+same project folder without `--read-only`.
 
 ```bash
-npm start -- --cwd ../my-project --session invoice
+npm --prefix "$ARGUS_DIR" start -- --cwd "$PWD" --session invoice
 ```
 
-Enter each line separately. Wait for the task to finish before reviewing it.
+For a project with a discount bug and an `npm test` script, enter the first
+two lines separately. Adapt the test command and task to your project.
+Wait for the task to finish before running the review commands.
 
 ```text
 /verify npm test
@@ -68,6 +94,8 @@ untracked names. Neither command sends the result to the model.
 Without flags, Argus resumes a recent session for the folder. Use `--new`
 for a fresh TUI. Read-only starts fresh unless you name a session. See
 [session recovery](docs/sessions.md) for interruption and storage details.
+The examples below use `argus` after installation or `npm start -- …` from
+the Argus checkout.
 
 ### Work on several projects
 
@@ -272,28 +300,55 @@ Use isolation for untrusted code. See [known limits](GAPS.md).
 
 ## Install as `argus`
 
-```bash
-npm link
-(umask 077 && mkdir -p ~/.argus && cp -n .env.example ~/.argus/.env)
-# configure your provider in ~/.argus/.env
-argus doctor
-argus --new
-```
-
-The linked command uses this checkout directly. For a private installation
-independent of the checkout, build the archive in an empty directory and
-install the resulting file on the destination machine.
+For a command that tracks this checkout, run `command -v argus` first.
+If it prints an existing command, check what it runs before replacing it.
+Otherwise, run the following from the Argus checkout.
 
 ```bash
-npm run bundle -- ./dist
-npm install --global --offline --ignore-scripts ./dist/argus-minimal-agent-*.tgz
+npm link --offline --ignore-scripts
 argus --version
 ```
 
-The package stays private. The bundle command tests a temporary installation
-and writes a SHA-256 checksum beside the archive. It never publishes.
+The link follows your checkout, including branch switches. The command
+loads the launch folder's `.env`. From another folder, configure your shell
+or the home file once. Keep keys out of the projects you work on.
+
+```bash
+home_dir="${ARGUS_HOME:-$HOME/.argus}"
+(umask 077 && mkdir -p "$home_dir" && cp -n .env.example "$home_dir/.env")
+```
+
+Edit `$home_dir/.env` if needed. Change to the target project before launching Argus.
+
+```bash
+argus doctor
+argus --read-only --session invoice
+```
+
+After `/exit`, use `argus --session invoice` to continue with editing enabled.
+If the command is missing, check that `$(npm prefix -g)/bin` is on your
+`PATH`. To keep using only the checkout's provider settings, use
+[the no-install command](#start-from-any-folder).
+
+For a fixed version independent of the checkout, use a fresh output
+directory so an older archive cannot match the install command.
+
+```bash
+out=$(mktemp -d)
+npm run bundle -- "$out"
+npm install --global --offline --ignore-scripts "$out"/argus-minimal-agent-*.tgz
+argus --version
+```
+
+The npm package is marked private. The bundle command tests a temporary
+installation and writes a SHA-256 checksum beside the archive. It never publishes.
 
 ## Develop
+
+<!--
+Kind: software
+Created: 2026-12-05
+-->
 
 ```bash
 npm run verify        # repository checks and offline tests
@@ -311,3 +366,11 @@ and disposable state. Start with [AGENTS.md](AGENTS.md), the
 Argus grew from studying [pi](https://github.com/earendil-works/pi) as a
 conceptual reference. Its own [tool contract](docs/tool-surface.md) keeps
 the model interface to `read`, `write`, `edit` and `bash`.
+
+## Support Argus
+
+If Argus has saved you time, you can support its development via Alipay.
+
+如果 Argus 帮你省了时间，欢迎用支付宝请我喝杯咖啡。赞助完全自愿，所有功能照常可用。
+
+<img src="docs/assets/alipay-qr.jpg" alt="支付宝收款码 · Support Argus via Alipay" width="224">
