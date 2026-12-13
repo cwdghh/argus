@@ -1,14 +1,16 @@
 /** Compact overview of active conversations. No prompt or tool output previews. */
 import { basename } from "node:path";
+import { graphemes } from "../graphemes.mjs";
 import { theme } from "../theme.mjs";
 import { formatDuration } from "../format.mjs";
-import { dispWidth, styleText, truncateEnd, truncateMiddle } from "./renderers.mjs";
+import { dispWidth, styleText, truncateEnd, truncateMiddle, wrap } from "./renderers.mjs";
 
 export function queuedChecks(tab) {
   return tab.checkCommands.length + tab.verifyCommands.length;
 }
 
 export function tabStatus(tab) {
+  if (tab.saved) return "saved";
   if (tab.pendingConfirm) return "approve?";
   if (tab.mode !== "idle") return tab.mode;
   if (tab.recoveryRequired) return "recover";
@@ -23,24 +25,44 @@ function statusInk(phase) {
   if (["failed", "recover", "unverified"].includes(phase)) return theme.bad;
   if (["approve?", "limited", "interrupted"].includes(phase)) return theme.warning;
   if (phase === "completed") return theme.good;
-  return phase === "idle" ? theme.dim : theme.accent;
+  return phase === "idle" || phase === "saved" ? theme.dim : theme.accent;
 }
 
 function pad(text, width) {
   return text + " ".repeat(Math.max(0, width - dispWidth(text)));
 }
 
-function tabRow(tab, width, index, active, selected) {
+/** If shortening hides the difference between two names, show the first
+ * differing grapheme and following context. Only compare displayed peers. */
+export function sessionLabel(name, width, peers = []) {
+  const short = truncateMiddle(name, width);
+  if (width < 4 || short === name) return short;
+  const [head, tail] = short.split("…");
+  let offset = 0;
+  for (const { sessionName: other } of peers) {
+    if (!other || other === name || !other.startsWith(head) || !other.endsWith(tail)) continue;
+    let shared = 0;
+    for (const ch of graphemes(name)) {
+      if (!other.startsWith(ch, shared)) break;
+      shared += ch.length;
+    }
+    if (shared < name.length) offset = Math.max(offset, shared);
+  }
+  return offset ? truncateEnd("…" + name.slice(offset), width) : short;
+}
+
+function tabRow(tab, width, index, active, selected, peers) {
   const phase = tabStatus(tab);
-  const prefix = (selected ? "▸ " : "  ") + (index + 1) + (active ? "● " : "  ");
+  const prefix = (selected ? "▸ " : "  ") + (tab.saved ? "   " : (index + 1) + (active ? "● " : "  "));
   const time = width >= 64 && tab.activityStartedAt != null
     ? " " + formatDuration(Math.floor((tab.now() - tab.activityStartedAt) / 1000) * 1000) : "";
-  const state = (tab.config.readOnlyRoot ? "ro · " : "") + phase + time;
+  const state = (tab.config?.readOnlyRoot ? "ro · " : "") + phase + time;
   const available = width - dispWidth(prefix + state) - 1;
   const showPath = available >= 24;
   const nameWidth = showPath ? Math.min(29, Math.floor(available * 0.48)) : Math.max(0, available);
-  const name = pad(truncateMiddle(tab.sessionName, nameWidth), nameWidth);
-  const folder = showPath ? truncateMiddle(basename(tab.cwd) || tab.cwd, available - nameWidth - 2) : "";
+  const name = pad(sessionLabel(tab.sessionName, nameWidth, peers), nameWidth);
+  const project = tab.saved ? new Date(tab.mtime).toLocaleDateString() : basename(tab.cwd) || tab.cwd;
+  const folder = showPath ? truncateMiddle(project, available - nameWidth - 2) : "";
   const title = pad(prefix + name + (folder ? "  " + folder : ""), width - dispWidth(state));
   if (available < 1) return styleText(truncateEnd(prefix + phase, width), { fg: statusInk(phase) });
   const bg = selected ? theme.highlight : null;
@@ -48,30 +70,43 @@ function tabRow(tab, width, index, active, selected) {
     styleText(state, { fg: statusInk(phase), bold: selected, bg });
 }
 
-export function tabFrame({ items, active, selected }, width, height) {
+export function tabFrame({ menu, active, selected }, width, height) {
+  const { rows: items, openCount, pending, error } = menu;
   const rows = new Array(height).fill("");
   const roomy = width >= 48 && height >= 10;
   const top = roomy ? 3 : 1;
-  const bottom = roomy ? 4 : height > 3 ? 2 : 1;
+  const current = items[selected];
+  const detail = height >= 7 ? wrap(current.sessionName, width) : [];
+  const detailRows = Math.min(2, detail.length);
+  const bottom = (roomy ? 3 : height > 3 ? 2 : 1) + detailRows;
   const count = Math.max(1, height - top - bottom);
   const first = Math.max(0, Math.min(selected - Math.floor(count / 2), items.length - count));
   const label = (text, fg) => styleText(truncateEnd(text, width), { fg, bold: true });
-  const current = items[selected];
-  const heading = "◉ Conversations  ·  " + items.length + " open";
-  const hint = "● current";
+  const saved = error ?? (pending ? "loading…" : menu.emptyHistory ? "no other history" : (items.length - openCount) + " saved");
+  const heading = !roomy && (menu.emptyHistory || error) ? saved
+    : (roomy ? "◉ Conversations  ·  " : "") + openCount + " open  ·  " + saved;
+  const hint = width >= 56 ? "● current" : "";
   rows[0] = label(roomy ? pad(heading, width - hint.length) + hint : heading, theme.accent);
   if (roomy) {
     const line = styleText("─".repeat(width), { fg: theme.rail });
     rows[1] = line;
-    rows[height - 4] = line;
-    rows[height - 3] = label(current.sessionName + "  ·  " + current.config.model, theme.text);
+    rows[height - bottom] = line;
   }
-  for (let i = first; i < Math.min(items.length, first + count); i++) {
-    if (height > 1) rows[top + i - first] = tabRow(items[i], width, i, items[i] === active, i === selected);
+  if (detailRows) {
+    if (detailRows === 2) rows[height - 4] = label(detail[0], theme.text);
+    const name = truncateMiddle(detail.slice(detailRows - 1).join(""), width);
+    const suffix = current.saved ? "Enter to reopen" : current.config.model;
+    const extra = roomy && dispWidth(name + suffix) + 5 <= width ? "  ·  " + suffix : "";
+    rows[height - 3] = label(name + extra, theme.text);
   }
-  if (height > 3) rows[height - 2] = label(truncateMiddle(current.cwd, width), theme.dim);
-  const keys = width >= 64 ? "↑↓ Enter switch   a attention   1–9 jump   n new   Esc back"
-    : width >= 38 ? "↑↓ Enter · a alerts · n new · Esc" : "↑↓ Enter · n · Esc";
+  const visible = items.slice(first, first + count);
+  if (height > 1) visible.forEach((item, i) => {
+    rows[top + i] = tabRow(item, width, first + i, item === active, first + i === selected, visible);
+  });
+  if (height > 3) rows[height - 2] = label(truncateMiddle(current.cwd || "Saved project", width), theme.dim);
+  const keys = width >= 68 ? "↑↓ Enter switch   s saved   a alerts   1–9 jump   n new   Esc back"
+    : width >= 43 ? "↑↓ Enter · s saved · a alerts · n new · Esc"
+    : width >= 26 ? "↑↓ Enter · s · a · n · Esc" : "↑↓ Enter · Esc";
   if (height > 2) rows[height - 1] = label(keys, theme.accent);
   return { rows, editorHeight: 1, inputRow: Math.min(height - 1, top + selected - first), inputCol: 0 };
 }

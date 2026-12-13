@@ -42,6 +42,7 @@ import { workspaceFingerprint } from "./agent/workspace.mjs";
  *   onCheckpoint?: (data: object) => Promise<void>,
  *   contextRevision?: object,
  *   historyTurnSizes?: number[],
+ *   oneShot?: boolean,
  *   contextArtifactPath?: () => string,
  *   onContextRevision?: (revision: object, source: Array) => Promise<object>,
  * }} [opts]
@@ -118,11 +119,8 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
       requestAttempts.push({ id: event.attemptId, modelStepId: `${runId}:step:${steps}`, model: event.model, usage: null });
     } else if (event.type === "request_usage") {
       const attempt = requestAttempts.at(-1);
-      const report = reportedRequestUsage(event.usage);
-      if (attempt && attempt.id === event.attemptId && report) {
-        // The prompt is fixed for this attempt, even if a later delta only
-        // updates completion and total. Never borrow input across retries.
-        report.prompt_tokens ??= attempt.usage?.prompt_tokens ?? null;
+      const report = attempt?.id === event.attemptId && reportedRequestUsage(event.usage, attempt?.usage);
+      if (attempt && report) {
         attempt.usage = report;
         const pricing = requestPricing(config, event.serviceTier, event.responseModel);
         if (pricing) Object.assign(attempt, pricing);
@@ -183,7 +181,7 @@ export async function runTurn(config, history, userMessage, onEvent = () => {}, 
     if (opts.onRunStart) await opts.onRunStart({ runId, prompt: userMessage, cwd, model: config.model,
       ...(opts.parentRunId ? { parentRunId: opts.parentRunId } : {}) });
     const serialize = (prefix, remaining) => stepBody(config, [...prefix, ...turnMessages], toolList, {
-      remaining, maxToolChars: maxToolResultChars, maxRequestChars,
+      remaining, oneShot: opts.oneShot, maxToolChars: maxToolResultChars, maxRequestChars,
     });
     let { history: sendHistory, compacted, revision, body: initialBody } =
       planContext(history, opts, (prefix) => serialize(prefix, maxSteps), maxRequestChars);

@@ -114,9 +114,9 @@ test("a long diff gives a narrowing hint, a queued check stays visible", async (
   tui.width = 70;
   tui.height = 15;
   await tui.runCommand("/verify node test.mjs");
-  assert.match(tui.buildFrame().at(-3), /Verify next turn: node test.mjs/);
+  assert.match(tui.buildFrame().at(-4), /Verify next turn: node test.mjs/);
   await tui.runCommand("/verify clear");
-  assert.doesNotMatch(tui.buildFrame().at(-3), /Verify next turn/);
+  assert.doesNotMatch(tui.buildFrame().at(-4), /Verify next turn/);
 });
 
 test("per-invocation step limits are positive integers and are irrelevant to offline review", () => {

@@ -3,6 +3,7 @@ import { realpath, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { homedir } from "node:os";
 import { nameError, newSessionName, sameSession } from "../session/index.mjs";
+import { SessionPicker } from "./session-picker.mjs";
 import { queuedChecks, tabStatus, tabFrame } from "./tab-frame.mjs";
 
 async function targetDirectory(source, path) {
@@ -18,12 +19,13 @@ async function targetDirectory(source, path) {
 }
 
 export class TerminalTabs {
-  constructor(initial, load) {
+  constructor(initial, load, catalog) {
     this.items = [initial];
     this.active = initial;
     this.input = initial.terminalInput;
     this.load = load;
-    this.selected = null;
+    this.catalog = catalog;
+    this.menu = null;
     this.loading = false;
     initial.tabs = this;
   }
@@ -57,7 +59,7 @@ export class TerminalTabs {
   }
 
   focus(tab) {
-    this.selected = null;
+    this.menu = null;
     this.active = tab;
     this.awaitingPaint = true;
     this.typeahead = null;
@@ -68,7 +70,7 @@ export class TerminalTabs {
     tab.refreshSessionNames();
   }
 
-  async open(source, name = newSessionName(), path = "", inspect = false) {
+  async open(source, name = newSessionName(), path = "", inspect = false, saved = null) {
     if (this.loading || this.active !== source) return;
     const error = nameError(name);
     if (error) throw new Error(error);
@@ -78,7 +80,10 @@ export class TerminalTabs {
       let tab = await this.matching(name);
       if (!tab) {
         const root = source.config.readOnlyRoot ?? (inspect ? target ?? source.cwd : undefined);
-        tab = await this.load(name, target, source.cwd, root);
+        tab = await this.load(name, target, source.cwd, root, !!saved);
+        if (saved?.cwd && !root && tab.cwd !== saved.cwd) {
+          throw new Error("The saved project changed. Reopen the picker to check its folder.");
+        }
       }
       if ((inspect || source.config.readOnlyRoot) && !tab.config.readOnlyRoot) {
         throw new Error("This tab allows changes. Use Ctrl+T to switch or choose a different inspection name.");
@@ -126,29 +131,46 @@ export class TerminalTabs {
       others.find((tab) => tab.unread);
   }
 
-  picker() {
+  get selected() {
+    return this.menu?.index ?? null;
+  }
+
+  picker(preferSaved = false) {
     if (this.loading) return;
-    this.selected = (this.items.indexOf(this.active) + 1) % this.items.length;
+    this.menu = new SessionPicker(this, preferSaved);
     this.active.dirtyRendered = true;
   }
 
   key(key) {
-    if (this.loading) return;
-    const count = this.items.length;
-    if (key === "escape" || key === "\x03") this.selected = null;
-    else if (key === "up") this.selected = (this.selected + count - 1) % count;
-    else if (key === "down" || key === "\t") this.selected = (this.selected + 1) % count;
-    else if (key === "\r" || key === "\n" || key === "\x14") this.focus(this.items[this.selected]);
-    else if (/^[1-9]$/.test(key) && Number(key) <= count) this.focus(this.items[Number(key) - 1]);
+    const menu = this.menu;
+    if (!menu || this.loading) return;
+    this.active.dirtyRendered = true;
+    if (key === "escape" || key === "\x03") this.menu = null;
+    else if (key === "\x14") this.focus(this.items[(this.items.indexOf(this.active) + 1) % this.items.length]);
+    else if (/^[1-9]$/.test(key) && Number(key) <= this.items.length) this.focus(this.items[Number(key) - 1]);
     else if (key === "a") {
       const tab = this.attention();
       if (tab) this.focus(tab);
-    }
-    else if (key === "n") {
-      this.selected = null;
+    } else if (key === "n") {
+      this.menu = null;
       void this.active.runCommand("/open");
-    }
-    this.active.dirtyRendered = true;
+    } else if (key === "\r" || key === "\n" || key === "enter") {
+      if (menu.openTab) return this.focus(menu.openTab);
+      const source = this.active;
+      this.menu = null;
+      return source.changeSession(async () => {
+        try {
+          // Claim the input batch immediately, including while the catalog loads.
+          await menu.ready;
+          if (menu.error) throw new Error(menu.error);
+          if (menu.openTab) return this.focus(menu.openTab);
+          const row = menu.current;
+          await this.open(source, row.sessionName, "", false, row);
+        } catch (error) {
+          source.pushBlock({ kind: "error", text: error.message });
+        }
+      });
+    } else menu.move(key);
   }
 
   /** Only repaint the foreground when a background status actually changes. */

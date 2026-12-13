@@ -1,0 +1,15 @@
+fixture,effort,step,input,read,write,output,estimated_usd,tool,tool_ok
+ledger,medium,1,1145,0,1142,34,0.0128040,read,true
+ledger,medium,2,1951,1142,806,20,0.0093408,read,false
+ledger,medium,3,2027,1948,76,239,0.0111232,edit,true
+ledger,medium,4,2293,2024,266,52,0.0055736,edit,true
+ledger,medium,5,2372,2290,79,474,0.0206900,write,true
+ledger,medium,6,2885,2369,513,21,0.0069416,bash,true
+ledger,medium,7,2946,2882,61,163,0.0083068,,
+unicode,xhigh,1,1156,0,1153,19,0.0123140,read,true
+unicode,xhigh,2,1278,1153,122,21,0.0025452,bash,false
+unicode,xhigh,3,1575,1275,297,37,0.0049840,read,false
+unicode,xhigh,4,2165,1572,562,1303,0.0586168,edit,true
+unicode,xhigh,5,3495,2134,1330,505,0.0346016,write,true
+unicode,xhigh,6,4039,3464,544,21,0.0079136,bash,true
+unicode,xhigh,7,4100,4008,61,202,0.0105412,,

@@ -5,14 +5,12 @@
  * thin front-end over src/agent.mjs (which emits events: text_delta,
  * thinking_delta, tool_call, tool_result, ...).
  *
- * Layout (top to bottom), all rows fixed:
- *   row 0            header (brand)
- *   rows 1..H-4      transcript (scrollable history)
- *   row H-2          editor (always at the bottom, caret follows the cursor)
- *   row H-1          footer (live phase/time · model · path · git)
+ * The header and status frame a scrollable transcript and multiline composer.
+ * The composer yields its lower rule when transcript space is scarce.
  *
  * Controls:
  *   Up/Down          navigate past inputs; in multiline input, move the caret
+ *   Ctrl-T           switch conversations or reopen a saved project
  *   PgUp/PgDn        scroll the transcript by a page
  *   Home/End         jump to top / follow the bottom of the transcript
  *   mouse wheel      scroll the transcript (SGR mouse tracking)
@@ -39,7 +37,7 @@ import { themeRevision, detectedTheme, themePreference } from "./theme.mjs";
 import { Editor } from "./tui/editor.mjs";
 import { COMMANDS } from "./tui/commands.mjs";
 import { footerText, headerText } from "./tui/frames.mjs";
-import { buildFrame } from "./tui/layout.mjs";
+import { buildFrame, composerBottom } from "./tui/layout.mjs";
 import { refreshGitStatus, startTui, stopTui } from "./tui/lifecycle.mjs";
 import { acceptSuggestion, computeSuggestion } from "./tui/suggestions.mjs";
 import { layoutTranscript } from "./tui/transcript.mjs";
@@ -99,8 +97,8 @@ export class MinimalTui {
     // history, and the history walk index. The TUI reads and writes
     // `this.editor.*` directly — there is no second API surface.
     this.editor = new Editor();
-    if (this.steeringQueue.length) {
-      this.editor.buffer = this.steeringQueue.map((item) => item.text).join("\n");
+    if (this.steeringQueue.length || this.conversation.rewindDraft) {
+      this.editor.buffer = this.steeringQueue.map((item) => item.text).join("\n") || this.conversation.rewindDraft;
       this.editor.cursor = this.editor.buffer.length;
     }
     this.editor.history = opts.initialPrompts ?? userPrompts(this.history);
@@ -190,7 +188,7 @@ export class MinimalTui {
   /** Rows available for the transcript after reserving header/separator/footer/editor. */
   transcriptHeight() {
     const editorRows = this.editorHeight ?? 1;
-    return Math.max(1, this.height - 4 - (editorRows - 1));
+    return Math.max(1, this.height - 3 - editorRows - composerBottom(this, editorRows));
   }
 
   // ---- prompt editor (pure widget in src/tui/editor.mjs) ------------------
@@ -331,7 +329,7 @@ export class MinimalTui {
     this.editor.historyIndex = -1;
     this.editor.draft = null;
     this.editor.lastPaste = null;
-    this.editor.buffer = this.steeringQueue.map((item) => item.text).join("\n") || retry?.text || "";
+    this.editor.buffer = this.steeringQueue.map((item) => item.text).join("\n") || retry?.text || this.conversation.rewindDraft || "";
     this.editor.cursor = this.editor.buffer.length;
     this.scrollOffset = null;
     this.suggestion = null;

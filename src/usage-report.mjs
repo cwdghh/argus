@@ -20,6 +20,7 @@ function referenceCost(attempts, complete) {
     profile: priced ? ASTRA_STANDARD : null,
     priced, longContext, complete: known && complete && priced === attempts.length,
     estimatedUsd: known ? units / 1e7 : null,
+    uncachedUsd: known ? uncached / 1e7 : null,
     cacheSavingsUsd: known ? (uncached - units) / 1e7 : null,
   };
 }
@@ -45,13 +46,15 @@ export function usageSummary(turns, { damaged = false, number = null } = {}) {
   const reconciled = attempts.filter((entry) => consistentUsage(entry?.usage)).length;
   if (unknownTurns || damaged) totals.complete = false;
   const knownReads = totals.complete && attempts.every((entry) => count(entry.usage.cached_tokens) != null);
+  const cacheHitRequests = knownReads && attempts.length ? attempts.filter(({ usage }) => usage.cached_tokens > 0).length : null;
+  const cacheHitPercent = cacheHitRequests == null ? null : Number((100 * cacheHitRequests / attempts.length).toFixed(2));
   const cacheReadPercent = knownReads && totals.prompt_tokens > 0
     ? Number((100 * totals.cached_tokens / totals.prompt_tokens).toFixed(2)) : null;
   const detailsComplete = knownReads && attempts.every(({ usage }) =>
     count(usage.cache_creation_input_tokens) != null && count(usage.reasoning_tokens) != null);
   return {
     version: 1, number, turns: turns.length, unsent, unknownTurns, damaged,
-    requests: attempts.length, reconciled, totals, detailsComplete, cacheReadPercent,
+    requests: attempts.length, reconciled, totals, detailsComplete, cacheReadPercent, cacheHitRequests, cacheHitPercent,
     cost: referenceCost(attempts, totals.complete),
     ...(number != null ? { breakdown: attempts.map(requestRow) } : {}),
   };
@@ -108,12 +111,17 @@ export function formatUsage(report) {
     "Cache     " + tokens(totals.cached_tokens) + " read · " + tokens(totals.cache_creation_input_tokens) + " written",
     "Output    " + tokens(totals.completion_tokens) + " · " + tokens(totals.reasoning_tokens) + " reasoning",
   );
+  if (report.cacheHitRequests != null) {
+    lines.push("Cache hits · " + report.cacheHitRequests + "/" + requests + " requests (" + report.cacheHitPercent + "%)");
+  }
   if (!report.detailsComplete) lines.push("Partial details · — unavailable");
   if (cost.estimatedUsd == null) lines.push("Cost unavailable");
   else {
-    lines.push("Astra Standard estimate · " + usd(cost.estimatedUsd));
+    const amount = (value) => usd(value) + (cost.complete ? "" : " (partial)");
+    lines.push("Astra Standard est. · " + amount(cost.estimatedUsd));
     lines.push("Priced " + cost.priced + "/" + requests + " · long context " + cost.longContext + (cost.complete ? "" : " (partial)"));
-    lines.push("Cache " + (cost.cacheSavingsUsd < 0 ? "overhead" : "savings") + " · " + usd(Math.abs(cost.cacheSavingsUsd)));
+    lines.push("Without caching · " + amount(cost.uncachedUsd));
+    lines.push("Cache " + (cost.cacheSavingsUsd < 0 ? "overhead" : "savings") + " · " + amount(Math.abs(cost.cacheSavingsUsd)));
   }
   if (report.breakdown) {
     lines.push("");

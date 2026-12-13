@@ -58,12 +58,13 @@ export function layoutTranscript(blocks, width, fullView) {
     if (kind === "user" && previous) {
       trimBlankTail(lines);
       if (lines.length) {
-        const rule = "─".repeat(Math.min(20, Math.max(1, width - 4)));
-        lines.push(styleText("│  " + rule, { fg: theme.rail }));
+        const tag = block.turnNumber ? "── #" + block.turnNumber + " " : "";
+        const rule = "─".repeat(Math.max(0, width - tag.length));
+        lines.push(styleText(truncateMiddle(tag + rule, width), { fg: theme.rail }));
       }
     } else if (previous && previous !== kind && !(previous === "tool" && kind === "result")) {
       trimBlankTail(lines);
-      if (lines.length) lines.push("");
+      if (lines.length && kind !== "timing") lines.push("");
     }
     starts.push(lines.length);
     if (compact) {

@@ -56,7 +56,7 @@ async function runHeadlessOnce(config, prompt, {
   let record;
   try {
     record = await conversation.submit(prompt, {
-      signal: termination.signal, continueRun, resolution, checkCommands, verifyCommands,
+      signal: termination.signal, continueRun, resolution, checkCommands, verifyCommands, oneShot: !session,
       onEvent(ev) {
         if (ev.type === "user") {
           writeErr(`❯ ${ev.text}\n`);

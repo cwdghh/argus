@@ -89,11 +89,9 @@ export function getConfig() {
     // For streaming, the idle timeout resets on each chunk received.
     streamIdleTimeoutMs: positiveInt(process.env.ARGUS_STREAM_IDLE_TIMEOUT_MS, 300_000, 100),
     maxRetries: nonNegativeInt(process.env.ARGUS_MAX_RETRIES, 2),
-    // Explicit context-cache markers (`cache_control: {type: "ephemeral"}`) on
-    // the system message and the newest message, so the DashScope backend can
-    // create and re-read 5-minute cache blocks. Opt-in: the marker requires
-    // content-block message shapes and model-side support (Aliyun Model Studio
-    // "explicit cache"), so plain OpenAI-compatible servers keep the old shape.
+    // Only the official Astra Responses adapter reads this setting.
+    astraCache: process.env.ARGUS_ASTRA_CACHE?.trim().toLowerCase() || "auto",
+    // Opt in only for Chat or Messages endpoints supporting cache_control.
     contextCache: envIsOn(process.env.ARGUS_CONTEXT_CACHE),
     // Null omits effort. Messages does not use this option.
     reasoningEffort: reasoningEffort(process.env.ARGUS_REASONING_EFFORT),
@@ -133,6 +131,9 @@ export function validateConfig(config) {
   if (config.maxRequestChars === 0) {
     throw new Error("ARGUS_MAX_REQUEST_CHARS must be a safe integer of at least 500. " +
       "Remove the setting to inherit ARGUS_COMPACT_AT.");
+  }
+  if (config.astraCache != null && !["auto", "implicit", "off"].includes(config.astraCache)) {
+    throw new Error("ARGUS_ASTRA_CACHE must be auto, implicit or off");
   }
   validateEndpoint(config);
   if (config.apiStyle === "messages" && config.maxOutputTokens === 0) {

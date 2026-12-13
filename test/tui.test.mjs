@@ -328,7 +328,7 @@ test("live suggestions: /commands filter, navigate, Tab accepts, Esc dismisses",
 
   t.insertText("/re");
   assert.equal(t.suggestion?.kind, "slash");
-  assert.deepEqual(t.suggestion.items.map((i) => i.label), ["/resolve", "/resume", "/review"]);
+  assert.deepEqual(t.suggestion.items.map((i) => i.label), ["/resolve", "/resume", "/rewind", "/review"]);
 
   t.runAction({ type: "down" });
 
@@ -426,7 +426,7 @@ test("suggestion popup renders above the editor and hides while working", () => 
   const plain = frame.map((r) => r.replace(/\x1b\[[0-9;]*m/g, ""));
   assert.ok(plain.includes("commands"), "popup header labels slash suggestions");
   assert.ok(plain.some((line) => line.includes("▸ /help")), "selected suggestion is marked");
-  assert.ok(plain[22] === "❯ /", "editor stays in its own row");
+  assert.ok(plain[21] === "❯ /" && /^─+$/.test(plain[22]), "editor stays in its own row");
   assert.ok(plain[23].startsWith("idle"), "footer stays at the bottom");
 
   t.mode = "working";
@@ -551,7 +551,7 @@ test("/status and timing rows show real token usage", async () => {
 
   await t.runCommand("/status");
   assert.ok(t.blocks.at(-1).text.includes("↑1.6K ↓412"), "/status shows last-turn usage");
-  assert.ok(t.blocks.at(-1).text.includes("Context: 1.6K / 400.0K tokens (<1%)"), "/status reports real context against the 400k token budget");
+  assert.ok(t.blocks.at(-1).text.includes("Context: 1,600 / 400,000 tokens (<1%)"), "/status reports real context against the 400k token budget");
 });
 
 test("Tab never completes plain text without an @ or / token", () => {

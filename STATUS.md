@@ -12,6 +12,20 @@ is public. The npm package remains private.
 
 ## Working state
 
+- [Ctrl+T](README.md#work-on-several-projects) includes live and saved
+  conversations. The composer yields its lower rule on short screens.
+  Turn boundaries follow the original log numbering after rewind. The
+  picker handles chained shortcuts and selection during history loading.
+  With no other history it highlights the current tab. A narrow picker
+  reserves up to two lines for similar Chinese session names. Short labels
+  expose a distinguishing segment when the two ends coincide.
+- If `OPENAI_BASE_URL` conflicts with the default and `ARGUS_BASE_URL`
+  is absent, live startup and doctor now stop before connecting.
+
+- [Conversation rewind](README.md#rewind-a-conversation) returns a saved
+  prompt to the editor with Esc twice. [One proxy setting](README.md#proxy)
+  covers Argus requests on compatible Node builds.
+
 - Named launches check the selected project before sending new prompts.
   Narrow headers keep a numbered alert. Tab switch errors show the full
   path and a recovery hint appropriate to the launch command.
@@ -42,8 +56,13 @@ is public. The npm package remains private.
   resumed sessions. Rejected first prompts can be edited without losing
   pending steering or earlier continuation decisions. A malformed explicit
   request limit blocks live runs while offline review stays available.
-- Official Astra requests preserve [cache boundaries](docs/architecture.md)
-  across tool calls, including when the remaining step count changes.
+- [Prompt caching](README.md#prompt-caching) keeps dynamic guidance outside
+  reusable boundaries on Astra and opt-in Chat or Messages requests.
+  Local usage reports separate request hits from the input token share.
+  `/status` includes exact context counts and the confirmed rate tier.
+  Each partial dollar amount carries a coverage warning.
+  The paired Astra trial measured equal costs with and without the developer
+  marker. Recheck anonymous final-step writes on a future authorized live run.
 - [Local review](README.md#review-later) connects past turns, shows reported
   usage from the request ledger and compares a verified handoff with the selected working tree.
   `/usage` and `--usage` break down cache reuse and estimated cost by session,

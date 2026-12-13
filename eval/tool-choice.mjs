@@ -10,9 +10,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runTurn } from "../src/agent.mjs";
+import { configureProxy } from "../src/proxy.mjs";
 import { getConfig, loadEnvironment, validateConfig } from "../src/config.mjs";
 
 loadEnvironment();
+configureProxy();
 const config = validateConfig(getConfig());
 
 const allTasks = [

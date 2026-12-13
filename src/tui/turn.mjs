@@ -47,7 +47,7 @@ export async function submitTurn(tui, { continueRun = false } = {}) {
   if (tui.transition || (tui.tabs && tui.tabs.active !== tui)) return;
   if (tui.mode !== "idle") {
     const draft = tui.editor.buffer.trim();
-    if (tui.tabs && !tui.pendingConfirm && /^\/(open|inspect|tabs)(\s|$)/.test(draft)) {
+    if (tui.tabs && !tui.pendingConfirm && (/^\/(open|inspect|tabs)(\s|$)/.test(draft) || draft === "/sessions" || draft === "/resume")) {
       tui.editor.buffer = "";
       tui.editor.cursor = 0;
       return tui.runCommand(draft);
@@ -99,7 +99,7 @@ export async function submitTurn(tui, { continueRun = false } = {}) {
       checkCommands: designatedChecks, verifyCommands,
       authorize: (request) => tui.confirm(request),
       onEvent: (event, meta) => {
-        if (event.type === "user") tui.blocks.push({ kind: "user", text: meta.displayPrompt });
+        if (event.type === "user") tui.blocks.push({ kind: "user", text: meta.displayPrompt, turnNumber: tui.conversation.turnCount + 1 });
         else consumeAgentEvent(tui.blocks, event, meta);
         trackActivity(tui, event, meta.toolStarted);
       },

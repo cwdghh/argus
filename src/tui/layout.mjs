@@ -1,12 +1,14 @@
 /** One frame in terminal cells: header, scrollable output, prompt and status. */
 import { styleText, truncateMiddle, truncateEnd, dispWidth } from "./renderers.mjs";
+import { rewindFrame } from "./rewind.mjs";
 import { suggestionLines } from "./suggestions.mjs";
 import { welcomeRows } from "./welcome.mjs";
 import { theme } from "../theme.mjs";
 
 function divider(state) {
   let label = "";
-  if (state.tabError) label = state.tabError;
+  if (state.rewindUntil != null) label = "Esc again to rewind";
+  else if (state.tabError) label = state.tabError;
   else if (state.verifyCommands?.length) {
     label = "Verify next turn: " + state.verifyCommands.join("  ·  ");
   } else if (state.abortController) {
@@ -49,13 +51,20 @@ function editorRow(text, first, caret, state) {
   return lead + " " + styleText(truncateEnd(prompt, state.width - 3), { fg: theme.dim });
 }
 
+// Keep at least seven transcript lines when framing a multiline composer.
+export function composerBottom(state, editorHeight) {
+  return !state.pendingConfirm && state.height - editorHeight >= 11 ? 1 : 0;
+}
+
 export function buildFrame(state) {
   const { width, height } = state;
   if (state.tabs?.selected != null) return state.tabs.frame(width, height);
+  if (state.rewindIndex != null) return rewindFrame(state);
   const rows = new Array(height).fill("");
   const view = state.inputView();
   const editorHeight = state.pendingConfirm ? 1 : view.height;
-  const editorStart = height - 1 - editorHeight;
+  const bottom = composerBottom(state, editorHeight);
+  const editorStart = height - 1 - editorHeight - bottom;
   const transcriptHeight = Math.max(0, editorStart - 2);
   const lines = state.transcriptLines();
   const maxStart = Math.max(0, lines.length - transcriptHeight);
@@ -77,9 +86,10 @@ export function buildFrame(state) {
     if (height > 2) rows[height - 3] = target;
     rows[Math.max(0, height - 2)] = choices;
   } else {
+    if (bottom) rows[height - 2] = styleText("─".repeat(width), { fg: theme.rail });
     if (editorStart > 1) rows[editorStart - 1] = divider(state);
     if (state.suggestion && editorStart > 1) {
-      const menu = suggestionLines(state.suggestion, { width, height, editorHeight, cwd: state.cwd });
+      const menu = suggestionLines(state.suggestion, { width, height: height - bottom, editorHeight, cwd: state.cwd });
       const visible = menu.slice(0, editorStart - 1);
       visible.forEach((line, i) => { rows[editorStart - visible.length + i] = line; });
     }

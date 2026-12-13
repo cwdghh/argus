@@ -23,15 +23,26 @@ function withStepNotice(messages, note, maxToolChars) {
 }
 
 /** Measure the exact body we send. An optional hint may never block a request. */
-export function stepBody(config, messages, tools, { remaining, maxToolChars, maxRequestChars }) {
-  const plain = () => JSON.stringify(buildRequestBody(config, messages, tools));
-  if (remaining > 6) return plain();
-  const note = countdown(remaining);
-  const request = isAstraResponses(config)
-    ? buildRequestBody({ ...config, stepNotice: note }, messages, tools)
-    : buildRequestBody(config, withStepNotice(messages, note, maxToolChars), tools);
-  const body = JSON.stringify(request);
-  return body.length <= maxRequestChars ? body : plain();
+export function stepBody(config, messages, tools, { remaining, oneShot, maxToolChars, maxRequestChars }) {
+  const astra = isAstraResponses(config);
+  const wire = astra && oneShot && remaining === 1 ? { ...config, finalOneShot: true } : config;
+  const encode = (settings, input = messages) => JSON.stringify(buildRequestBody(settings, input, tools));
+  const note = remaining <= 6 ? countdown(remaining) : null;
+  const separated = astra || (config.contextCache && config.apiStyle !== "responses");
+  const serialize = (settings) => {
+    if (!note) return encode(settings);
+    const body = separated
+      ? encode({ ...settings, stepNotice: note })
+      : encode(settings, withStepNotice(messages, note, maxToolChars));
+    return body.length <= maxRequestChars ? body : encode(settings);
+  };
+  const body = serialize(wire);
+  // Optional markers must never force compaction or reject a fitting prompt.
+  // An explicit opt-out, in contrast, must never be silently dropped.
+  if (astra && body.length > maxRequestChars && (config.astraCache ?? "auto") === "auto") {
+    return serialize({ ...config, astraCache: "implicit" });
+  }
+  return body;
 }
 
 /**

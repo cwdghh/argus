@@ -6,6 +6,7 @@
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { getConfig, validateConfig, loadEnvironment } from "./config.mjs";
+import { configureProxy } from "./proxy.mjs";
 import { runDoctor } from "./doctor.mjs";
 import { formatReview } from "./review.mjs";
 import { formatUsage } from "./usage-report.mjs";
@@ -48,6 +49,7 @@ async function main() {
   const { forceNew, name, prompt: text, doctor, continueRun, resolution, checkCommands,
     verifyCommands, readOnly, json, model, directory, stdin, maxSteps } = options;
   const config = getConfig();
+  const proxy = configureProxy();
   // Keep credentials and relative ARGUS_HOME anchored at launch. A target
   // repository's .env cannot silently select another provider for --cwd.
   const target = directory ? realpathSync(directory) : process.cwd();
@@ -57,7 +59,7 @@ async function main() {
   if (maxSteps) config.maxSteps = maxSteps;
   if (readOnly) config.readOnlyRoot = target;
   if (doctor) {
-    if (!await runDoctor(config)) process.exitCode = 1;
+    if (!await runDoctor(config, { proxy })) process.exitCode = 1;
     return;
   }
   validateConfig(config);

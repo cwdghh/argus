@@ -242,3 +242,31 @@ test("compact and expanded batch reads show partial coverage and per-file ranges
   assert.match(view(true), /甲.*next 4/);
   assert.match(view(true), /乙.*2 of 2/);
 });
+
+test("roomy composers have two rules, short windows and long drafts keep transcript space", () => {
+  const t = terminal(32, 12);
+  const rules = () => inspect(t).split("\n").filter((s) => /^─+$/.test(s)).length;
+  assert.equal(rules(), 2);
+  assert.equal(t.transcriptHeight(), 7);
+  t.height = 11;
+  assert.equal(rules(), 1);
+  assert.equal(t.transcriptHeight(), 7);
+  t.height = 12;
+  t.editor.insert("第一行\n第二行");
+  assert.equal(rules(), 1);
+  assert.equal(buildFrame(t).inputRow, 10);
+  assert.equal(buildFrame(t).inputCol, 8);
+});
+
+test("numbered turn rules follow the original log after rewind and prompts hang by two cells", () => {
+  const turns = ["前文", "中文👩‍💻订单表格测试"].map((text) => ({
+    blocks: [{ kind: "user", text }, { kind: "assistant", text: "OK" }],
+    messages: [{ role: "user", content: text }],
+  }));
+  const { blocks, history } = restoreConversation({ turns, rewound: new Set([2]) });
+  const lines = layoutTranscript(blocks, 12, false).lines.map(stripAnsi);
+  assert.ok(lines.includes("── #3 ──────"));
+  assert.ok(lines.includes("  表格测试"));
+  assert.deepEqual(history, turns.flatMap((t) => t.messages));
+  assert.equal(turns[1].blocks[0].turnNumber, undefined);
+});

@@ -21,6 +21,7 @@ API key is excluded from the persisted `config` allowlist.
 | `run_start` | Version 2 run ID, sequence 0, user prompt, cwd, model, and optional parent run ID. |
 | `checkpoint` | Next contiguous sequence for a complete assistant step, bounded partial text delta, authorized tool intent, tool result, or applied steering. |
 | `run_end` | Final sequence with one complete turn projection: messages, display blocks, and configuration delta. It replaces a duplicate `turn` record. |
+| `rewind` | Version 1 replay boundary with the selected `runId`, physical turn count `through` and timestamp. |
 | `resolution` | Explicit user choice to retry or abandon an uncertain attempt. |
 | `steering` | Persisted queued, applied, or cancelled instruction with a local ID. |
 | `context_revision` | Bounded deterministic digest, covered source range/hash, retained message IDs, and private retrieval artifact path. |
@@ -130,6 +131,22 @@ the first prompt. For a legacy model-only session without a folder, choose
 one with `--cwd` or `--open name=folder`. Retention checks the selected
 file's identity under writer ownership, preserving aliases and skipping
 multiply linked or concurrently updated candidates.
+
+## Conversation rewind
+
+A rewind appends a synced marker under session ownership after the revision
+check. It excludes the selected saved turn with a run ID and later turns from active
+replay, clears the previous compaction revision and restores the first prompt
+as an editable draft until a new run starts. The reader validates the target
+and recorded turn count. A second rewind only removes more active history.
+It cannot make an old branch active again.
+
+Numbered history uses the original turn positions. Trails and accounting
+include rewound requests. Unnumbered review uses the latest active turn.
+The original records and existing artifacts remain private local data.
+Rewind does not restore files, rerun checks, change the model or grant tool
+permissions. Damaged logs and unresolved runs must be handled separately.
+Older Argus versions ignore rewind markers and can replay discarded context.
 
 ## Reading and recovery
 

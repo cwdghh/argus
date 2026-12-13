@@ -1,4 +1,5 @@
 /** Terminal input decoding and actions, operating on the explicit TUI state. */
+import { idleEscape, openRewind, rewindKey } from "./rewind.mjs";
 import { decodeEscape } from "./keys.mjs";
 import { previousCharIndex, nextCharIndex, previousWordIndex } from "../graphemes.mjs";
 
@@ -91,7 +92,7 @@ export function keepDraft(tui, raw, { literal = false, failure = null } = {}) {
     history[state.historyIndex] = (history[state.historyIndex] ?? "") + text;
     tui.editor.historyIndex = -1;
     tui.tabError = state.failure
-      ? "Switch failed · still in " + tui.sessionName + " · ↑ recall · " + state.failure
+      ? "↑ recall · Switch failed · still in " + tui.sessionName + " · " + state.failure
       : "Input held in prompt history. Up to recall.";
   } else {
     tui.editor.insert(text);
@@ -112,8 +113,15 @@ function deliverText(source, text) {
 }
 
 export function insertText(tui, text) {
+  tui.rewindUntil = null;
   if (tui.transition) return holdInput(tui, text);
   if (tui.tabs?.loading || (tui.tabs && tui.tabs.active !== tui)) return;
+  if (tui.rewindIndex != null) {
+    // Consume the entire input batch, including repeated Returns. A restore
+    // should never submit the restored draft or reinterpret a paste.
+    if (text.length === 1) return rewindKey(tui, text);
+    return;
+  }
   // A PTY can batch Ctrl+T, a digit and Return in one read. Consume only
   // picker keys after Ctrl+T. Never submit or approve in either tab as a
   // side effect of the remaining bytes in that batch.
@@ -127,8 +135,10 @@ export function insertText(tui, text) {
     let offset = 0;
     for (const key of text) {
       offset += key.length;
-      tui.tabs.key(key);
+      if (tui.tabs.selected == null && key === "\x14") tui.tabs.picker();
+      else tui.tabs.key(key);
       if (tui.tabs.selected == null) {
+        if (!tui.tabs.active.transition && text[offset] === "\x14") continue;
         keepDraft(tui.tabs.active, text.slice(offset));
         break;
       }
@@ -192,6 +202,8 @@ export function confirmKey(tui, text) {
 }
 
 export function pasteLiteral(tui, text) {
+  tui.rewindUntil = null;
+  if (tui.rewindIndex != null) return;
   if (tui.transition) return holdInput(tui, text, true);
   if (tui.tabs && (tui.tabs.loading || tui.tabs.selected != null || tui.tabs.active !== tui)) return;
   if (tui.pendingConfirm) {
@@ -226,7 +238,9 @@ export function userPromptText(text, pasteMeta) {
 export function runAction(tui, action) {
   if (tui.transition) return;
   if (tui.tabs?.loading || (tui.tabs && tui.tabs.active !== tui)) return;
+  if (action.type !== "escape") tui.rewindUntil = null;
   if (tui.tabs?.selected != null) return tui.tabs.key(action.type);
+  if (tui.rewindIndex != null) return rewindKey(tui, action.type);
   if (tui.stopped) return;
   switch (action.type) {
     case "exit":
@@ -292,9 +306,8 @@ export function runAction(tui, action) {
       else if (tui.mode !== "idle") tui.abortTurn();
       else if (tui.suggestion) {
         tui.suggestion = null;
-      }
-      // else: a multiline draft is left untouched — never flatten silently
-      // (the editor's history draft slot already protects it on Up/Down).
+      } else if (action.twice) openRewind(tui);
+      else idleEscape(tui);
       break;
     case "wheel":
       if (action.dir > 0) {

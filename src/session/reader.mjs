@@ -28,6 +28,7 @@ function applyMetadata(meta, record) {
   } else if (record.type === "cwd") meta.cwd = record.cwd;
   else if (record.type === "model") meta.model = record.model;
   else if (record.type === "config") meta.config = record;
+  else if (record.type === "rewind") meta.contextRevision = null;
   else if (record.type === "context_revision") meta.contextRevision = record.revision;
   else if (record.type === "session_id") meta.sessionId = record.id;
   else if (record.type === "run_start") {
@@ -45,7 +46,7 @@ function parseRecord(line) {
 }
 
 /** Project each turn as soon as it closes, keeping its original start order. */
-export async function loadSession(name, { projectTurn = (turn) => turn } = {}) {
+export async function loadSession(name, { projectTurn = (turn) => turn, includeRewound = false } = {}) {
   const meta = {};
   const turns = [];
   const warnings = [];
@@ -54,6 +55,8 @@ export async function loadSession(name, { projectTurn = (turn) => turn } = {}) {
   const recoveredRuns = [];
   const continuedRuns = new Set();
   const journalSlots = new Map();
+  const rewound = new Set();
+  let rewind;
   const steering = new Map();
   function placeTurn(turn) {
     if (!excludedPrompt(turn.blocks?.findLast((block) => block.kind === "timing"))) {
@@ -64,7 +67,6 @@ export async function loadSession(name, { projectTurn = (turn) => turn } = {}) {
     }
     const slot = journalSlots.get(turn.runId) ?? turns.length;
     turns[slot] = projectTurn(turn, slot + 1);
-    journalSlots.delete(turn.runId);
   }
   try {
     const file = sessionFilePath(name);
@@ -81,7 +83,20 @@ export async function loadSession(name, { projectTurn = (turn) => turn } = {}) {
         journal.damageActive(lineNumber);
         return;
       }
-      if (record.type === "turn") turns.push(projectTurn(record, turns.length + 1));
+      if (record.type === "rewind") {
+        const slot = journalSlots.get(record.runId);
+        if (slot == null || record.version !== 1 || record.through !== turns.length || rewound.has(slot + 1)) {
+          throw new Error("Inconsistent rewind marker at line " + lineNumber);
+        }
+        // Physical ledger numbers never change. Only active replay loses the suffix.
+        for (let index = slot; index < turns.length; index++) rewound.add(index + 1);
+        rewind = record;
+        applyMetadata(meta, record);
+      }
+      else if (record.type === "turn") {
+        if (record.runId) journalSlots.set(record.runId, turns.length);
+        turns.push(projectTurn(record, turns.length + 1));
+      }
       else if (record.type === "steering" && typeof record.id === "string") {
         if (record.state === "queued" && typeof record.text === "string") {
           steering.set(record.id, { id: record.id, runId: record.runId, text: record.text, state: "queued" });
@@ -131,7 +146,11 @@ export async function loadSession(name, { projectTurn = (turn) => turn } = {}) {
   }
   warnings.push(...journal.warnings);
   if (warnings.length > 0) meta.warnings = warnings;
-  return { meta, turns: turns.filter(Boolean) };
+  const rewindTurn = rewind?.through === turns.length ? turns[journalSlots.get(rewind.runId)] : undefined;
+  return {
+    meta, rewound, rewindTurn,
+    turns: turns.filter((turn, index) => turn && (includeRewound || !rewound.has(index + 1))),
+  };
 }
 
 /**

@@ -59,6 +59,13 @@ export class Conversation {
     this.config = { ...config };
     this.session = state.session ?? null;
     this.cwd = state.cwd ?? config.readOnlyRoot ?? process.cwd();
+    this.#replay(state);
+  }
+
+  #replay(state) {
+    this.choices = state.choices ?? [];
+    this.turnCount = state.turnCount ?? 0;
+    this.rewindDraft = state.rewindDraft ?? "";
     this.history = state.history ?? [];
     this.turnSizes = state.turnSizes ?? [];
     this.contextRevision = state.contextRevision ?? null;
@@ -80,6 +87,25 @@ export class Conversation {
     if (turn.outcome !== "completed") return turn;
     const required = turn.evidence?.checks?.filter((check) => check.required);
     return required?.length && !checksPassed(required) ? turn : null;
+  }
+
+  async rewind(runId) {
+    if (this.#running || !this.session?.rewind || this.recoveryRequired ||
+        this.pendingSteering.length || !this.choices.some((choice) => choice.runId === runId)) {
+      throw new RecoveryError("Rewind requires a saved idle turn without pending recovery or steering.");
+    }
+    this.#running = true;
+    try {
+      const data = await this.session.rewind(runId);
+      const restored = restoreConversation(data);
+      this.#replay({ ...restored, unfinishedRuns: data.meta.unfinishedRuns, pendingSteering: data.meta.pendingSteering });
+      return restored;
+    } catch (error) {
+      if (error.code === "STALE_SESSION") this.recoveryRequired = true;
+      throw error;
+    } finally {
+      this.#running = false;
+    }
   }
 
   async setModel(model) {
@@ -174,7 +200,10 @@ export class Conversation {
       const { result, timing } = record;
       this.cwd = result.cwd;
       this.contextRevision = result.contextRevision;
+      this.turnCount++;
       if (!excludedPrompt(timing)) {
+        if (result.messages.length && this.session) this.choices.push({ runId: timing.runId, text: input, number: this.turnCount });
+        this.rewindDraft = "";
         this.history.push(...result.messages);
         if (result.messages.length) this.turnSizes.push(result.messages.length);
         this.lastTurn = timing;

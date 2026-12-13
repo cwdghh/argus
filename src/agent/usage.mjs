@@ -3,20 +3,26 @@ export function count(value) {
   return Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
-export function reportedRequestUsage(raw) {
+/** Input is fixed per network attempt. Some streams end with an output-only
+ * delta. Carry input details only across compatible reports from that attempt. */
+export function reportedRequestUsage(raw, previous = null) {
   if (!raw || typeof raw !== "object") return null;
-  const prompt = count(raw.prompt_tokens);
   const completion = count(raw.completion_tokens);
   const total = count(raw.total_tokens);
-  if (prompt == null && completion == null && total == null) return null;
+  const input = count(raw.prompt_tokens);
+  if (input == null && completion == null && total == null) return null;
+  const prompt = raw.prompt_tokens === undefined ? previous?.prompt_tokens ?? null : input;
+  const sameInput = prompt != null && prompt === previous?.prompt_tokens;
+  const details = raw.prompt_tokens_details;
+  const cached = details?.cached_tokens;
+  const written = details?.cache_creation_input_tokens === undefined ? details?.cache_write_tokens : details.cache_creation_input_tokens;
   return {
     prompt_tokens: prompt,
     completion_tokens: completion,
     total_tokens: total,
     reasoning_tokens: count(raw.completion_tokens_details?.reasoning_tokens),
-    cached_tokens: count(raw.prompt_tokens_details?.cached_tokens),
-    cache_creation_input_tokens: count(raw.prompt_tokens_details?.cache_creation_input_tokens ??
-      raw.prompt_tokens_details?.cache_write_tokens),
+    cached_tokens: sameInput && cached === undefined ? previous.cached_tokens : count(cached),
+    cache_creation_input_tokens: sameInput && written === undefined ? previous.cache_creation_input_tokens : count(written),
   };
 }
 

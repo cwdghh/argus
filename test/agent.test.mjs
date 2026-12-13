@@ -416,7 +416,8 @@ test("repeated usage chunks count once for one request", async (t) => {
 
 test("a partial final usage delta leaves live and reloaded context identical", async (t) => {
   const srv = await createMockServer(() => [
-    { usage: { prompt_tokens: 1200, completion_tokens: 40, total_tokens: 1240 } },
+    { usage: { prompt_tokens: 1200, completion_tokens: 40, total_tokens: 1240,
+      prompt_tokens_details: { cached_tokens: 900, cache_write_tokens: 100 } } },
     { usage: { completion_tokens: 50, total_tokens: 1250 } },
     { content: "ok" },
   ]);
@@ -424,6 +425,8 @@ test("a partial final usage delta leaves live and reloaded context identical", a
   const result = await runTurn(config(srv), [], "hi");
   assert.deepEqual(result.usage, lastRequestUsage(result));
   assert.equal(result.usage.prompt_tokens, 1200);
+  assert.equal(result.usage.cached_tokens, 900);
+  assert.equal(result.requestUsage.totals.cache_creation_input_tokens, 100);
   assert.equal(result.usage.completion_tokens, 50);
   assert.equal(result.requestUsage.totals.total_tokens, 1250);
 });

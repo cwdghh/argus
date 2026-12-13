@@ -6,7 +6,7 @@ import { configRecord } from "./data.mjs";
 import { contextDir, ensureDir, nameError, sanitizeName, sessionFilePath } from "./paths.mjs";
 import { acquireSessionOwnership } from "./ownership.mjs";
 import { contextArtifactPath, writeContextArtifact } from "./context.mjs";
-import { readStamp, scanSessionMeta, sessionStamp } from "./reader.mjs";
+import { loadSession, readStamp, scanSessionMeta, sessionStamp } from "./reader.mjs";
 
 export function toolSurfaceSnapshot(config) {
   return toolsFor(config).map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters }));
@@ -276,6 +276,30 @@ export class Session {
       this.ownerRelease = null;
       this.activeRun = null;
     }
+  }
+
+  /** Publish a replay boundary without deleting journal, cost or tool evidence. */
+  async rewind(runId) {
+    if (this.activeRun || this.pendingRun) throw new Error("Wait for the active turn before rewinding.");
+    return this.enqueueOwned(async () => {
+      const saved = await loadSession(this.name, {
+        includeRewound: true,
+        projectTurn: (turn) => ({ runId: turn.runId, parent: turn.parentRunId, unfinished: turn.unfinished }),
+      });
+      const index = saved?.turns.findIndex((turn) => turn.runId === runId) ?? -1;
+      if (!runId || index < 0 || saved.rewound.has(index + 1)) throw new Error("No such active turn.");
+      const unfinished = saved.meta.unfinishedRuns ?? [];
+      if (saved.meta.damaged || saved.meta.pendingSteering.length ||
+          unfinished.some((run) => run.resolution !== "continued") ||
+          saved.turns.slice(index).some((turn) => turn.unfinished || unfinished.some((run) => run.runId === turn.parent))) {
+        throw new Error("Cannot rewind across recovery or pending instructions. Inspect /trail and /steer first.");
+      }
+      await this.ensureMeta();
+      await appendSyncedJsonLine(this.file, {
+        type: "rewind", version: 1, runId, through: saved.turns.length, at: new Date().toISOString(),
+      });
+      return loadSession(this.name);
+    });
   }
 
   /** Record the user's explicit disposition of an uncertain crash attempt. */

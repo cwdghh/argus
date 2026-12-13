@@ -50,6 +50,7 @@ export function formatReview(report, cwd) {
     `Turn${report.number ? " #" + report.number : ""}: ${report.outcome}${report.reason ? " (" + report.reason + ")" : ""}`,
     `Model: ${report.model ?? "unknown"}`,
   ];
+  if (report.rewound) lines.push("Rewound · excluded from active model history.");
   if (report.durationMs != null) lines.push(`Time: ${formatDuration(report.durationMs)}`);
   const tools = [];
   if (report.tools?.calls != null) tools.push(`Tool calls: ${report.tools.calls}`);

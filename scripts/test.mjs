@@ -13,7 +13,7 @@ try {
     .filter((name) => name.endsWith(".test.mjs"))
     .sort().map((name) => join("test", name));
   const env = { ...process.env, ARGUS_HOME: temporaryHome };
-  for (const key of ["ARGUS_ENV_FILE", "ARGUS_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"]) delete env[key];
+  for (const key of ["OPENAI_BASE_URL", "ARGUS_ASTRA_CACHE", "ARGUS_CONTEXT_CACHE", "ARGUS_PROXY", "ARGUS_ENV_FILE", "ARGUS_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"]) delete env[key];
   process.exitCode = await new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ["--test", ...process.argv.slice(2), ...files], {
       cwd: root,

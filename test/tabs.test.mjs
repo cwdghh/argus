@@ -597,3 +597,213 @@ test("a 40-column read-only header keeps the pending tab number and shortcut", a
     assert.ok(dispWidth(header) <= 40);
   }
 });
+
+test("one picker switches tabs or restores a saved project with no prompt or model call", async (t) => {
+  const { a, b } = await fixture(t);
+  const tabs = await createTerminalTabs({ model: "offline" }, { sessionName: "前端", cwd: a });
+  const first = tabs.active;
+  await first.session.setCwd(a);
+  await tabs.open(first, "历史后端", b);
+  await tabs.active.runCommand("/model alternate");
+  tabs.close(tabs.active);
+  tabs.painted();
+  first.editor.insert("保留草稿");
+  first.onData(Buffer.from("\x14"));
+  await tabs.menu.ready;
+  assert.equal(tabs.menu.rows.length, 2);
+  first.onData(Buffer.from("\x1b[B"));
+  assert.equal(tabs.selected, 1);
+  for (const width of [16, 24, 28, 42, 48, 64, 72, 132]) {
+    const { rows, inputRow } = tabs.frame(width, 12);
+    assert.match(stripAnsi(rows[inputRow]), /▸.*saved/);
+    assert.ok(rows.every((row) => dispWidth(stripAnsi(row)) <= width));
+    assert.doesNotMatch(rows.join(""), /保留草稿/);
+  }
+  const pending = tabs.key("enter");
+  first.onData(Buffer.from("新的草稿\r"));
+  await pending;
+  assert.equal(tabs.active.sessionName, "历史后端");
+  assert.equal(tabs.active.config.model, "alternate");
+  assert.equal(tabs.active.cwd, b);
+  assert.equal(tabs.active.editor.buffer, "新的草稿");
+  assert.equal(tabs.active.history.length, 0);
+  assert.equal(first.editor.buffer, "保留草稿");
+  tabs.painted();
+  tabs.active.onData(Buffer.from("\x14\x14"));
+  assert.equal(tabs.active, first);
+});
+
+test("history commands preserve queued work and a vanished selection stays deleted", async (t) => {
+  const { a, b } = await fixture(t);
+  const tabs = await createTerminalTabs({ model: "offline" }, { sessionName: "项目", cwd: a });
+  const source = tabs.active;
+  const saved = new Session("参考", {}).restoreMetadata(null);
+  await saved.setCwd(b);
+  source.verifyCommands.push("npm test");
+  for (const cmd of ["/sessions", "/resume"]) {
+    await source.runCommand(cmd);
+    await tabs.menu.ready;
+    assert.equal(tabs.menu.rows[tabs.selected].sessionName, "参考");
+    assert.deepEqual(source.verifyCommands, ["npm test"]);
+    if (cmd === "/sessions") tabs.key("escape");
+  }
+  await rm(saved.file);
+  await tabs.key("enter");
+  assert.equal(tabs.active, source);
+  assert.match(source.tabError, /not found/);
+  assert.equal(await loadSession("参考"), null);
+});
+
+test("read-only history is scoped, and a cancelled scan cannot move a later cursor", async (t) => {
+  const { a, b } = await fixture(t);
+  for (const [name, cwd] of [["可见", a], ["其他", b]]) {
+    await new Session(name, {}).restoreMetadata(null).setCwd(cwd);
+  }
+  const tabs = await createTerminalTabs({ model: "offline", readOnlyRoot: a }, { sessionName: "检查", cwd: a });
+  tabs.picker();
+  const prior = tabs.menu;
+  tabs.key("escape");
+  tabs.picker();
+  tabs.key("s");
+  await Promise.all([prior.ready, tabs.menu.ready]);
+  assert.deepEqual(tabs.menu.rows.map((r) => r.sessionName), ["检查", "可见"]);
+  assert.equal(tabs.selected, 1);
+  tabs.key("home");
+  assert.equal(tabs.selected, 0);
+  tabs.key("end");
+  await tabs.key("enter");
+  assert.equal(tabs.active.config.readOnlyRoot, a);
+  assert.equal(tabs.active.sessionName, "可见");
+});
+
+test("fast Ctrl+T s Enter claims the rest of the batch before the catalog is ready", async (t) => {
+  const { a, b } = await fixture(t);
+  const tabs = await createTerminalTabs({ model: "offline" }, { sessionName: "备查单据", cwd: a });
+  const source = tabs.active;
+  await tabs.open(source, "其他");
+  tabs.active.unread = "completed";
+  tabs.focus(source);
+  source.width = 38;
+  assert.match(stripAnsi(source.header()), /备查单据.*!#2/);
+  await new Session("历史", {}).restoreMetadata(null).setCwd(b);
+  tabs.painted();
+  const before = source.changeSession.bind(source);
+  let transition;
+  source.changeSession = (fn) => transition = before(fn);
+  source.onData(Buffer.from("\x14s\rn仅给历史项目\r"));
+  await transition;
+  assert.equal(tabs.active.sessionName, "历史");
+  assert.equal(tabs.active.editor.buffer, "n仅给历史项目");
+  assert.equal(tabs.active.history.length, 0);
+  assert.equal(tabs.items.length, 3);
+});
+
+test("two explicit tab shortcuts in a single read do not leak digits, submit or approve", async (t) => {
+  const { tabs, first } = await fixture(t);
+  await tabs.open(first, "第二");
+  await tabs.open(tabs.active, "第三");
+  const decision = first.confirm("check");
+  for (const tab of tabs.items) tab.submit = () => assert.fail("unexpected submit");
+  tabs.active.onData(Buffer.from("\x142\x141y\r"));
+  assert.equal(tabs.active, first);
+  assert.ok(first.pendingConfirm);
+  assert.deepEqual(first.editor.history, ["y"]);
+  assert.equal(tabs.items[1].editor.buffer, "");
+  tabs.painted();
+  first.onData(Buffer.from("\x14\x14\x14\x14"));
+  assert.equal(tabs.active, tabs.items[2]);
+  assert.ok(first.pendingConfirm);
+  first.resolveConfirm(false);
+  assert.equal(await decision, false);
+});
+
+test("navigation after s uses the saved rows even when directory discovery is deferred", async (t) => {
+  const { tabs, first, a } = await fixture(t);
+  const listing = Promise.withResolvers();
+  tabs.catalog = { list: () => listing.promise };
+  first.onData(Buffer.from("\x14s\x1b[B"));
+  const selected = tabs.key("enter");
+  listing.resolve(["历史一", "历史二"].map((name) => ({ name, cwd: a, mtime: 1 })));
+  await selected;
+  assert.equal(tabs.active.sessionName, "历史二");
+});
+
+test("an empty history keeps Return aligned with the highlighted open tab", async (t) => {
+  const { a } = await fixture(t);
+  const tabs = await createTerminalTabs({ model: "offline" }, { sessionName: "备查单据", cwd: a });
+  const first = tabs.active;
+  await tabs.open(first, "同目录");
+  tabs.active.unread = "completed";
+  tabs.focus(first);
+  for (const width of [24, 28, 32]) {
+    first.width = width;
+    const header = stripAnsi(first.header());
+    assert.match(header, /备查单据.*!#2/);
+    assert.ok(dispWidth(header) <= width);
+  }
+  await first.runCommand("/resume");
+  await tabs.menu.ready;
+  assert.match(stripAnsi(tabs.frame(24, 8).rows[0]), /no other history/);
+  assert.equal(tabs.menu.current, first);
+  tabs.key("enter");
+  assert.equal(tabs.active, first);
+  assert.equal(first.blocks.length, 0);
+  tabs.picker();
+  tabs.key("s");
+  await tabs.menu.ready;
+  tabs.key("down");
+  tabs.key("enter");
+  assert.equal(tabs.active.sessionName, "同目录");
+});
+
+test("a narrow read-only picker distinguishes names with the same ends in one folder", async (t) => {
+  const { a } = await fixture(t);
+  const names = ["支付订单前端修复", "支付订单后端修复"];
+  const tabs = await createTerminalTabs({ model: "offline", readOnlyRoot: a }, {
+    cwd: a, open: names.map((name) => ({ name, folder: a })),
+  });
+  for (let i = 0; i < names.length; i++) {
+    const tab = tabs.active;
+    tab.width = 24;
+    assert.match(stripAnsi(tab.header()), new RegExp("read-only.*#" + (i + 1)));
+    tabs.picker();
+    await tabs.menu.ready;
+    const { rows } = tabs.frame(24, 8);
+    assert.equal(stripAnsi(rows.at(-3)), names[1 - i]);
+    assert.ok(rows.every((line) => dispWidth(stripAnsi(line)) <= 24));
+    tabs.key("enter");
+  }
+});
+
+test("two detail rows preserve the middle of long Chinese names on a 30-column screen", async (t) => {
+  const { tabs, first } = await fixture(t);
+  const names = ["前端", "后端"].map((area) => "支付管理项目订单平台" + area + "历史交易数据同步修复");
+  for (const name of names) await tabs.open(tabs.active, name);
+  tabs.focus(first);
+  tabs.picker();
+  for (const name of names) {
+    const { rows } = tabs.frame(30, 8);
+    assert.equal(rows.slice(-4, -2).map(stripAnsi).join(""), name);
+    const list = rows.slice(1, -4).map(stripAnsi).join("\n");
+    assert.match(list, /前端/);
+    assert.match(list, /后端/);
+    assert.ok(rows.every((row) => dispWidth(stripAnsi(row)) <= 30));
+    tabs.key("down");
+  }
+});
+
+test("narrow headers reveal the first different character, including supplementary Han", async (t) => {
+  const { tabs, first } = await fixture(t);
+  for (const part of ["前端", "后端", "𠀀组"]) {
+    await tabs.open(tabs.active, "支付管理项目订单平台" + part + "历史交易数据同步修复");
+  }
+  for (const [i, part] of ["前端", "后端", "𠀀组"].entries()) {
+    const tab = tabs.items[i + 1];
+    tabs.focus(tab);
+    tab.width = 30;
+    const title = stripAnsi(tab.header());
+    assert.ok(title.includes(part), title);
+    assert.ok(dispWidth(title) <= tab.width);
+  }
+  assert.equal(first.editor.buffer, "");
+});

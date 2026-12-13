@@ -30,6 +30,7 @@ Usage:
   argus --help                    show this help
   argus doctor                    check Node, configuration, and endpoint reachability
 
+In the TUI, press Esc twice while idle to rewind a saved conversation.
 Set ARGUS_ENV_FILE in the shell to use one trusted .env from any directory.
 Headless streams assistant text to stdout; reasoning, tool calls and errors go
 to stderr, so stdout stays clean for piping.

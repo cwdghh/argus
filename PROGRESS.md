@@ -8,6 +8,55 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.8.6 · Release review and two live tool loops
+
+- Replaced a workstation-specific path in project guidance. Added checks for local home paths in live documents and private files in Git, plus ignore patterns for local state. Reviewed the reachable repository history and proposed files offline. The history was not rewritten.
+- [Two synthetic tasks](eval/results/astra-0.8.6-synthetic.csv) exercised official Astra Responses with the 0.8.6 loop and four public tool schemas. A medium-effort ledger task required cross-file deduplication and exact cents. An xhigh terminal task reproduced a failing check and repaired grapheme wrapping. Both retained local edits, added tests and passed public and independent checks. The temporary harness restricted paths and commands, denied test networking, capped output at 1,536 tokens per request and used synthetic inputs only. Each task had one unsuccessful read. The terminal task also included an expected failing test.
+- Of 14 requests, 12 reported reads. The input share was 26,261 / 33,427 (78.56%). The provider reported 7,012 writes and 3,111 output tokens. Estimated Standard cost was $0.2062964 against $0.391856 for identical uncached traffic. These are two constrained samples. They do not establish large-repository reliability, incremental savings over 0.8.5 or a provider invoice.
+
+#### 2026-12-13 — ✅ 0.8.6 · Distinguishable labels in compact terminals
+
+- The header and picker compare shortened labels against the displayed peers. When shared ends would hide a difference, the label starts at a differing grapheme. Added cases for long Chinese names and supplementary Han characters. The independent offline 30×8 trial distinguished both projects in the header and list, and confirmed keyboard focus, cancellation and full detail lines. Further feedback suggested advertising the double Ctrl+T shortcut on narrow screens. The shortcut is documented in the README.
+- `npm run verify` passed 586 tests, 141 module and 19 document checks and the offline install on Node 24.22.1. Verified the 86-file package checksum. Generated five light and dark CLI views from the renderer using fictional conversations and one measured cost sample. Captured the conversation and picker with a separate local browser profile. No more live inference was run.
+
+#### 2026-12-13 — ✅ 0.8.5 · Endpoint selection guard and long names
+
+- The independent 0.8.4 trial confirmed the 24-column layout. A mistaken submission with synthetic text and a dummy key during that trial used the default OpenAI destination because only `OPENAI_BASE_URL` was set. The run was interrupted after 7.6 seconds without a response or usage record. Network delivery is unknown. It is outside the twelve authorized, measured cache requests.
+- Live configuration and doctor now reject a conflicting SDK-only destination before fetch. Neither forwards provider credentials to an SDK-supplied host. Confirmed zero fetch calls for the same misconfiguration with a blocked transport. Subsequent independent trials use an offline-only launcher.
+- Extended selected name details to two lines when needed. `npm run verify` passed 585 tests, checks and offline installation. Verified the local archive checksum. An independent 30×8 trial confirmed complete details and flagged ambiguous labels in the list itself.
+
+#### 2026-12-13 — ✅ 0.8.4 · Narrow project details
+
+- The independent 0.8.3 trial confirmed empty-history Return and draft isolation, and exposed similar names in a 24-column read-only terminal. Show the active tab number alongside the read-only label and reserve a detail line for the selected conversation.
+- `npm run verify` passed 583 tests, repository checks and offline installation. The 0.8.4 archive passed SHA-256 verification. Inspected light and dark captures of a generated terminal preview. The 0.8.3 tmux script needed its old heading assertion updated for the new empty state. The revised script, chained switching and double-Esc rewind passed with local fixtures.
+
+#### 2026-12-13 — ✅ 0.8.3 · Keep the selected conversation identifiable
+
+- The independent 0.8.2 trial exercised ten rapid switches, background completion, queued input and persisted usage. With only open tabs, Return could disagree with the highlighted row in `/resume`. The picker now identifies empty history and keeps the current conversation selected. Compact headers make room for a Chinese session name and a numbered alert.
+- `npm run verify` passed 582 tests, checks and offline installation on Node 24.22.1. Tested empty-history Return and named alerts at 24, 28 and 32 columns. A 38-column tmux run on 0.8.2 handled two chained switch patterns and kept Chinese typeahead on the selected saved project with no additional submissions. Generated dark and light terminal previews locally from the 0.8.3 renderer and the measured long-prefix sample.
+
+#### 2026-12-13 — ✅ 0.8.2 · Rapid tab changes and exact pricing boundaries
+
+- Independent 0.8.1 use confirmed cold-write overhead, cache reuse, rewound accounting and the 272,000 / 272,001 tier split with a scripted provider. The reviewer reproduced a second switch digit ending up in the editor. Accept chained explicit Ctrl+T shortcuts while still holding text and Return. Queue cursor movements that depend on pending saved entries.
+- `/status` displays exact input counts and the last confirmed Standard rate. Partial dollar amounts are marked individually. `npm run verify` passed 581 tests, checks and offline installation. Regression cases include chained shortcuts with a pending approval, delayed history navigation, the 44-column report and both sides of the rate boundary.
+
+#### 2026-12-13 — ✅ 0.8.1 · Cache boundaries and verifiable request accounting
+
+- The independent 0.8.0 trial ran two concurrent tasks in Chinese projects. It found that an early Return during discovery could reinterpret typeahead as a shortcut. Acquire the switch immediately, wait for the saved row and keep the rest as a draft. A narrow header gives the project name more space before showing a long alert.
+- Added official Astra developer and anonymous final-step cache boundaries. Moved changing guidance past opt-in Chat and Messages markers. Preserved provider-reported input details across compatible usage deltas. Local reports separate cache-hit requests from token-weighted reads and estimate the same requests at uncached rates.
+- `npm run verify` passed 578 tests, repository checks and offline installation. Regressions cover fast input starting with `n`, cache settings under a size limit, overlapping tool results, an anonymous two-step read via scripted Responses and late partial usage. [Design notes and measured results](docs/architecture.md#prompt-caching) record all 12 authorized synthetic Astra calls, estimated $0.0619496 total. Both long-prefix arms yielded the same read share and cost. The final-step policy and other protocols were checked offline.
+
+#### 2026-12-13 — ✅ 0.8.0 · Keyboard navigation and adaptive terminal layout
+
+- Joined open tabs and saved conversations in one picker. Arrow keys and Return reopen a project alongside the original draft. Read-only discovery stays scoped and a disappearing entry fails without creating a replacement. Displayed turn numbers follow the log through rewind. The composer yields a row to short windows and tall drafts.
+- `npm run verify` passed 570 tests, repository checks and offline installation. A local scripted provider and tmux at 72×20 and 28×9 showed Chinese reflow, history reopening and draft retention with three explicit submissions and three requests. Covered deleted entries, stale discovery results, queued checks, typeahead and read-only folders.
+
+#### 2026-12-13 — ✅ 0.7.0 · Rewind a conversation and configure an Argus proxy
+
+- Added an idle double-Esc picker and `/rewind`. An append-only journal marker restores the selected question as a draft, excludes later turns from active replay and invalidates stale compaction. Files, physical turn numbers and recorded usage remain intact. Stale sessions, pending instructions and unresolved recovery block rewind.
+- Added `ARGUS_PROXY` for the CLI, doctor and evaluation clients with native Node proxy support. Documented the setup in the English and Chinese walkthroughs and dotenv template. An independent terminal trial found ambiguous long prompts and a loopback bypass gap. The picker now shows original turn numbers and both ends of long prompts. Explicit IPv4 loopback hosts join the bypass list.
+- `npm run verify` passed 565 tests, repository checks and offline installation on Node 24.22.1. The archive checksum matched. A 40-column tmux run selected between similar Chinese prompts, restored the earlier one and sent only the edited replacement with no removed context. A local proxy fixture received HEAD and POST traffic while loopback stayed direct. A clean environment using only dotenv settings reached the OpenAI endpoint via the configured HTTP proxy without sending credentials. No paid inference.
+
 #### 2026-12-13 — ✅ 0.6.6 · Compact alerts and usable project recovery hints
 
 - The 0.6.5 reviewer confirmed multi-project overlap, draft recovery and inspection isolation. A 40-column read-only header could hide background updates, and an explicit tab conflict suggested an incompatible flag. Display a short numbered alert when space is limited and suggest reopening the saved tab by name.

@@ -13,8 +13,10 @@ Paths are relative to the repository root.
 | `src/main.mjs`, `src/cli.mjs` | Startup and frontend wiring, argument validation and bounded stdin |
 | `src/core/conversation.mjs` | In-process conversation, resumption, pending instructions and structured results |
 | `src/core/turn.mjs`, `src/core/restore.mjs` | Durable turn publication and replay, including editable drafts |
+| `src/tui/rewind.mjs` | Idle prompt selector, cancellation and editable handoff |
 | `src/tui/start.mjs` | Interactive launch, project tabs and session commands |
 | `src/agent.mjs` | Turn coordinator (call model → run tools → repeat) |
+| `src/response-cache.mjs` | Explicit developer and final-step boundaries on official Astra Responses requests |
 | `src/usage-report.mjs` / `src/astra.mjs` | Offline request totals, cache attribution, endpoint eligibility and versioned reference rates |
 | `src/agent/` | `context.mjs` (wire projection), `model-step.mjs` (stream retry), `tool-call.mjs` (dispatch), `tool-result.mjs` (bounds/spill), `turn-state.mjs` (protocol/loop guards), `usage.mjs` (accounting), `evidence.mjs` (task checks) |
 | `src/endpoints.mjs` | Route matching, credential selection and endpoint validation |
@@ -36,7 +38,7 @@ Paths are relative to the repository root.
 | `src/headless.mjs` | One-shot CLI mode (no TUI) |
 | `src/review.mjs`, `src/history.mjs` | Single-turn summaries, numbered trails and current verification |
 | `src/agent/workspace.mjs` | Bounded asynchronous Git fingerprints and comparison |
-| `src/tui/tabs.mjs`, `src/tui/tab-frame.mjs` | Open conversations, focus, project selection and the live switcher |
+| `src/tui/tabs.mjs`, `src/tui/session-picker.mjs`, `src/tui/tab-frame.mjs` | Open conversations, focus, project selection and the live switcher |
 | `src/tui/review.mjs` | Local trail, turn review and diff commands |
 | `src/tui/git.mjs` | Local Git status badge and bounded diff preview |
 | `src/tui.mjs` + `src/tui/*.mjs` | Terminal controller, input, editor, keys, suggestions, commands and lifecycle |
@@ -46,6 +48,7 @@ Paths are relative to the repository root.
 | `src/transcript.mjs` | Shared transcript block folding (used by TUI + headless) |
 | `src/theme.mjs` | Colors / styling tokens |
 | `src/config.mjs` | Env-driven config |
+| `src/proxy.mjs` | Opt-in process proxy configuration for CLI and evaluation entry points |
 | `src/doctor.mjs` | Read-only CLI installation diagnostics |
 | `docs/` | Architecture, tool contract, tool-surface decisions, self-updating guide, debugging saved sessions |
 | `docs/improvements-plan.md` | Stable work IDs, dependencies, and future-session briefs — consult for planned capability work |
@@ -75,6 +78,10 @@ Headless ────┘          │                   │
                         │                   └─ durable checkpoints and publication
                         └─ model selection, recovery, queued instructions, review
 ```
+
+The [rewind marker](sessions.md#conversation-rewind) is appended by the
+session writer. The conversation reconstructs replay, checks and context
+from the retained turns. The terminal only selects a turn and edits the draft.
 
 Use `openConversation(config, { name, cwd })` from
 `src/core/conversation.mjs` to open a named task. The result contains a
@@ -174,7 +181,8 @@ permits. On the official Astra Responses endpoint (`src/astra.mjs`), a
 stable developer message starts the input and the countdown rides in
 top-level instructions. This preserves each user and tool boundary for
 [implicit cache lookup](https://developers.openai.com/api/docs/guides/prompt-caching).
-Other endpoints keep the countdown on the latest prompt or tool result.
+With explicit Chat or Messages caching the countdown follows the marked content.
+Other endpoints keep it on the latest prompt or tool result.
 It stays out of recorded history and tool evidence. The hard stop applies even if
 the provider ignores the notice.
 Observed partial text is retained once on interruption or stream failure;
@@ -185,6 +193,48 @@ Persisted steering is consumed after a completed model response or tool result,
 before the next tool dispatch. Obsolete calls get local `not_executed` results;
 the accepted correction becomes a new user message in the linked run. A final
 reply that wins the race leaves steering as a visible next-turn draft.
+
+### Prompt caching
+
+[OpenAI documents exact prefix reuse](https://developers.openai.com/api/docs/guides/prompt-caching).
+Argus keeps tool order and developer text stable, preserves returned
+reasoning and tool IDs, and appends new messages. Tab titles, elapsed
+time, directories and turn labels from the terminal stay out of this
+prefix. A change in model, tool availability or compacted history can
+start a new prefix. Rewind excludes removed turns, even if those turns
+might have provided a cache hit.
+
+The [Codex regression suite](https://github.com/openai/codex/blob/cc9222fb046b046abc02e57ef1d53540bee9c5fa/codex-rs/core/tests/suite/prompt_caching.rs#L474-L566)
+suggests a useful invariant. Compare consecutive outgoing requests through
+the last reusable boundary. Argus exercises its own stateless projection
+with changing countdowns, opaque reasoning and tool calls. No session ID
+is sent as a cache key. On Astra the key can partition accounting and
+does not improve routing.
+
+The default developer breakpoint makes the static prefix eligible when
+questions differ. Implicit lookup stays active for the growing history.
+An anonymous command with exactly one allowed step left cannot append a
+follow-up. For that request Argus uses explicit mode and marks up to four
+earlier endpoints, including the developer message and recent user or
+complete tool groups. Unmarked new material avoids a write premium.
+A tight request limit can drop optional controls and fall back to provider
+defaults. An explicit opt-out stays in effect even at the limit.
+[Settings and tradeoffs](../README.md#prompt-caching) apply per protocol.
+
+A small paired test on 2026-12-13 used synthetic text, public tool schemas,
+fixed low effort and Standard pricing. Each long arm used three different
+questions and a follow-up. Separate prefixes identified the two arms.
+
+| Requests per arm | Implicit reads / input | With developer boundary | Estimated cost per arm |
+| --- | --- | --- | --- |
+| Two short requests | 0 / 1,818 | 0 / 1,818 | $0.014944 |
+| Four long requests | 3,937 / 5,305 | 3,937 / 5,305 | $0.0160308 |
+
+Both long arms had three hits, 1,356 write tokens and 20 output tokens.
+The extra marker had no measurable advantage here. The experiment covered
+neither the anonymous final-step optimization nor a live tool round trip.
+[Regression tests](../test/prompt-cache.test.mjs) replay the numeric sample
+and check the final-step request shape with a scripted provider.
 
 ## Tools and filesystem boundaries
 
@@ -212,13 +262,20 @@ The agent emits `user`, `assistant_start`, `thinking_delta`, `text_delta`,
 shared projection of relevant events into persisted display blocks. `format.mjs`
 owns labels, previews, durations, and usage formatting.
 
+The [Codex resume picker](https://github.com/openai/codex/blob/cc9222fb046b046abc02e57ef1d53540bee9c5fa/codex-rs/tui/src/resume_picker.rs)
+illustrates the separation of discovery, cursor selection and paging.
+Argus combines in-memory tabs and local history in one keyboard view.
 The interactive CLI shares a terminal clock and input stream among
 `TerminalTabs`. Each tab owns a `MinimalTui` with its own editor, model
 selection, working directory, history, pending approval and cancellation.
 At launch, explicit named folders are resolved before terminal takeover.
 A read-only inspection tab binds its root to the conversation configuration
 and the tab's session loaders. The picker routes attention to a waiting
-approval before other results. Only the foreground controller paints or accepts keys. Background turns
+approval before other results. Each visit owns a cursor and a catalog snapshot.
+A writable tab lists names by modification time and scans the selected folder
+on demand. A read-only tab filters saved projects by root. Opening a saved row
+requires the session to still exist. The picker never previews prompt text.
+Only the foreground controller paints or accepts keys. Background turns
 continue through their own run coordinator. Session-changing commands hold
 typeahead until the target owns its writer, editor and history. One terminal parser owns
 UTF-8 decoding, partial escapes and bracketed paste. A paint cannot release
@@ -235,7 +292,9 @@ SIGTERM cancels the group.
   continuation, steering inspection, and optional check designation.
 - `blocks.mjs`, `markdown.mjs` and `renderers.mjs` turn content into terminal
   lines. `frames.mjs` and `layout.mjs` assemble the frame with `welcome.mjs`
-  for an empty transcript.
+  for an empty transcript. The scroll range and caret share the composer
+  height budget. A numbered rule between prompts follows physical log positions
+  across rewind. Turn labels are display metadata and never enter provider input.
 - `tui/transcript.mjs` pairs adjacent successful results by attempt or call ID.
   Both blocks share a row in compact view. A completed turn can fold its check
   summary only when it matches the recorded, fresh passes. The row map keeps

@@ -3,7 +3,7 @@ import { realpath } from "node:fs/promises";
 import { openConversation } from "../core/conversation.mjs";
 import {
   Session, deleteSession, deletionStamp, listSessions, loadSession,
-  nameError, newSessionName, renameSession, sanitizeName, sessionSummaries,
+  nameError, newSessionName, renameSession, sanitizeName, savedProjects, scanSessionMeta, sessionSummaries,
 } from "../session/index.mjs";
 import { MinimalTui } from "../tui.mjs";
 import { TerminalTabs } from "./tabs.mjs";
@@ -63,8 +63,11 @@ export async function createTerminalTabs(config, { sessionName, cwd, modelOverri
   }
 
   const tui = await initial(open?.[0] ?? { name: sessionName });
-  const tabs = new TerminalTabs(tui, (name, requested, current, root) =>
-    createTab(name, { cwd: requested, fallbackCwd: current }, root));
+  const tabs = new TerminalTabs(tui, (name, requested, current, root, requireExisting) =>
+    createTab(name, { cwd: requested, fallbackCwd: current, requireExisting }, root), {
+    list: (root) => root ? savedProjects(root) : listSessions(),
+    project: async (name) => (await scanSessionMeta(name)).cwd ?? null,
+  });
   for (const entry of open?.slice(1) ?? []) {
     const existing = await tabs.matching(entry.name);
     if (!existing) tabs.add(await initial(entry));

@@ -89,6 +89,10 @@ export function startTui(tui) {
   tui.timer = setInterval(() => {
     const tui = active();
     tui.tabs?.tick();
+    if (tui.rewindUntil != null && tui.now() > tui.rewindUntil) {
+      tui.rewindUntil = null;
+      tui.dirtyRendered = true;
+    }
     if (tui.activityStartedAt != null) {
       const tick = Math.floor((tui.now() - tui.activityStartedAt) / 100);
       if (tick !== tui.lastClockTick) {

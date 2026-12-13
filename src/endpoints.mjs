@@ -25,10 +25,15 @@ export function endpointConfig(env) {
   const baseUrl = suffix && routes[suffix] === routes[apiStyle] && base.endsWith(routes[suffix])
     ? base.slice(0, -routes[suffix].length) : base;
   const officialKey = openAI ? env.OPENAI_API_KEY : anthropic ? env.ANTHROPIC_API_KEY : "";
-  return { baseUrl, model, apiStyle, apiKey: env.ARGUS_API_KEY ?? officialKey ?? "" };
+  // An SDK address is not an Argus credential destination. A conflicting
+  // value must not silently send the prompt to the fallback host either.
+  const sdkBase = env.OPENAI_BASE_URL?.trim().replace(/\/+$/, "");
+  const baseConflict = env.ARGUS_BASE_URL == null && !!sdkBase && sdkBase !== base;
+  return { baseUrl, model, apiStyle, apiKey: env.ARGUS_API_KEY ?? officialKey ?? "", baseConflict };
 }
 
-export function validateEndpoint({ baseUrl, apiStyle = "chat", apiKey, model, reasoningEffort }) {
+export function validateEndpoint({ baseUrl, apiStyle = "chat", apiKey, model, reasoningEffort, baseConflict }) {
+  if (baseConflict) throw new Error("OPENAI_BASE_URL differs from the default. Set ARGUS_BASE_URL explicitly before connecting.");
   if (!Object.hasOwn(routes, apiStyle)) {
     throw new Error("ARGUS_API_STYLE must be chat, chat-minimal, responses or messages");
   }

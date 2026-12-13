@@ -15,7 +15,7 @@ function parseObject(text) {
   return null;
 }
 
-export function buildMessagesBody({ model, systemPrompt, messages, tools, maxOutputTokens = 8192 }) {
+export function buildMessagesBody({ model, systemPrompt, messages, tools, maxOutputTokens = 8192, contextCache, stepNotice }) {
   const turns = [];
   const append = (role, block) => {
     if (turns.at(-1)?.role !== role) turns.push({ role, content: [] });
@@ -42,9 +42,15 @@ export function buildMessagesBody({ model, systemPrompt, messages, tools, maxOut
       });
     }
   }
+  if (contextCache && turns.length) {
+    const last = turns.at(-1).content.at(-1);
+    last.cache_control = { type: "ephemeral" };
+  }
+  if (stepNotice) append("user", { type: "text", text: "[Argus runtime] " + stepNotice });
+  const system = contextCache ? [{ type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } }] : systemPrompt;
   return {
     model, max_tokens: maxOutputTokens, stream: true,
-    ...(systemPrompt && { system: systemPrompt }), messages: turns,
+    ...(systemPrompt && { system }), messages: turns,
     ...(tools.length && {
       tools: tools.map(({ name, description, parameters }) => ({ name, description, input_schema: parameters })),
       tool_choice: { type: "auto", disable_parallel_tool_use: true },

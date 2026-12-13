@@ -13,7 +13,7 @@ export function supportedNode(version = process.versions.node) {
 }
 
 /** A response of any HTTP status proves reachability, not provider readiness. */
-export async function runDoctor(config, { fetchImpl = fetch, write = (line) => process.stdout.write(line) } = {}) {
+export async function runDoctor(config, { proxy, fetchImpl = fetch, write = (line) => process.stdout.write(line) } = {}) {
   const checks = [];
   checks.push({ name: "Node", ok: supportedNode(), detail: `${process.version} (requires >=22.9.0)` });
 
@@ -28,6 +28,7 @@ export async function runDoctor(config, { fetchImpl = fetch, write = (line) => p
     : configError;
   checks.push({ name: "Configuration", ok: configError === null, detail: safeError ?? `${config.model} · ${config.apiStyle ?? "chat"} (credential value hidden)` });
 
+  if (proxy) checks.push({ name: "ARGUS_PROXY", ok: true, detail: proxy });
   let endpoint = "skipped due to configuration error";
   let reachable = false;
   if (!configError || configError.includes("API_KEY")) {

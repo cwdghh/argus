@@ -13,6 +13,7 @@
  */
 
 import { isAstraResponses } from "./astra.mjs";
+import { astraCache } from "./response-cache.mjs";
 
 /**
  * Translate argus's provider-neutral message history into Responses input
@@ -58,14 +59,17 @@ export function buildResponsesBody(config) {
   const { model, systemPrompt, messages, tools, reasoningEffort, stepNotice } = config;
   const input = messagesToInput(messages);
   let instructions = systemPrompt;
+  let cache;
   if (isAstraResponses(config)) {
     // Astra renders instructions after input. Keep the stable developer
     // message in the reusable prefix and only the countdown outside it.
     if (systemPrompt) input.unshift({ role: "developer", content: systemPrompt });
     instructions = stepNotice;
+    cache = astraCache(input, config);
   }
   return {
     model,
+    ...cache,
     ...(instructions != null ? { instructions } : {}),
     input,
     tools: tools.map((tool) => ({

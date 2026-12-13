@@ -33,7 +33,7 @@ export function welcomeRows(width, height, readOnly) {
     ] : [
       ["@path", "Reference a file"],
       ["/verify", "Require a check"],
-      ["/resume", "Pick up a session"],
+      ["Ctrl+T", "Switch or resume"],
     ];
     const pad = " ".repeat(Math.max(0, Math.floor((width - (readOnly ? 32 : 28)) / 2)));
     rows.push("");

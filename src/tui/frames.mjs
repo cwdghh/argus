@@ -12,6 +12,7 @@ import { compactBudgetTokens } from "../compact.mjs";
 import { formatChars, formatDuration, formatTokens, toolLabel } from "../format.mjs";
 import { styleText, stripAnsi, dispWidth, truncateMiddle, truncateEnd } from "./renderers.mjs";
 import { theme } from "../theme.mjs";
+import { sessionLabel } from "./tab-frame.mjs";
 
 const MODE_COLOR = () => ({
   idle: theme.dim,
@@ -136,7 +137,7 @@ export function footerText(s) {
 }
 
 export function headerText(s) {
-  const title = "◉ argus";
+  const title = s.tabs && s.width < 28 ? "◉" : "◉ argus";
   const mode = s.config?.readOnlyRoot ? " [read-only]" : "";
   if (mode && s.width < dispWidth(title + mode)) {
     return styleText(truncateEnd("read-only", s.width), { fg: theme.warning, bold: true });
@@ -153,8 +154,12 @@ export function headerText(s) {
   if (s.tabs && s.scrollOffset == null) {
     const space = s.width - dispWidth(title + mode) - 6;
     const full = s.tabs.badge();
-    const badge = dispWidth(full) <= space ? full : s.tabs.badge(true);
-    if (dispWidth(badge) <= space) {
+    const badge = dispWidth(full) + Math.min(9, dispWidth(session) + 1) <= space ? full : s.tabs.badge(true);
+    if (s.tabs.items.length > 1 && dispWidth(badge) > space) {
+      const active = "#" + (s.tabs.items.indexOf(s) + 1);
+      const alert = s.tabs.attention();
+      right = active + (alert && space >= active.length + 4 ? " !" + (s.tabs.items.indexOf(alert) + 1) : "");
+    } else if (dispWidth(badge) <= space) {
       right = right && s.width >= dispWidth(title + mode + right + badge) + 23 ? badge + "  ·  " + right : badge;
     }
   }
@@ -164,9 +169,11 @@ export function headerText(s) {
   }
   const left = styleText(truncateEnd(title, s.width), { fg: theme.accent, bold: true }) +
     styleText(truncateEnd(mode, s.width - dispWidth(title)), { fg: theme.warning, bold: true });
-  const room = s.width - dispWidth(title + mode) - dispWidth(right) - 5;
-  const label = room >= 4
-    ? styleText("  /  ", { fg: theme.rail }) + styleText(truncateMiddle(session, room - 2), { fg: theme.dim }) : "";
+  const free = s.width - dispWidth(title + mode + right) - (right ? 2 : 0);
+  const gap = free >= 5 + Math.min(8, dispWidth(session)) ? "  /  " : " ";
+  const room = free - gap.length;
+  const label = room >= 3 || dispWidth(session) <= room
+    ? styleText(gap, { fg: theme.rail }) + styleText(sessionLabel(session, room, s.tabs?.items), { fg: theme.dim }) : "";
   const pad = Math.max(0, s.width - dispWidth(stripAnsi(left + label)) - dispWidth(right));
   return left + label + (right ? " ".repeat(pad) + styleText(right, { fg: s.scrollOffset == null ? theme.dim : theme.accent }) : "");
 }

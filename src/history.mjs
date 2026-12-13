@@ -6,6 +6,7 @@ import { savedReview, turnReview } from "./review.mjs";
 
 export async function readUsage(session, number) {
   const saved = await loadSession(session, {
+    includeRewound: true,
     projectTurn(turn) {
       const timing = turn.blocks?.findLast((b) => b.kind === "timing");
       return { reason: timing?.reason, requestUsage: timing?.requestUsage };
@@ -33,7 +34,7 @@ function trailEntry(turn, number) {
 }
 
 export async function readTrail(session) {
-  const saved = await loadSession(session, { projectTurn: trailEntry });
+  const saved = await loadSession(session, { projectTurn: trailEntry, includeRewound: true });
   if (!saved) throw new Error(`session not found: ${session}`);
   const numbers = new Map();
   let total = null;
@@ -43,7 +44,7 @@ export async function readTrail(session) {
     if (entry.tokens != null) {
       total = Number.isSafeInteger(entry.tokens) && entry.tokens >= 0 ? (total ?? 0) + entry.tokens : NaN;
     }
-    return { ...entry, continuedFrom };
+    return { ...entry, continuedFrom, ...(saved.rewound.has(entry.number) && { rewound: true }) };
   });
   if (!Number.isSafeInteger(total)) total = null;
   const complete = !saved.meta.damaged && total != null && turns.every((turn) => turn.complete && turn.tokens != null);
@@ -66,7 +67,7 @@ export function formatTrail(trail) {
     const risk = turn.uncertain ? ` · ${turn.uncertain} uncertain at stop` : "";
     const tools = turn.toolCalls == null ? "" : " · " + countLabel(turn.toolCalls, "call") + ", " + countLabel(turn.toolErrors, "error");
     const files = turn.fileActions == null ? "" : " · " + countLabel(turn.fileActions, "file action");
-    return `#${turn.number}${parent}  ${turn.outcome}${check}${risk}${tools}${files} · ${tokenLabel(turn)} tokens`;
+    return `#${turn.number}${parent}${turn.rewound ? " · rewound" : ""}  ${turn.outcome}${check}${risk}${tools}${files} · ${tokenLabel(turn)} tokens`;
   });
   const summary = `${countLabel(trail.turns.length, "turn")} · ${tokenLabel(trail)} reported tokens`;
   return [summary, ...rows, ...(!trail.complete ? ["+ partial count, — unavailable"] : [])].join("\n");
@@ -96,12 +97,19 @@ export async function readReview(session, { number, cwd } = {}) {
       selected = turn;
       latest = index;
     }
-    return null;
+    return index;
   } });
+  // Only a rewind at the tail requires a second scan for the latest active turn.
+  if (number == null && saved?.rewound.has(latest)) {
+    const last = saved.turns.at(-1);
+    if (!last) throw new Error("No active turn after rewind. Use --turn N to review an earlier turn.");
+    return readReview(session, { number: last, cwd });
+  }
   if (number != null && !selected) throw new Error(`no saved turn #${number} in this session`);
   const warnings = saved?.meta.warnings ?? [];
   let report = savedReview({ turns: [selected] }, session);
   if (number != null) report.number = number;
+  if (saved.rewound.has(latest)) report.rewound = true;
   const earlier = [];
   let index = latest;
   let parent = actions.get(selected.parentRunId);

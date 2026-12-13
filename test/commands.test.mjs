@@ -7,7 +7,7 @@ test("help: every slash command appears in the /help text", () => {
   for (const c of SLASH_COMMANDS) {
     assert.ok(COMMAND_HELP.includes(c.name), `${c.name} listed in /help`);
   }
-  assert.ok(COMMAND_HELP.includes("/resume <name>"), "resume shows its argument");
+  assert.ok(COMMAND_HELP.includes("/resume [name]"), "resume shows its argument");
 });
 
 test("help: HELP_TEXT combines commands, keys, and transcript browsing", () => {

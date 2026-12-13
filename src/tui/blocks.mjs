@@ -40,11 +40,9 @@ function literal(text, style, width) {
 export function blockLines(block, width) {
   switch (block.kind) {
     case "user": {
-      const out = [];
-      block.text.split("\n").forEach((l, idx) => {
-        out.push(...literal(`${idx === 0 ? "❯ " : "  "}${l}`, { fg: theme.user, bold: true }, width));
-      });
-      return out;
+      const style = { fg: theme.user, bold: true };
+      return literal(block.text, style, width - 2)
+        .map((line, i) => (i === 0 ? styleText("❯ ", style) : "  ") + line);
     }
     case "thinking": {
       const out = [];

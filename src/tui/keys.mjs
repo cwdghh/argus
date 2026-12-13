@@ -78,6 +78,13 @@ export function decodeEscape(buf) {
     return { consumed: j + 1, ignored: true };
   }
 
+  // A following CSI or OSC (especially a bracketed paste) owns its Esc.
+  if (buf.startsWith("\x1b\x1b[") || buf.startsWith("\x1b\x1b]")) {
+    return { consumed: 1, action: { type: "escape" } };
+  }
+  // Adjacent Esc presses can arrive in a single terminal read.
+  if (buf.startsWith("\x1b\x1b")) return { consumed: 2, action: { type: "escape", twice: true } };
+
   // Alt+key escape: consume ESC + next byte, ignore.
   if (buf.length >= 2) return { consumed: 2, ignored: true };
   return null;

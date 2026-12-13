@@ -62,6 +62,22 @@ shorter `argus` command, see [Install as argus](#install-as-argus).
 3. 用 `/exit` 退出，去掉 `--read-only` 并保留会话名重新启动，即可接着修改代码。每个项目和任务使用独立的会话名，例如 `订单修复`。
 4. 先单独输入 `/verify npm test`，再发送任务。请将 `npm test` 换成项目实际的测试命令。完成后用 `/review` 看验收结果、`/diff` 看改动、`/usage` 看用量。
 
+**回滚对话**　空闲时连按两次 Esc，或输入 `/rewind`。用 ↑↓ 选中要重写的问题，
+按 Enter 回到提问前，原问题会放回输入框，修改后再发送。按 Esc 取消。
+回滚只影响当前会话，文件修改、命令执行结果和已产生的费用不会撤销。
+运行中按 Esc 仍然是中断。用 `/trail` 查看原轮次和回滚标记。
+
+**设置代理**　使用 Node 24.14 或更新的 24.x 版本时，在你选用的 `.env`
+中加一行，重启 Argus 即可。端口请填本地代理的 HTTP 或混合端口。
+
+```dotenv
+ARGUS_PROXY=http://127.0.0.1:10808
+```
+
+执行 `argus doctor`，检查 `ARGUS_PROXY` 和 `Endpoint` 两行。
+`localhost`、`127.x.x.x`、`[::1]` 默认直连。此设置不会给 Git 或其他终端程序设置代理。
+详见[代理说明](#proxy)。
+
 如果已经[安装命令](#install-as-argus)，在 Argus 仓库里执行一次
 `export ARGUS_ENV_FILE="$PWD/.env"`。也可以把带绝对路径的设置写入自己的
 shell 配置。此后在任意项目里运行 `argus doctor` 检查连接，再执行 `argus`。
@@ -71,7 +87,12 @@ shell 配置。此后在任意项目里运行 `argus doctor` 检查连接，再�
 npm --prefix "$ARGUS_DIR" start -- --open "前端=$HOME/projects/web app" --open "后端=$HOME/projects/api"
 ```
 
-用 Ctrl+T 选择会话，再按 `a` 跳到需要处理的标签页。输入 `/inspect 审阅` 可在当前目录另开一个只读会话。参阅[模型配置](#configuration)。
+本地模型和网关请显式设置 `ARGUS_BASE_URL`。只设置 `OPENAI_BASE_URL` 不能切换 Argus 的请求地址。
+
+用 `/usage` 查看请求命中率、输入 token 复用比例和估算费用。官方 Astra 默认启用[缓存优化](#prompt-caching)。
+
+按 **Ctrl+T**，用 **↑ / ↓** 选中会话，回车切换。按 `s` 跳到最近保存的会话，按 `a` 找到等待批准的任务，Esc 返回。
+输入 `/resume` 可直接浏览历史。原会话的草稿、检查和后台任务都会保留。用 `/inspect 审阅` 在当前目录另开一个只读会话。参阅[模型配置](#configuration)。
 
 ## Interactive use
 
@@ -106,9 +127,10 @@ untracked names. Neither command sends the result to the model.
 | Read earlier output and return to live updates | PgUp or mouse wheel, then End |
 | Redirect a running task | `/steer <text>` |
 | Interrupt and inspect | Esc, then `/trail` and `/diff` |
+| Rewind a conversation | Esc twice while idle or `/rewind`, ↑↓ select, Enter restore, Esc cancel |
 | Resume unfinished work | `/continue` after inspecting effects. Use `/resolve retry` or `/resolve abandon` for an uncertain attempt |
 | Inspect a past turn | `/review 2` for turn 2, `/review 2 now` to compare it with today's tree |
-| Manage sessions and model | `/sessions`, `/resume <name>`, `/new [name]`, `/model [id]` |
+| Manage sessions and model | `/sessions`, `/resume [name]`, `/new [name]`, `/model [id]` |
 | Inspect limits and usage | `/status` for context, `/usage` for the session, `/usage 2` for turn 2 |
 | More commands and shortcuts | `/help`, `/keys`, `/exit` |
 
@@ -117,6 +139,24 @@ for a fresh TUI. Read-only starts fresh unless you name a session. See
 [session recovery](docs/sessions.md) for interruption and storage details.
 The examples below use `argus` after installation or `npm start -- …` from
 the Argus checkout.
+
+### Rewind a conversation
+
+Press Esc twice while idle or type `/rewind`. The newest prompt is selected.
+Use ↑↓ or Home and End to choose an earlier one. Esc cancels. Enter restores
+the conversation **before** that prompt and puts its original text in the
+editor. Review it before sending. If you had a draft, press ↑ on the first line to recall it. The picker
+shows the original turn number from `/trail`. Repeat any checks you still want with `/verify`.
+
+Only this tab's saved conversation changes. Files, commands, current directory,
+model, permissions and charges stay as they are. Review `/diff` before asking
+for changes again. For a running task use Esc to stop and wait for idle.
+Resolve uncertain tool effects or pending steering before rewinding.
+
+`/trail` marks removed turns as `rewound`. Original numbers remain available
+to `/review N` and `/usage N`, and session costs include those requests.
+Reopening restores the active history. A rewind is not a privacy eraser.
+Use Argus 0.7.0 or later with rewound logs. Older readers ignore the marker.
 
 ### Work on several projects
 
@@ -142,13 +182,28 @@ During a request you can open a second tab without interrupting the first.
 /open 后端 ../backend
 ```
 
-Send the next prompt in the new tab. Use Ctrl+T to see which conversation
-needs approval or finished in the background. Use ↑/↓ and Enter, a digit
-from 1 to 9, or press Ctrl+T twice to jump to the next tab. In the picker,
-`a` jumps to the tab needing attention, starting with pending approvals.
-The header shows its number. On a narrow screen, `!#2 Ctrl+T` means tab 2
-has an update. Switching tabs never answers the approval.
-`n` creates a new conversation in the current folder. Esc goes back.
+Send the next prompt in the new tab. Both turns can run at once. Each
+conversation accepts one turn at a time.
+
+Press **Ctrl+T** and choose with **↑/↓** and **Enter**. Open tabs appear
+first. Other saved conversations follow, newest first. If none remain,
+`/resume` keeps the current tab highlighted. Selecting a saved row reopens its
+project in another tab. The original draft, pending checks and work stay
+in place. Switching alone sends no prompt and answers no approval.
+If two shortened names look alike, the picker shows the part where they
+begin to differ. The selected name has up to two lines above its folder.
+
+| In the picker | Action |
+| --- | --- |
+| `s` | Jump to saved conversations. `/sessions` or `/resume` without a name opens here directly. |
+| Home / End, PgUp / PgDn | Move to the ends or through a long list |
+| `a` | Go to a waiting approval first, then other updates. `!#2 Ctrl+T` in the header points to tab 2. |
+| `1`–`9` | Focus that open tab. Press Ctrl+T twice for the next open tab. |
+| `n` / Esc | Start fresh in this folder / return to the editor |
+
+A rule with a turn number separates prompts. Use that number with
+`/review` or `/usage`. On shorter screens or with tall drafts the editor
+drops the lower line to leave room for the answer.
 
 - `/open <name> [folder]` switches to an open tab, resumes a saved session or
   starts a new one. Paths are relative to the current tab, including spaces.
@@ -166,9 +221,9 @@ has an update. Switching tabs never answers the approval.
 - `/tabs` opens the same picker. `/close` closes the current idle tab.
   `/exit` waits for you to settle other tabs and queued checks. Use
   `/verify clear` or `/check clear` to discard an unused check in its tab.
-  `/new` and `/resume` protect pending checks before replacing a tab.
-  Drafts and the open tab list live in memory. Reopen saved work by name.
-- `/new` and `/resume` replace the current conversation. Use a distinct name
+  `/new` and `/resume <name>` protect pending checks before replacing a tab.
+  Drafts and the open tab list live in memory. Reopen saved work in the picker.
+- `/new` and `/resume <name>` can replace the current conversation. Use a distinct name
   per task. If another terminal committed first, use `/resume <name>`.
   For a rejected request in the same folder, review the restored draft and
   queued checks before sending it. If the saved conversation is no longer
@@ -253,7 +308,9 @@ A later shell command can invalidate a check even when it only reads status.
 ### Review later
 
 The footer's arrows show the latest reported request input and output.
-`/status` separates that context from the sum of all reported requests.
+`/status` shows the exact input count separately from the sum of reported
+requests. A confirmed Astra Standard price also shows the short or long rate
+for that request. The long rate starts above 272,000 input tokens.
 Cache reads (`≡`) and writes (`✚`) are input details. Reasoning tokens (`✶`) are included in
 output. For partial usage, the report shows how many recorded requests have
 reconciled counts. Missing turns and damaged logs are flagged separately.
@@ -261,16 +318,17 @@ reconciled counts. Missing turns and damaged logs are flagged separately.
 Use `argus --usage --session invoice` or add `--turn 2 --json` for a local
 breakdown without prompts, commands or answers. `/usage 2` and `--turn 2`
 also show each attempt in order, including retries, the pricing tier or the
-reason no price is available. The cache share is total
-read tokens divided by total input, including retries. Missing input or read
-reports suppress the percentage. Some providers omit cache or reasoning
-details. Partial values cover only reported counts.
+reason no price is available. Cache hits count requests reporting at least
+one read token. The input share divides total read tokens by total input.
+Both include retries. Missing read counts or incomplete request totals
+suppress the percentages. Partial details cover only reported counts.
 
 The USD estimate uses [Astra Standard prices](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
 and [30-minute cache writes](https://developers.openai.com/api/docs/guides/prompt-caching)
 as of December 2026. Each eligible request is priced separately. Cache savings
 compare the same input at ordinary rates, including the extra cost of writes.
-This estimate excludes account discounts, taxes and unreported usage.
+Partial amounts include only priced attempts. This estimate excludes account
+discounts, taxes and unreported usage.
 New records require an exact match between the requested and returned
 Astra model, a confirmed Standard tier and reconciled input, output, total,
 cache read and write counts. Older sessions and other endpoints may show tokens
@@ -338,6 +396,8 @@ supply a distinct ID per call. A text-only stop cannot authorize a tool.
 | `chat-minimal` | `/chat/completions` | A gateway rejects optional tool-choice or usage flags. Counts may be missing |
 | `messages` | `/messages` | Experimental Anthropic Messages with text and client tools |
 
+Use `ARGUS_BASE_URL` for the destination. If only `OPENAI_BASE_URL` is set
+and differs from the default destination, Argus stops before connecting.
 A matching full route also works. A mismatched route or unknown style fails
 before the first model request. No redirects or provider switching. When
 changing providers, use a fresh session to avoid sending prior history.
@@ -364,14 +424,59 @@ Remove incompatible reasoning and cache settings when changing providers.
 Run `argus doctor` to confirm the selected model, protocol and host before
 sending project content. Never commit a populated `.env`.
 
-For an HTTP proxy on Node 24, export settings before starting Node.
+### Prompt caching
+
+Start with the defaults. Keep the same tools, system instructions and
+model across related tasks. Put changing requirements in the prompt.
+Open an existing session to continue a task with its original history.
+Use `/usage` after several tool calls. Look at **cache savings** as well as
+the two percentages. A large one-time write can cost more than it saves.
+
+On the official GPT-6.3 Astra Responses endpoint, the minimum eligible
+prefix is 1,024 tokens. Argus adds no padding. The default 30-minute
+writes cost 1.25 times regular input, and reads cost 0.05 times regular
+input. Reuse depends on the provider, the exact prefix and its lifetime.
+See [OpenAI prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching).
+
+| Optional `.env` setting | When to use it |
+| --- | --- |
+| `ARGUS_ASTRA_CACHE=auto` | Default. Share stable instructions and keep caching through the latest eligible message. On the final allowed step of an unnamed headless command, leave the newest suffix out of the write. |
+| `ARGUS_ASTRA_CACHE=implicit` | Use provider defaults without additional cache fields, for comparison or compatibility. |
+| `ARGUS_ASTRA_CACHE=off` | Disable reads and writes for a one-off input you will never reuse. This also disables reuse within the tool loop. |
+| `ARGUS_CONTEXT_CACHE=on` | Separate opt-in for Chat and [Messages](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) endpoints that accept ephemeral `cache_control` blocks. Leave unset on other gateways. |
+
+The Astra option only affects the exact official model and endpoint. No
+cache setting changes local session storage. The [design notes](docs/architecture.md#prompt-caching)
+explain the request layout, measurements and limits.
+
+### Proxy
+
+For a single Argus-specific setting, use a Node build with
+[http.setGlobalProxyFromEnv](https://nodejs.org/docs/latest-v24.x/api/http.html#httpsetglobalproxyfromenvproxyenv)
+(Node 24.14+ on the 24.x line). Add the following to your chosen `.env`.
+Use your HTTP or mixed proxy port. A SOCKS-only URL is unsupported.
+
+```dotenv
+ARGUS_PROXY=http://127.0.0.1:10808
+```
+
+Restart Argus and run `argus doctor`. The proxy line shows the selected
+origin. The endpoint line reports reachability, which does not validate
+credentials or prove the route taken. The setting covers HTTP(S) model
+requests, evaluation clients and doctor. `localhost`, IPv4 loopback addresses, `[::1]`
+and hosts in `NO_PROXY` are direct. Git and shell tools keep their own proxy configuration.
+Use `ARGUS_PROXY=off` for direct connections or leave it unset for Node defaults.
+
+On a runtime without dynamic proxy support, leave `ARGUS_PROXY` unset.
+If the runtime supports Node's startup proxy option, configure it in the
+shell before launch. Otherwise upgrade Node.
 
 ```bash
 export NODE_USE_ENV_PROXY=1
-export HTTPS_PROXY=http://127.0.0.1:8080   # use your proxy address
+export HTTPS_PROXY=http://127.0.0.1:10808
 export HTTP_PROXY="$HTTPS_PROXY"
 export NO_PROXY=localhost,127.0.0.1
-npm start
+argus doctor
 ```
 
 ### Context budget

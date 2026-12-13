@@ -25,7 +25,10 @@ test("Astra preserves each reusable input boundary across changing countdowns", 
   for (const remaining of [3, 2, 1]) {
     const request = JSON.parse(stepBody(astra, messages, [], { ...options, remaining }));
     assert.equal(request.store, false);
-    assert.deepEqual(request.input[0], { role: "developer", content: "stable" });
+    assert.deepEqual(request.input[0], { role: "developer", content: [
+      { type: "input_text", text: "stable", prompt_cache_breakpoint: { mode: "explicit" } },
+    ] });
+    assert.deepEqual(request.prompt_cache_options, { mode: "implicit", ttl: "30m" });
     assert.deepEqual(request.input[1], messages[0]);
     assert.deepEqual(request.input.slice(0, previous.length), previous);
     assert.match(request.instructions, remaining === 1 ? /Final/ : new RegExp(remaining + " model steps"));

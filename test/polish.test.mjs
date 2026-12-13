@@ -149,7 +149,7 @@ test("empty transcript shows a centered hint", () => {
   t.height = 12;
   const frame = t.buildFrame();
   assert.ok(frame.some((row) => row.includes("What would you like to build?")), "hint should be visible");
-  assert.ok(frame.at(-2).includes("Describe a task"), "empty editor should have a useful placeholder");
+  assert.ok(frame.at(-3).includes("Describe a task"), "empty editor should have a useful placeholder");
 });
 
 test("turn divider separates later user blocks", () => {

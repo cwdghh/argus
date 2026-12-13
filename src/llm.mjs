@@ -39,7 +39,7 @@ const CACHEABLE_ROLES = new Set(["system", "user", "assistant", "tool"]);
  * content-block message shapes, so only the marked message is rewritten to an
  * array; everything else keeps the plain string form.
  */
-export function buildBody({ model, apiStyle, systemPrompt, messages, tools, contextCache, reasoningEffort }) {
+export function buildBody({ model, apiStyle, systemPrompt, messages, tools, contextCache, reasoningEffort, stepNotice }) {
   const system = contextCache
     ? { role: "system", content: [{ type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } }] }
     : { role: "system", content: systemPrompt };
@@ -47,6 +47,9 @@ export function buildBody({ model, apiStyle, systemPrompt, messages, tools, cont
   // but are not Chat Completions fields accepted by compatible providers.
   const projectedMessages = messages.map(({ partial, truncated, response_items, ...wire }) => wire);
   const bodyMessages = contextCache ? markNewestMessage(projectedMessages) : projectedMessages;
+  // Keep transient guidance beyond the last marked block, including when
+  // the last actual input is a JSON tool result.
+  if (stepNotice) bodyMessages.push({ role: "user", content: "[Argus runtime] " + stepNotice });
   return {
     model,
     messages: [system, ...bodyMessages],

@@ -11,12 +11,14 @@
  * `tui.withLocalTask` so the footer shows a live "working" phase.
  */
 import { excludedPrompt, turnTotals } from "../agent/usage.mjs";
+import { priceAttempt } from "../astra.mjs";
 import { COMPACT_DEFAULTS } from "../compact.mjs";
 import { prefix } from "../graphemes.mjs";
 import { formatChars, formatDuration, formatTokens, toolLabel } from "../format.mjs";
 import { contextUsage } from "./frames.mjs";
 import { handleSteeringInput } from "./steering.mjs";
 import { formatReportedTokens } from "../review.mjs";
+import { openRewind } from "./rewind.mjs";
 import { reviewCommands } from "./review.mjs";
 import { tabCommands } from "./tabs.mjs";
 import { setTheme } from "../theme.mjs";
@@ -67,10 +69,11 @@ export const KEY_HELP = `## Keyboard shortcuts
 ### Control Argus
 
 - Esc — abort the active turn
+- Esc twice while idle — select an earlier prompt to edit. Files are unchanged.
 - Ctrl-C — abort a turn, clear a draft or quit when empty and idle
 - Ctrl-D — delete under the cursor, or quit when idle and the prompt is empty
 - Ctrl-L — clear and redraw the screen
-- Ctrl-T — switch conversations, including during a running task
+- Ctrl-T — ↑/↓ and Enter to switch, s for saved, a for alerts, n for new, Esc to return
 - Ctrl-O — expand or fold successful tool results
 
 ### Browse the transcript
@@ -101,6 +104,9 @@ export const COMMANDS = [
       const { tokens: ctx, budget: ctxBudget, label: ctxRatio } = contextUsage(tui);
       const timing = tui.blocks.findLast((block) => block.kind === "timing");
       const reported = formatReportedTokens(turnTotals(timing));
+      const last = tui.conversation.lastTurn?.requestUsage?.attempts?.findLast((a) => a?.usage?.prompt_tokens != null);
+      const price = ctx != null && last?.usage.prompt_tokens === ctx ? priceAttempt(last) : null;
+      const rate = price ? " · Astra Standard " + (price.longContext ? "long" : "short") + " rate" : "";
       const requestLabel = excludedPrompt(timing) ? "rejected, previous request" : "last request";
       tui.pushBlock({
         kind: "assistant",
@@ -113,7 +119,7 @@ export const COMMANDS = [
           `- Last turn: ${tui.lastTurnDurationMs == null ? "none yet" : formatDuration(tui.lastTurnDurationMs)}` +
           `${formatTokens(tui.lastTurnUsage) ? ` (${requestLabel} ${formatTokens(tui.lastTurnUsage)})` : ""}\n` +
           (reported == null ? "" : `- Reported tokens (last turn, across requests): ${reported}\n`) +
-          `- Context: ${ctx == null ? "—" : formatChars(ctx)} / ${formatChars(ctxBudget)} tokens${ctx == null ? "" : ` (${ctxRatio})`}\n` +
+          `- Context: ${ctx == null ? "—" : ctx.toLocaleString("en-US")} / ${ctxBudget.toLocaleString("en-US")} tokens${ctx == null ? "" : ` (${ctxRatio})`}${rate}\n` +
           `- ↑ input includes ≡ cache reads and ✚ writes. ↓ output includes ✶ reasoning. See /usage.\n` +
           `- Request limit: ${(tui.config.maxRequestChars ?? COMPACT_DEFAULTS.compactAtChars).toLocaleString()} chars\n` +
           `- Turns: ${turns}\n` +
@@ -223,11 +229,13 @@ export const COMMANDS = [
     },
   },
   {
-    name: "/sessions",
-    description: "list recent saved sessions",
+    name: "/sessions", changesSession: true,
+    description: "browse saved conversations",
     async run(tui, args) {
       if (args.length) {
         tui.pushBlock({ kind: "error", text: "/sessions does not take arguments" });
+      } else if (tui.tabs) {
+        tui.tabs.picker(true);
       } else if (!tui.listSessions) {
         tui.pushBlock({ kind: "error", text: "session listing is unavailable in this frontend" });
       } else {
@@ -290,9 +298,10 @@ export const COMMANDS = [
   },
   {
     name: "/resume", changesSession: true,
-    args: "<name>",
-    description: "switch to a saved session",
+    args: "[name]",
+    description: "pick a conversation or reload a name",
     async run(tui, args) {
+      if (!args.length && tui.tabs) return tui.tabs.picker(true);
       if (args.length !== 1) {
         tui.pushBlock({ kind: "error", text: "usage: /resume <name>" });
       } else if (!tui.resumeSession) {
@@ -370,6 +379,11 @@ export const COMMANDS = [
     },
   },
   ...tabCommands,
+  {
+    name: "/rewind",
+    description: "return to an earlier prompt without changing files (Esc twice)",
+    run(tui) { openRewind(tui); },
+  },
   ...reviewCommands,
   {
     name: "/view",

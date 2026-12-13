@@ -9,7 +9,7 @@ import { getConfig, validateConfig, argusHome, loadHomeEnv } from "../src/config
 // Every test file runs in its own process under `node --test`, but keep the
 // shared environment tidy anyway.
 const SAVED = new Map();
-const providerKeys = ["ANTHROPIC_API_KEY", "ARGUS_MAX_OUTPUT_TOKENS", "ARGUS_MODEL", "ARGUS_API_KEY", "OPENAI_API_KEY", "ARGUS_BASE_URL", "ARGUS_REASONING_EFFORT", "ARGUS_API_STYLE"];
+const providerKeys = ["OPENAI_BASE_URL", "ANTHROPIC_API_KEY", "ARGUS_MAX_OUTPUT_TOKENS", "ARGUS_MODEL", "ARGUS_API_KEY", "OPENAI_API_KEY", "ARGUS_BASE_URL", "ARGUS_REASONING_EFFORT", "ARGUS_API_STYLE"];
 for (const key of ["ARGUS_HOME", "ARGUS_SYSTEM_PROMPT", ...providerKeys]) {
   SAVED.set(key, process.env[key]);
 }
@@ -270,4 +270,29 @@ test("home gateway credentials cannot fill a different project endpoint", (t) =>
   writeFileSync(join(dir, ".env"), "ARGUS_BASE_URL=https://gateway.example/mine/v1\nARGUS_API_KEY=private\n");
   loadHomeEnv();
   assert.equal(getConfig().apiKey, "");
+});
+
+test("a conflicting SDK base can neither redirect a provider key nor silently use the default", async (t) => {
+  clearProviderEnv(t);
+  const { runDoctor } = await import("../src/doctor.mjs");
+  process.env.OPENAI_API_KEY = "test-only";
+  process.env.OPENAI_BASE_URL = "http://127.0.0.1:1/v1";
+  let probes = 0;
+  for (const fallback of ["official", "legacy"]) {
+    if (fallback === "legacy") process.env.ARGUS_API_KEY = "legacy-test";
+    const config = getConfig();
+    assert.throws(() => validateConfig(config), /OPENAI_BASE_URL.*ARGUS_BASE_URL/);
+    const lines = [];
+    assert.equal(await runDoctor(config, {
+      fetchImpl: () => { probes++; }, write: (line) => lines.push(line),
+    }), false);
+    assert.doesNotMatch(lines.join(""), /test-only|legacy-test|127\.0\.0\.1/);
+  }
+  assert.equal(probes, 0);
+  delete process.env.ARGUS_API_KEY;
+  process.env.ARGUS_BASE_URL = "http://127.0.0.1:1/v1";
+  assert.equal(validateConfig(getConfig()).apiKey, "");
+  delete process.env.ARGUS_BASE_URL;
+  process.env.OPENAI_BASE_URL = "https://api.openai.com/v1/";
+  assert.equal(validateConfig(getConfig()).apiKey, "test-only");
 });
