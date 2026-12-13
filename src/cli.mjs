@@ -15,7 +15,7 @@ Usage:
   argus --session <name>          TUI: resume/create a named session
   argus "<prompt>"                headless: run one prompt to stdout
   argus "<prompt>" --session X    headless: append to a named session
-  argus --continue --session X    headless: continue an unfinished run
+  argus --continue --session X    resume unfinished work or unmet checks
   argus --continue --session X --resolve retry|abandon
   argus "<prompt>" --check "npm test"  label an exact optional check command
   argus "<prompt>" --verify "npm test" request an exact check; exit 2 if unverified

@@ -19,6 +19,7 @@ function validateSchemaValue(value, schema, label) {
   }
   if (Array.isArray(value)) {
     if (schema.minItems != null && value.length < schema.minItems) return `${label} must contain at least ${schema.minItems} item`;
+    if (schema.maxItems != null && value.length > schema.maxItems) return `${label} must contain at most ${schema.maxItems} items`;
     for (let i = 0; i < value.length; i++) {
       const error = validateSchemaValue(value[i], schema.items ?? {}, `${label}[${i}]`);
       if (error) return error;

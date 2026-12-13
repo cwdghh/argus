@@ -45,6 +45,7 @@ export async function runRecordedTurn(config, history, prompt, {
     });
     const notices = outcomeBlocks(result);
     const timing = timingBlock(result, config.model, now() - startedAt);
+    if (options.parentRunId) timing.parentRunId = options.parentRunId;
     if (session) {
       await session.setCwd(result.cwd);
       await session.setConfig(config);

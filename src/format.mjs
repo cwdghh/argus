@@ -58,6 +58,12 @@ export function formatTokens(u) {
  */
 export function summarize(result) {
   if (!result) return "";
+  if (Array.isArray(result.files)) {
+    const errors = result.files.filter((file) => file.error).length;
+    const paged = result.files.filter((file) => file.nextOffset).length;
+    return [`${result.files.length - errors}/${result.files.length} paths read`, paged && `${paged} partial`,
+      ...result.files.filter((file) => file.error).map((file) => file.message)].filter(Boolean).join(" · ");
+  }
   const suffix = truncationSuffix(result);
   if (result.error) return (result.message ?? "error") + suffix;
   if (result.directory && Array.isArray(result.entries)) {
@@ -113,6 +119,7 @@ export function toolLabel(name, args = {}) {
     const trimmed = primary.trim();
     parts.push(`→ ${trimmed.length > TOOL_LABEL_MAX ? `${textPrefix(trimmed, TOOL_LABEL_MAX - 1)}…` : trimmed}`);
   }
+  if (name === "read" && Array.isArray(args.also)) parts.push("+" + args.also.length);
   const contents = [];
   for (const key of CONTENT_KEYS) {
     if (typeof args[key] === "string" && args[key].length > 0) {

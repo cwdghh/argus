@@ -56,6 +56,10 @@ export function formatReview(report, cwd) {
   if (report.tools?.errors != null) tools.push(`Result errors: ${report.tools.errors}`);
   if (tools.length) lines.push(tools.join(" · "));
   if (report.initiallyDirty) lines.push("Workspace already had changes when the turn started.");
+  for (const prior of report.continuedFrom ?? []) {
+    lines.push(`Earlier turn #${prior.number} · file actions: ${prior.files?.length ?? "unknown"}`);
+    for (const file of prior.files ?? []) lines.push(`- ${file.tool} ${displayPath(file.path, cwd)}`);
+  }
   if (report.files) {
     lines.push(`File tool actions: ${report.files.length} (excludes shell and external changes)`);
     for (const file of report.files) lines.push(`- ${file.tool} ${displayPath(file.path, cwd)}`);

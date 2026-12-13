@@ -82,11 +82,16 @@ export async function currentReview(report, timing, cwd) {
   return { ...report, current: { ...workspace, verification } };
 }
 
-/** Only retain the chosen turn, even when scanning a very long transcript. */
+/** Keep one full turn and compact file references for its continuation chain. */
 export async function readReview(session, { number, cwd } = {}) {
   let selected;
   let latest = 0;
+  const actions = new Map();
   const saved = await loadSession(session, { projectTurn(turn, index) {
+    if (turn.runId) {
+      const timing = turn.blocks?.findLast((block) => block.kind === "timing");
+      actions.set(turn.runId, { number: index, parent: turn.parentRunId, files: timing?.evidence?.files ?? null });
+    }
     if (number === index || (number == null && index > latest)) {
       selected = turn;
       latest = index;
@@ -97,6 +102,15 @@ export async function readReview(session, { number, cwd } = {}) {
   const warnings = saved?.meta.warnings ?? [];
   let report = savedReview({ turns: [selected] }, session);
   if (number != null) report.number = number;
+  const earlier = [];
+  let index = latest;
+  let parent = actions.get(selected.parentRunId);
+  while (parent && parent.number < index) {
+    index = parent.number;
+    earlier.push({ number: index, files: parent.files });
+    parent = actions.get(parent.parent);
+  }
+  if (earlier.length) report.continuedFrom = earlier.reverse();
   if (cwd) {
     const timing = selected.blocks?.findLast((block) => block.kind === "timing");
     report = saved.meta.damaged

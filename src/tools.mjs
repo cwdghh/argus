@@ -6,127 +6,40 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { applyEditsToContent, detectLineEnding, normalizeLineEndings, restoreLineEndings } from "./edit-engine.mjs";
-import { formatBytes, readFileWindow } from "./read-bounds.mjs";
+import { readPaths } from "./tools/read.mjs";
 import { atomicWriteFile } from "./tools/atomic-write.mjs";
 import { bashTool } from "./tools/bash.mjs";
-import { directoryPage, inspectPath } from "./tools/inspection.mjs";
 import { fileApproval } from "./tools/approval.mjs";
 export { validateToolArgs } from "./tools/validate.mjs";
-
-function fitReadResult({ file, lines, startDisplay, totalLines, endsWithNewline, maxChars = 50_000 }) {
-  const gutter = String(Math.max(1, totalLines)).length;
-  const build = (count) => {
-    const endDisplay = startDisplay + count - 1;
-    const hasMore = startDisplay - 1 + count < totalLines;
-    let numberedText = lines
-      .slice(0, count)
-      .map((line, i) => String(startDisplay + i).padStart(gutter) + " │ " + line)
-      .join("\n");
-    if (hasMore) {
-      numberedText +=
-        `\n\n[Showing lines ${startDisplay}-${endDisplay} of ${totalLines}. Use offset=${endDisplay + 1} to continue.]`;
-    } else if (endsWithNewline && count > 0) {
-      numberedText += "\n";
-    }
-    return {
-      path: file,
-      numberedText,
-      startLine: startDisplay,
-      endLine: endDisplay,
-      totalLines,
-      ...(hasMore ? { truncated: true, nextOffset: endDisplay + 1 } : {}),
-    };
-  };
-
-  let low = 1;
-  let high = lines.length;
-  let best = null;
-  while (low <= high) {
-    const middle = Math.floor((low + high) / 2);
-    const candidate = middle > 0 ? build(middle) : null;
-    if (candidate && JSON.stringify(candidate).length <= maxChars) {
-      best = candidate;
-      low = middle + 1;
-    } else {
-      high = middle - 1;
-    }
-  }
-  return best ?? {
-    error: true,
-    path: file,
-    message: `line ${startDisplay} cannot fit within the ${maxChars}-character tool-result limit; use bash to inspect a byte range`,
-  };
-}
 
 export const tools = [
   {
     name: "read",
-    approval: fileApproval,
+    approval: (args, ctx) => args.also ? null : fileApproval(args, ctx),
     risk: "read-only",
     description:
       "Read a UTF-8 text file with 1-indexed line numbers, or list a directory (start at '.', / marks folders, @ symlinks). " +
-      "The line-number gutter is not file content. " +
+      "Inspect related files together via also. The line-number gutter is not file content. " +
       "Use offset/limit to page; a partial result gives nextOffset. Relative paths use the current working directory. " +
       "Use read instead of bash for ordinary text-file inspection.",
     parameters: {
       type: "object",
       properties: {
         path: { type: "string", minLength: 1, description: "Path to the file or directory" },
+        also: { type: "array", minItems: 1, maxItems: 4, items: { type: "string", minLength: 1 },
+          description: "Up to four more paths, same offset/limit per path, shared result budget" },
         offset: { type: "integer", minimum: 1, description: "1-indexed first line or entry (default 1)" },
         limit: { type: "integer", minimum: 1, description: "Maximum number of lines or entries" },
       },
       required: ["path"],
       additionalProperties: false,
     },
-    validate({ path }) {
-      return path.trim() ? null : "read argument path must not be blank";
+    validate({ path, also = [] }) {
+      const paths = [path, ...also];
+      if (paths.some((value) => !value.trim())) return "read argument path must not be blank";
+      return new Set(paths).size === paths.length ? null : "read paths must be distinct";
     },
-    async execute({ path, offset, limit }, ctx = {}) {
-      const file = resolve(ctx.cwd || process.cwd(), path);
-      let window;
-      try {
-        const target = await inspectPath(file, ctx.readOnlyRoot);
-        if (target.directory) {
-          return await directoryPage(target.file, {
-            offset, limit, maxChars: ctx.maxResultChars, readOnly: !!ctx.readOnlyRoot,
-          });
-        }
-        window = await readFileWindow(target.file, { offset, limit });
-      } catch (err) {
-        return { error: true, path: file, message: `cannot read ${file}: ${err.message}`, ...(err.code ? { code: err.code } : {}) };
-      }
-      const totalLines = window.totalLines;
-      if (totalLines === 0) {
-        ctx.toolState?.recordReadHash(file, window.hash, 0, 0, 0);
-        return { path: file, numberedText: "", startLine: 0, endLine: 0, totalLines: 0 };
-      }
-
-      const startDisplay = offset ?? 1;
-      if (startDisplay > totalLines) {
-        return { error: true, path: file, message: "offset " + offset + " is beyond the end of the file (" + totalLines + " lines)" };
-      }
-      if (window.firstLineExceedsLimit) {
-        return {
-          error: true,
-          path: file,
-          message:
-            `line ${startDisplay} is ${formatBytes(window.firstLineBytes)}, ` +
-            "over the 50KB line limit; use bash with a safely quoted path to inspect byte ranges",
-        };
-      }
-      const result = fitReadResult({
-        file,
-        lines: window.lines,
-        startDisplay,
-        totalLines,
-        endsWithNewline: window.endsWithNewline,
-        maxChars: ctx.maxResultChars,
-      });
-      if (!result.error && ctx.toolState) {
-        ctx.toolState.recordReadHash(file, window.hash, result.startLine, result.endLine, result.totalLines);
-      }
-      return result;
-    },
+    execute: readPaths,
   },
   {
     name: "write",

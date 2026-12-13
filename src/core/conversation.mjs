@@ -1,6 +1,7 @@
 /** One in-process conversation. No terminal, signal handlers or global current session. */
 import { randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
+import { checksPassed } from "../agent/evidence.mjs";
 import { excludedPrompt, lastRequestUsage } from "../agent/usage.mjs";
 import { turnReview } from "../review.mjs";
 import { Session, checkProject, loadSession } from "../session/index.mjs";
@@ -68,7 +69,11 @@ export class Conversation {
   get continuation() {
     const pending = this.unresolved ?? this.unfinishedRuns.findLast((run) => run.resolution !== "continued");
     if (pending) return pending;
-    return this.lastTurn?.outcome && this.lastTurn.outcome !== "completed" ? this.lastTurn : null;
+    const turn = this.lastTurn;
+    if (!turn?.outcome) return null;
+    if (turn.outcome !== "completed") return turn;
+    const required = turn.evidence?.checks?.filter((check) => check.required);
+    return required?.length && !checksPassed(required) ? turn : null;
   }
 
   async setModel(model) {
@@ -129,6 +134,18 @@ export class Conversation {
       }
       if (this.unresolved) {
         throw new RecoveryError(`run ${this.unresolved.runId} has uncertain tool effects`);
+      }
+
+      // Only an explicit continuation can carry requirements across turns.
+      // Results and permissions never carry over. A new list replaces the old one.
+      if (parent && !options.verifyCommands?.length) {
+        const required = parent.evidence?.checks?.filter((check) => check.required);
+        if (required?.length) {
+          if (this.config.readOnlyRoot || parent.evidence.verificationCwd !== this.cwd) {
+            throw new RecoveryError("Cannot carry checks into this directory or read-only mode. Set verification explicitly here or start a new prompt.");
+          }
+          options.verifyCommands = required.map((check) => check.command);
+        }
       }
 
       const followUpIds = new Set(this.pendingSteering.map((item) => item.id));

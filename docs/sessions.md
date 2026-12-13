@@ -56,7 +56,12 @@ the same final record that accepts its prompt. Live corrections between
 tool calls still use steering checkpoints.
 
 New evidence includes successful file tool actions and a required flag for
-checks. Missing flags in old sessions imply observation only. New workspace
+checks. A required check records its starting directory in `verificationCwd`.
+Only an explicit continuation in that directory can inherit the command
+list. The model must request each check again under normal tool policy.
+A saved review can include `continuedFrom`, an ordered list of earlier turn
+numbers and their file actions. All verdicts and totals remain per turn.
+Missing flags in old sessions imply observation only. New workspace
 fingerprints add component hashes for the root, HEAD, status, unstaged diff,
 index diff and untracked files. Older aggregate hashes still compare, with
 no component breakdown.

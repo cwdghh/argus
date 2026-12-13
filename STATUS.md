@@ -12,6 +12,9 @@ is public. The npm package remains private.
 
 ## Working state
 
+- [Related reads](docs/tools.md#read) share a budget. Explicit continuation can
+  retry unmet checks and [saved reviews](README.md#review-later) show earlier edits.
+
 - The [conversation core](docs/architecture.md#conversation-core) now owns
   recovery, steering, model selection and publication for both CLI modes.
   The [license](README.md#license) is included in the private install archive.

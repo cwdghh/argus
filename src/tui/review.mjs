@@ -23,7 +23,7 @@ export const reviewCommands = [
         return;
       }
       await tui.withLocalTask(async () => {
-        if (number || (now && tui.session?.name)) {
+        if (number || (tui.session?.name && (now || tui.conversation?.lastTurn?.parentRunId))) {
           if (!tui.session?.name) throw new Error("Numbered reviews require a saved session.");
           const { report, warnings } = await readReview(tui.session.name, { number, cwd: now ? tui.cwd : undefined });
           return show(tui, formatReview(report, tui.cwd), warnings);

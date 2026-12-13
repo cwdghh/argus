@@ -90,9 +90,9 @@ async function runHeadlessOnce(config, prompt, {
   for (const block of notices) {
     writeErr((block.kind === "error" ? "error: " + block.text : block.summary) + "\n");
   }
-  if (session && !excludedPrompt(timing) && ["limited", "interrupted"].includes(result.outcome)) {
+  if (session && !excludedPrompt(timing) && (["limited", "interrupted"].includes(result.outcome) || report.verification === "unmet")) {
     writeErr(`Resume with --continue --session ${session.name}` +
-      (verifyCommands?.length ? " and repeat --verify for checks you still require" : "") + "\n");
+      (report.verification !== "not_requested" ? " (required checks carry over in the same directory)" : "") + "\n");
   }
   if (json) writeOut(JSON.stringify(report) + "\n");
   else if (sawText || result.outcome === "interrupted") writeOut("\n");

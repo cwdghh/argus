@@ -115,9 +115,9 @@ export async function submitTurn(tui, { continueRun = false } = {}) {
       tui.pushBlock({ kind: "result", ok: false, summary: "Press ↑ to edit the rejected prompt." });
       return;
     }
-    if (tui.session && ["limited", "interrupted"].includes(result.outcome)) {
-      tui.pushBlock({ kind: "assistant", text: verifyCommands.length
-        ? "Use /verify again for required checks, then /continue to resume."
+    if (tui.session && (["limited", "interrupted"].includes(result.outcome) || report.verification === "unmet")) {
+      tui.pushBlock({ kind: "assistant", text: report.verification !== "not_requested"
+        ? "Use /continue to resume with required checks in this directory, or /verify to replace them first."
         : "Use /continue to resume from this turn." });
     }
   } catch (error) {

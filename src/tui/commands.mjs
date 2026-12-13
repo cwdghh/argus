@@ -151,7 +151,7 @@ export const COMMANDS = [
   checkCommand(true),
   {
     name: "/continue",
-    description: "continue the latest unfinished run using saved progress",
+    description: "resume unfinished work or retry unmet verification",
     async run(tui, args) {
       if (args.length) {
         tui.pushBlock({ kind: "error", text: "/continue does not take arguments" });

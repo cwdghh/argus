@@ -8,6 +8,12 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.6.0 · Read related files and continue unmet checks
+
+- The independent Core trial reproduced a final reply that failed required verification but could not continue. Allow explicit continuation with fresh checks, show earlier file actions in saved reviews, and share one bounded read across up to five paths. Retain same-turn range evidence and separate approval for protected paths.
+- `npm run verify` passed 530 tests, checks and offline installation. Core and Apache-2.0 reached main at 746b3b7. Both GitHub workflows passed and the license blob matched.
+- Compared two local scripted Chat runs on separate Git exports of 746b3b7. Each turn allowed 14 requests. With ten known paths, 25-line previews and ten individual edits renaming formatDuration, single reads took 23 requests over two turns. Groups of five took 14 in one turn. Both passed an independent format test, current-tree review and exact file comparisons including a pre-edited module and untracked note. This measures the call schedule only. Model choice of files, paid usage and latency remain unmeasured.
+
 #### 2026-12-13 — ✅ CLI-first conversation core and local license selection
 
 - Recorded [D7](docs/product-direction.md#current-priority). Interactive and scripted runs share the [conversation core](docs/architecture.md#conversation-core). Delayed steering survives a switch to headless mode, rejected submissions preserve queued instructions and local display annotations stay out of saved turns. Failed model switches keep the previous model. Partial usage reports show the reconciled request count.

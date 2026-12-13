@@ -79,7 +79,7 @@ export function createEvidence(checkCommands = [], initial = null, initialCwd = 
     async result() {
       const final = initialCwd && initial ? await workspaceFingerprint(initialCwd) : null;
       if (final) reconcile(final);
-      return { initial, final, checks, observations, files };
+      return { initial, final, checks, observations, files, ...(required.size ? { verificationCwd: initialCwd } : {}) };
     },
   };
 }

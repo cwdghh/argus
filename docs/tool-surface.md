@@ -65,7 +65,7 @@ model request.
 | D4 | Model-visible `edit` shape | canonical `edits[]` only. |
 | D5 | Legacy top-level `edit` fields | remove them from validation, execution, and tests. Session schema snapshots preserve history without executable aliases. |
 | D6 | Search/list tools | Keep search and recursive listing in `bash`. A page of immediate children belongs in `read` so a shell-free inspection can discover paths. |
-| D7 | Schema validation | recursively enforce the advertised minimal subset (`type`, `required`, `additionalProperties`, `items`, `minItems`, `minimum`, `minLength`) and use semantic validators for cross-field rules. |
+| D7 | Schema validation | recursively enforce the advertised minimal subset (`type`, `required`, `additionalProperties`, `items`, `minItems`, `maxItems`, `minimum`, `minLength`) and use semantic validators for cross-field rules. |
 | D8 | Risk declaration | add model-invisible risk classes and structured authorization requests. Keep the shell pattern gate as a backstop. |
 | D9 | Result convention | structured errors; natural success payloads; structured continuation for bounded results; distinct timeout and abort states. |
 | D10 | Names | keep the familiar four names; renaming adds churn without evidence of better tool choice. |
@@ -74,6 +74,7 @@ model request.
 | D13 | Prompt duplication | remove repeated tool mechanics from the default system prompt (119 words to 59). |
 | D14 | Tool-choice evaluation | keep an opt-in real-model evaluator for content edit, range edit, uncued numbered-read editing, shell search, and file creation with/without a final newline. The harness is shipped; provider baselines are measurements, not test-suite claims. |
 | D15 | `/exit` and `/quit` | retain the harmless user-facing alias; it costs the model nothing. |
+| D16 | Related reads | Share a bounded result across up to five known paths to reduce model round trips. Keep approval and edit evidence specific to each path. |
 
 ## Evaluated alternatives
 

@@ -21,6 +21,7 @@ Paths are relative to the repository root.
 | `src/sse.mjs` | Pure SSE framing + chat-delta folding (Chat protocol layer of `llm.mjs`) |
 | `src/responses.mjs` | Pure Responses API translation + event folding (stateless, encrypted reasoning replay) |
 | `src/tools.mjs` | Model-visible tool registry and file-tool adapters |
+| `src/tools/read.mjs` | Single and grouped reads, result budgets and range coverage |
 | `src/tools/inspection.mjs` | Directory paging and optional read-only path checks |
 | `src/tools/approval.mjs` | Credential path checks and shell approval reasons |
 | `src/tools/` | `bash.mjs` (shell policy), `shell-process.mjs` (supervised execution), `validate.mjs` (schema validation), `atomic-write.mjs` (file replacement) |

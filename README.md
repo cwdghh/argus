@@ -181,8 +181,8 @@ price limit. If a named run stops early, inspect the saved state first.
 ```bash
 npm start -- --trail --session fix
 npm start -- --review --session fix
-# Only for an unfinished task. Repeat checks you still require.
-npm start -- --continue --session fix --verify "npm test"
+# Continue unfinished work, including a final answer with unmet verification.
+npm start -- --continue --session fix
 ```
 
 ### Check the result
@@ -191,7 +191,12 @@ npm start -- --continue --session fix --verify "npm test"
 `--verify "npm test"` also requests it after editing and requires fresh
 evidence. Repeat either flag for additional commands. In the TUI, register
 `/check` or `/verify` before a prompt. Each supports `list` and `clear` and
-applies to one turn. A skipped, altered or wrong-directory command cannot
+applies to one turn. An explicit `/continue` or `--continue` in the same
+directory inherits required commands from a recorded turn. Supply a new list
+to replace them. Checks need fresh evidence every time. Use a new prompt
+to start without requirements. After crash recovery, repeat the checks if
+there was no final record. Saved reviews list earlier file actions in the
+continuation chain separately. A skipped, altered or wrong-directory command cannot
 satisfy a requirement. Later edits invalidate earlier checks.
 
 ### Review later

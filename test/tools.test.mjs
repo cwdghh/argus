@@ -1,7 +1,9 @@
+import { ToolState } from "../src/tool-state.mjs";
+import { executeToolCall } from "../src/agent/tool-call.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  chmodSync, mkdtempSync, writeFileSync, readFileSync, readdirSync, rmSync, realpathSync,
+  symlinkSync, chmodSync, mkdtempSync, writeFileSync, readFileSync, readdirSync, rmSync, realpathSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -382,4 +384,44 @@ test("atomic writes leave no temp files behind", withDir(async ({ dir, write, co
   await edit.execute({ path: "a.txt", edits: [{ old: "hello", new: "world" }] }, { cwd: dir });
   const leftovers = readdirSync(dir).filter((f) => f.startsWith(".argus-tmp-"));
   assert.deepEqual(leftovers, []);
+}));
+
+test("read batches check every path and never turn one approval into blanket permission", withDir(async ({ dir, write, tmp }) => {
+  const run = async (args, readOnlyRoot) => (await executeToolCall({
+    function: { name: "read", arguments: JSON.stringify(args) },
+  }, { cwd: dir, readOnlyRoot, authorize: () => assert.fail("batch should skip protected members") })).result;
+  write("ok", "visible");
+  write(".env", "do-not-share");
+  symlinkSync(tmp(".env"), tmp("link"));
+  for (const root of [undefined, dir]) {
+    const result = await run({ path: ".env", also: ["ok", "link", "missing"] }, root);
+    assert.equal(result.error, true);
+    assert.deepEqual(result.files.map((f) => !!f.error), [true, false, true, true]);
+    assert.match(result.files[1].numberedText, /visible/);
+    assert.doesNotMatch(JSON.stringify(result), /do-not-share/);
+  }
+  assert.ok((await run({ path: "ok", also: [".."] }, dir)).files[1].error);
+  for (const also of [[], ["a", "b", "c", "d", "e"], ["ok"], [" "]]) {
+    assert.ok(validateToolArgs(read, { path: "ok", also }));
+  }
+}));
+
+test("batch read shares one JSON budget and grants edit coverage only for visible ranges", withDir(async ({ dir, write, tmp }) => {
+  const toolState = new ToolState();
+  const ctx = { cwd: dir, toolState, maxResultChars: 1100 };
+  const text = '字"\\\n'.repeat(500);
+  write("a", text);
+  write("b", "short");
+  const { files } = await read.execute({ path: "a", also: ["b"] }, ctx);
+  assert.ok(JSON.stringify({ files }).length <= ctx.maxResultChars);
+  assert.ok(files[0].nextOffset > 1);
+  assert.match(files[1].numberedText, /short/);
+  const validate = (line) => toolState.validateRangeEdit(tmp("a"), text, [{ startLine: line }]);
+  assert.equal(validate(files[0].endLine), null);
+  assert.ok(validate(files[0].nextOffset));
+  assert.ok(toolState.validateRangeEdit(tmp("b"), "changed", [{ startLine: 1 }]));
+  const empty = new ToolState();
+  const bad = await read.execute({ path: "b", also: ["x".repeat(1500)] }, { ...ctx, toolState: empty });
+  assert.ok(bad.error);
+  assert.equal(empty.reads.size, 0);
 }));

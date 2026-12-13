@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { readReview } from "../src/history.mjs";
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -171,4 +173,52 @@ test("a pending model change cannot silently switch a submitted task to another 
   release();
   await change;
   assert.equal(conversation.config.model, "chosen");
+});
+
+test("a final reply with unmet verification can continue, review both edits and recheck the tree", async (t) => {
+  const paths = ["前端.mjs", "后端.mjs"];
+  const check = "node --test verify.mjs";
+  const { config, cwd } = await fixture(t, (i, body) => {
+    if (i === 0) return call("read", { path: paths[0], also: [paths[1]] });
+    if (i === 1 || i === 4) return call("edit", {
+      path: paths[i === 1 ? 0 : 1], edits: [{ startLine: 1, endLine: 1, new: "export default 2;" }],
+    });
+    if (i === 2) return [{ content: "One change still needed." }];
+    if (i === 3) {
+      assert.match(body.messages.at(-1).content, /node --test verify.mjs/);
+      return call("read", { path: paths[1] });
+    }
+    if (i === 5) return call("bash", { command: check });
+    return [{ content: "done" }];
+  });
+  execFileSync("git", ["init", "-q"], { cwd });
+  for (const path of paths) writeFileSync(join(cwd, path), "export default 1;\n// local work\n");
+  writeFileSync(join(cwd, "verify.mjs"), `for (const path of ${JSON.stringify(paths.map((path) => "./" + path))}) if ((await import(path)).default !== 2) throw Error();`);
+  const name = "两轮";
+  const { conversation } = await openConversation(config, { name, cwd });
+  const first = await conversation.submit("change both", { maxSteps: 3, verifyCommands: [check] });
+  assert.equal(first.report.outcome, "completed");
+  assert.equal(first.report.verification, "unmet");
+  const { conversation: resumed } = await openConversation(config, { name });
+  const next = await resumed.submit("", { continueRun: true });
+  assert.equal(next.report.verification, "passed");
+  assert.equal(resumed.continuation, null);
+  const { report } = await readReview(name, { cwd });
+  assert.equal(report.current.verification, "current");
+  assert.ok(report.continuedFrom[0].files[0].path.endsWith(paths[0]));
+  assert.ok(report.files[0].path.endsWith(paths[1]));
+  for (const path of paths) assert.equal(readFileSync(join(cwd, path), "utf8"), "export default 2;\n// local work\n");
+  writeFileSync(join(cwd, paths[0]), "changed");
+  assert.equal((await readReview(name, { cwd })).report.current.verification, "stale");
+});
+
+test("explicit checks replace old requirements, and no implicit check crosses a cwd change", async (t) => {
+  const { config, cwd } = await fixture(t, () => [{ content: "not checked" }]);
+  const { conversation } = await openConversation(config, { name: "replace", cwd });
+  await conversation.submit("inspect", { verifyCommands: ["old"] });
+  conversation.cwd = join(cwd, "..");
+  await assert.rejects(conversation.submit("", { continueRun: true }), /carry checks/);
+  const { report } = await conversation.submit("", { continueRun: true, verifyCommands: ["new"] });
+  assert.deepEqual(report.checks.map((c) => c.command), ["new"]);
+  assert.equal((await conversation.submit("unrelated")).report.verification, "not_requested");
 });

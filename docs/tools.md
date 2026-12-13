@@ -29,7 +29,7 @@ or `execute`.
 
 Runtime schema validation is recursive and supports the subset the registry
 uses: object/array/string/boolean/integer types, `required`,
-`additionalProperties`, `items`, `minItems`, `minimum`, and `minLength`.
+`additionalProperties`, `items`, `minItems`, `maxItems`, `minimum`, and `minLength`.
 Semantic validators enforce rules that JSON Schema would express less clearly,
 such as `edit`'s mutually exclusive selectors.
 
@@ -59,7 +59,7 @@ innocent text. Use trusted projects and providers.
 ### `read`
 
 ```js
-{ path: string, offset?: integer >= 1, limit?: integer >= 1 }
+{ path: string, also?: string[], offset?: integer >= 1, limit?: integer >= 1 }
 ```
 
 Reads UTF-8 text with absolute, 1-indexed line numbers. Paths resolve from the
@@ -67,6 +67,14 @@ current tool cwd. The scanner keeps memory bounded while computing the full
 file hash and total line count; it does not load an arbitrarily large file
 into memory. Use `read`, rather than a shell command, for ordinary text-file
 inspection.
+
+Pass `also` with one to four extra paths for related files. All paths must
+be distinct, with the same optional offset and limit per path. The ordered
+`files` array includes the primary path first. Each member gets an equal share
+of the remaining JSON budget and its own continuation or error. Any failure
+sets the outer error flag. Inspect successful members before retrying.
+Protected paths require a separate call. A discarded batch gives no edit
+coverage. Processing is sequential and files can change between reads.
 
 For a directory, `read` streams a single page in filesystem order. It returns
 `{ path, directory: true, entries, truncated?, nextOffset? }`. Offsets start
