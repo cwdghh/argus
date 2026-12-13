@@ -8,6 +8,11 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.6.4 · Check the project before a named launch
+
+- The 0.6.3 reviewer opened two sibling projects with the same name and reproduced a write in the wrong directory. Check the loaded session against the launch directory before a new task, terminal takeover or pruning. Preserve subdirectory resumes and deliberate `--open`, `--continue` and `--cwd` paths.
+- `npm run verify` passed 555 tests, checks and offline installation. The CLI regression saw zero additional model requests and no file effects or pruning for conflicting projects, then confirmed an explicit write in the requested folder and cross-folder continuation. Branch CI passed for 0.6.3. Its installed archive also resumed a scripted Chat edit over Messages, rechecked the project, preserved the note and counted 180 reported tokens over two Messages requests. No paid inference.
+
 #### 2026-12-13 — ✅ 0.6.3 · One trusted configuration and validated tool batches
 
 - The independent 0.6.2 trial reproduced accidental model submissions with extra doctor arguments, case alias retention loss, retries on refusals, contradictory terminal text and duplicate tool IDs. Reject diagnostic misuse before configuration, protect selected file identities and validate terminal replies before publishing actions. Extracted the shared SSE transport. Compact reads mark partial groups and expanded views show each path and next offset.

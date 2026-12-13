@@ -16,6 +16,7 @@ function checkedName(name) {
 
 export async function startInteractive(config, options) {
   const tabs = await createTerminalTabs(config, options);
+  await options.onReady?.(tabs.active.conversation);
   tabs.active.start();
 }
 

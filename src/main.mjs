@@ -11,7 +11,7 @@ import { formatReview } from "./review.mjs";
 import { formatUsage } from "./usage-report.mjs";
 import { readUsage, readTrail, readReview, formatTrail } from "./history.mjs";
 import { USAGE, parseArgs, readStdinPrompt } from "./cli.mjs";
-import { Session, defaultSessionName, newSessionName, pruneSessions, savedProjects } from "./session/index.mjs";
+import { Session, checkProject, defaultSessionName, newSessionName, pruneSessions, savedProjects } from "./session/index.mjs";
 
 async function inspectHistory({ name, trail, usage, turn, current, directory, json }) {
   const cwd = current ? directory ?? process.cwd() : undefined;
@@ -75,20 +75,23 @@ async function main() {
   // project picks up its own work instead of another repo's latest session.
   else sessionName = await defaultSessionName(target);
 
-  // Optional housekeeping: keep only the newest ARGUS_SESSION_KEEP sessions,
-  // always preserving the session we are about to open.
-  if (!readOnly && !options.open && config.sessionKeep > 0) {
-    await pruneSessions(config.sessionKeep, { exclude: sessionName ?? undefined });
-  }
+  // Validate the same snapshot the client is about to use. Preserve a
+  // saved subdirectory and never prune history during a rejected launch.
+  const onReady = async (conversation) => {
+    if (name && !continueRun && !explicitCwd) checkProject(target, conversation.cwd);
+    if (!readOnly && !options.open && config.sessionKeep > 0) {
+      await pruneSessions(config.sessionKeep, { exclude: sessionName ?? undefined });
+    }
+  };
 
   if (headless) {
     const { runHeadless } = await import("./headless.mjs");
     const session = name ? new Session(name, config) : null;
-    return runHeadless(config, prompt ?? "", { session, continueRun, resolution, checkCommands,
+    return runHeadless(config, prompt ?? "", { session, onReady, continueRun, resolution, checkCommands,
       verifyCommands, json, modelOverride: model, cwd: explicitCwd });
   }
   const { startInteractive } = await import("./tui/start.mjs");
-  return startInteractive(config, { sessionName, cwd: explicitCwd, modelOverride: model, open: options.open });
+  return startInteractive(config, { sessionName, onReady, cwd: explicitCwd, modelOverride: model, open: options.open });
 }
 
 /** Compare canonical paths so npm-link/bin symlinks still execute the CLI. */

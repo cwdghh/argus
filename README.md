@@ -46,7 +46,11 @@ npm --prefix "$ARGUS_DIR" start -- --cwd "$PWD" --read-only --session invoice
 `--prefix` selects the Argus installation and its configuration. `--cwd`
 selects the folder the tools start in. This works even when your project
 has no `package.json`. Type `/status` to check **Cwd** before sending a task.
-Use a different session name for each project and task. To install the
+Use a different session name for each project and task. A fresh prompt with
+`--session` checks that the saved directory is in the current project before
+sending anything. To work elsewhere, pass `--cwd` with that project's path.
+`--open <name>` and `--continue --session <name>` explicitly return to a
+saved folder. Inspect `argus --sessions` first. To install the
 shorter `argus` command, see [Install as argus](#install-as-argus).
 
 ### 中文快速上手

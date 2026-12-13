@@ -120,6 +120,11 @@ the user to reload that session so the saved prefix and any uncertain effects
 are shown before new work. Headless exits with an error and leaves the prefix
 for explicit continuation.
 
+A named CLI launch checks its working folder before submitting a new task or
+pruning sessions. A saved subdirectory is preserved. Explicit `--open` and
+`--continue` can return to a saved folder from elsewhere. An explicit
+`--cwd` or read-only root still bounds the target.
+
 The first explicit model selection saves the working folder even before
 the first prompt. For a legacy model-only session without a folder, choose
 one with `--cwd` or `--open name=folder`. Retention checks the selected

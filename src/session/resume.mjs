@@ -31,7 +31,8 @@ export function checkProject(target, saved) {
   let canonical = saved;
   try { canonical = realpathSync(saved); } catch { /* report the saved path */ }
   if (!withinFolder(canonical, realpathSync(target))) {
-    throw new Error("This session belongs to " + saved + ". Choose a different session for " + target + ".");
+    throw new Error("This session belongs to " + saved + ". Choose a different session for " + target +
+      " or use --cwd with the saved folder.");
   }
 }
 

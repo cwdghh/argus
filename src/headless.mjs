@@ -41,7 +41,7 @@ export async function runHeadless(config, prompt, options = {}) {
 }
 
 async function runHeadlessOnce(config, prompt, {
-  session, cwd, stdout, stderr, continueRun, resolution, checkCommands, verifyCommands, termination, json, modelOverride,
+  session, cwd, onReady, stdout, stderr, continueRun, resolution, checkCommands, verifyCommands, termination, json, modelOverride,
 }) {
   // Streams are injectable so tests can capture output without monkeypatching.
   const writeOut = stdout || ((s) => process.stdout.write(s));
@@ -49,6 +49,7 @@ async function runHeadlessOnce(config, prompt, {
 
   if (continueRun && !session) throw new Error("continuation requires a named session");
   const { conversation, warnings } = await openConversation(config, { session, cwd, modelOverride });
+  await onReady?.(conversation);
   for (const warning of warnings) writeErr(`warning: ${warning}\n`);
 
   let sawText = false;

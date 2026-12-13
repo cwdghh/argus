@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -203,4 +203,46 @@ test("a shell-selected config skips project and home dotenv, failing closed if m
   assert.equal(result.code, 0, result.stderr);
   assert.equal(result.stdout.trim(), "ok");
   assert.equal(srv.calls(), 1);
+});
+
+test("named CLI tasks cannot submit, prune or write in a different project by accident", async (t) => {
+  const { root, cwd: a } = fixture(t);
+  const b = join(root, "项目 乙");
+  mkdirSync(b);
+  const srv = await createMockServer((i) => i === 1
+    ? [{ tool_calls: [{ index: 0, id: "write", function: { name: "write",
+      arguments: JSON.stringify({ path: "checklist.txt", content: "only A", ensureFinalNewline: true }) } }] }]
+    : [{ content: "done" }]);
+  t.after(() => srv.close());
+  const home = join(root, "home");
+  const cli = fileURLToPath(new URL("../src/main.mjs", import.meta.url));
+  const env = { PATH: process.env.PATH, ARGUS_HOME: home, ARGUS_MODEL: "mock", ARGUS_BASE_URL: srv.url };
+  const run = (cwd, ...args) => new Promise((resolve) => {
+    execFile(process.execPath, [cli, "--session", "订单", ...args], { cwd, env },
+      (err, stdout, stderr) => resolve({ code: err?.code ?? 0, stdout, stderr }));
+  });
+  assert.equal((await run(a, "start")).code, 0);
+  const sentinel = join(home, "sessions", "earlier.jsonl");
+  writeFileSync(sentinel, "{}\n");
+  utimesSync(sentinel, 10, 10);
+  env.ARGUS_SESSION_KEEP = "1";
+  for (const mode of [[], ["--read-only"], ["--cwd", b]]) {
+    const result = await run(b, ...mode, "private task");
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /belongs.*--cwd/);
+    assert.doesNotMatch(result.stderr, /private task/);
+  }
+  assert.equal(srv.calls(), 1);
+  assert.equal(existsSync(sentinel), true);
+  assert.equal(existsSync(join(a, "checklist.txt")), false);
+  assert.equal(existsSync(join(b, "checklist.txt")), false);
+  delete env.ARGUS_SESSION_KEEP;
+  assert.equal((await run(b, "--cwd", a, "write")).code, 0);
+  assert.equal(readFileSync(join(a, "checklist.txt"), "utf8"), "only A\n");
+  assert.equal(existsSync(join(b, "checklist.txt")), false);
+  assert.equal((await run(b, "--review")).code, 0);
+  assert.equal(srv.calls(), 3);
+  assert.equal((await run(a, "--verify", "node check.mjs", "unfinished")).code, 2);
+  assert.equal((await run(b, "--continue")).code, 2);
+  assert.equal(srv.calls(), 5);
 });

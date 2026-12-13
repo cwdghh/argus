@@ -12,6 +12,10 @@ is public. The npm package remains private.
 
 ## Working state
 
+- Named launches check the selected project before sending new prompts.
+  See [starting from any folder](README.md#start-from-any-folder) for how to
+  explicitly return to a project.
+
 - Use [one trusted configuration](README.md#configuration) across projects
   with `ARGUS_ENV_FILE`. Diagnostic flags cannot submit a prompt. Ambiguous
   tool batches stop before dispatch. Session retention protects file aliases.
