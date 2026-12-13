@@ -8,6 +8,11 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.9.2 · Distinguish an in-flight named turn from crash recovery
+
+- Direct opens consult the same advisory writer state as the picker. An active owner stops the open with a status hint. Releasing the owner without a final record still permits recovery. Writer ownership and revision checks remain authoritative.
+- `npm run verify` passed 592 offline tests, 141 module and 19 document checks and offline installation on Node 24.22.1. Verified SHA-256 and installed the 86-file archive in a separate prefix. A two-process tmux exercise using that installation confirmed live activity, project filtering, waiting, draft isolation and completion with one scripted request.
+
 #### 2026-12-13 — ✅ 0.9.1 · Wait in place for another terminal
 
 - The picker shows an external owner beside an open idle tab's draft. Return on an occupied saved row keeps the selection in place, protects batched input and allows retry after completion.

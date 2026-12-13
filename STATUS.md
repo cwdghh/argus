@@ -16,6 +16,7 @@ is public. The npm package remains private.
   writers, prefers available work in the current folder and exposes activity
   in the CLI and JSON. Ctrl+T then `p` filters project history. The picker
   also marks a locally open session when another terminal owns its writer.
+  Direct named opens check for a live writer before offering recovery.
 - [Live measurements](eval/results/astra-0.8.6-synthetic.csv) include two
   isolated tool loops with independent checks. Large long-running projects
   and other providers need separate measurements.

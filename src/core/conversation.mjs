@@ -4,7 +4,7 @@ import { statSync } from "node:fs";
 import { checksPassed, summarizeEvidence } from "../agent/evidence.mjs";
 import { excludedPrompt, lastRequestUsage } from "../agent/usage.mjs";
 import { turnReview } from "../review.mjs";
-import { Session, checkProject, loadSession } from "../session/index.mjs";
+import { Session, checkProject, loadSession, sessionActivity } from "../session/index.mjs";
 import { restoreConversation } from "./restore.mjs";
 import { runRecordedTurn } from "./turn.mjs";
 
@@ -29,6 +29,15 @@ export async function openConversation(config, {
   name, session = name ? new Session(name, config) : null, cwd, fallbackCwd, requireExisting = false,
   modelOverride,
 } = {}) {
+  // A live run has a durable prefix too. Do not offer crash recovery or
+  // continuation while a writer is still publishing that conversation.
+  if (session?.file) {
+    const state = await sessionActivity(session.file);
+    if (state !== "saved") {
+      throw new Error("Session " + session.name + " is " + state +
+        ". Wait for the other writer or use a different name. Check argus --sessions.");
+    }
+  }
   const data = session ? await loadSession(session.name) : null;
   if (requireExisting && !data) throw new Error("session not found: " + name);
   const saved = restoreConversation(data);

@@ -216,7 +216,8 @@ to discover newly created sessions.
 `argus --sessions --cwd "$PWD"` lists saved work below the current folder.
 Add `--json` for `name`, `cwd`, `mtime` and `state`. A `running` session has
 an active local turn. Pressing Enter on a running history row keeps it
-selected while you wait. A `busy` session has another writer or a lock whose
+selected while you wait. Directly opening an occupied name stops before
+loading it as a recovered turn. A `busy` session has another writer or a lock whose
 owner cannot be confirmed. Wait or use a new tab. A `saved` session has no
 known live writer. An interrupted task can still require recovery.
 Names remain unique across the same Argus home. Use distinct names such as

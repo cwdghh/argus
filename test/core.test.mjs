@@ -234,3 +234,20 @@ test("choosing a model before the first prompt persists the project", async (t) 
   await assert.rejects(openConversation(config, { name: "legacy", fallbackCwd: tmpdir() }), /--cwd/);
   assert.equal((await openConversation(config, { name: "legacy", cwd })).conversation.cwd, cwd);
 });
+
+test("a live named run cannot be mistaken for recovery, a released prefix is recoverable", async (t) => {
+  const { config, cwd, server } = await fixture(t, () => assert.fail("no model request"));
+  const name = "跨终端";
+  const owner = new Session(name, config).restoreMetadata(null);
+  await owner.beginRun({ runId: "active", cwd, prompt: "synthetic", model: "fixture" });
+  try {
+    await assert.rejects(openConversation(config, { name, requireExisting: true }), /running.*--sessions/);
+    await assert.rejects(openConversation(config, { session: new Session(name, config), cwd }), /running/);
+    assert.equal(server.calls(), 0);
+  } finally {
+    await owner.leaveRunUnfinished();
+  }
+  const { conversation } = await openConversation(config, { name, cwd });
+  assert.equal(conversation.unfinishedRuns.length, 1);
+  assert.equal(server.calls(), 0);
+});

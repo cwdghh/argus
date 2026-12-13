@@ -177,7 +177,8 @@ The local ownership sidecar marks a turn with `run: true`. A live local
 owner with this marker yields `running`. A foreign owner, an older lock
 without the marker or a malformed record yields `busy`. A missing lock
 or a dead local owner yields `saved`. Discovery never removes a lock.
-PID reuse can keep a session looking occupied. The writer still checks
+Direct opens check the sidecar before interpreting an incomplete log as
+recovery. PID reuse can keep a session looking occupied. The writer still checks
 ownership and the session revision before submitting a prompt.
 
 Explicit resume loads the transcript and warnings. The writer separates a torn
