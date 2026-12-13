@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { linkSync, existsSync, mkdtempSync, rmSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -476,4 +476,19 @@ test("a maximum-byte Han name can be locked, released and renamed", async () => 
   }
   await renameSession(name, "复核_1", s);
   assert.equal((await loadSession("复核_1")).turns[0].messages[0].content, "复核");
+});
+
+test("retention protects the selected session by identity, including a differently cased name", async (t) => {
+  const previous = process.env.ARGUS_HOME;
+  const home = mkdtempSync(join(tmpdir(), "argus-prune-alias-"));
+  process.env.ARGUS_HOME = home;
+  t.after(() => { process.env.ARGUS_HOME = previous; rmSync(home, { recursive: true, force: true }); });
+  const old = new Session("OldTask", config);
+  await old.appendTurn({ config, messages: [{ role: "user", content: "original" }], blocks: [] });
+  const alias = join(sessionsDir(), "oldtask.jsonl");
+  if (!existsSync(alias)) linkSync(old.file, alias);
+  utimesSync(old.file, 10, 10);
+  await new Session("NewTask", config).setCwd(home);
+  assert.equal(await pruneSessions(1, { exclude: "oldtask" }), 0);
+  assert.equal((await loadSession("OldTask")).turns[0].messages[0].content, "original");
 });

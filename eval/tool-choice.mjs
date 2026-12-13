@@ -10,9 +10,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runTurn } from "../src/agent.mjs";
-import { getConfig, loadHomeEnv, validateConfig } from "../src/config.mjs";
+import { getConfig, loadEnvironment, validateConfig } from "../src/config.mjs";
 
-loadHomeEnv();
+loadEnvironment();
 const config = validateConfig(getConfig());
 
 const allTasks = [

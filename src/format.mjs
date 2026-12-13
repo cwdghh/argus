@@ -59,10 +59,10 @@ export function formatTokens(u) {
 export function summarize(result) {
   if (!result) return "";
   if (Array.isArray(result.files)) {
-    const errors = result.files.filter((file) => file.error).length;
+    const errors = result.files.filter((file) => file.error);
     const paged = result.files.filter((file) => file.nextOffset).length;
-    return [`${result.files.length - errors}/${result.files.length} paths read`, paged && `${paged} partial`,
-      ...result.files.filter((file) => file.error).map((file) => file.message)].filter(Boolean).join(" · ");
+    return [`${result.files.length - errors.length}/${result.files.length} paths read`, paged && `${paged} partial`,
+      ...errors.map((file) => textPrefix(file.message ?? "read error", 120))].filter(Boolean).join(" · ");
   }
   const suffix = truncationSuffix(result);
   if (result.error) return (result.message ?? "error") + suffix;
@@ -147,6 +147,15 @@ const SHOWING_HINT = /\n?\[Showing lines \d+-\d+ of \d+\. Use offset=\d+ to cont
 
 export function previewResult(result, { maxLines = PREVIEW_MAX_LINES, maxChars = PREVIEW_MAX_CHARS } = {}) {
   if (!result) return "";
+  if (Array.isArray(result.files)) {
+    const rows = result.files.slice(0, maxLines).map((file) => {
+      const range = file.directory ? file.entries.length + " entries"
+        : file.error ? file.message : `lines ${file.startLine}–${file.endLine} of ${file.totalLines}`;
+      const more = file.nextOffset ? " · next " + file.nextOffset : "";
+      return `${file.error ? "✗" : more ? "◐" : "✓"} ${file.path ?? "?"} · ${range}${more}`;
+    });
+    return textPrefix(rows.join("\n"), maxChars);
+  }
   if (result.truncated && result.termination && result.preview) {
     const lines = result.preview.split("\n");
     const tail = lines.slice(-maxLines).join("\n");

@@ -63,6 +63,7 @@ export function consumeAgentEvent(blocks, ev, { durationMs } = {}) {
         kind: "result",
         ok: ev.ok,
         summary,
+        ...(Array.isArray(ev.result?.files) && ev.result.files.some((file) => file.nextOffset) && { partial: true }),
         ...(durationMs != null ? { durationMs } : {}),
         ...(ev.id ? { id: ev.id } : {}),
         ...(ev.attemptId ? { attemptId: ev.attemptId } : {}),

@@ -175,3 +175,32 @@ test("invalid request limits stop before I/O and still allow offline usage revie
   assert.equal(JSON.parse(usage.stdout).requests, 1);
   assert.equal(srv.calls(), 1);
 });
+
+test("a shell-selected config skips project and home dotenv, failing closed if missing", async (t) => {
+  const { root, cwd } = fixture(t);
+  const file = join(root, "trusted config.env");
+  const home = join(root, "home");
+  mkdirSync(home);
+  writeFileSync(join(home, ".env"), "ARGUS_API_KEY=must-not-inherit\nARGUS_MAX_REQUEST_CHARS=10\n");
+  writeFileSync(join(cwd, ".env"), "ARGUS_BASE_URL=invalid\nARGUS_ENV_FILE=wrong\n");
+  const srv = await createMockServer((_, body, { headers }) => {
+    assert.equal(body.model, "chosen");
+    assert.equal(headers.authorization, undefined);
+    return [{ content: "ok" }];
+  });
+  t.after(() => srv.close());
+  writeFileSync(file, "ARGUS_BASE_URL=" + srv.url + "/chat/completions\nARGUS_MODEL=chosen\n");
+  const cli = fileURLToPath(new URL("../src/main.mjs", import.meta.url));
+  const run = (path, ...args) => new Promise((resolve) => {
+    execFile(process.execPath, [cli, ...args], {
+      cwd, env: { PATH: process.env.PATH, ARGUS_HOME: home, ARGUS_ENV_FILE: path },
+    }, (err, stdout, stderr) => resolve({ code: err?.code ?? 0, stdout, stderr }));
+  });
+  assert.equal((await run(file, "doctor", "--session", "project")).code, 1);
+  assert.match((await run(file + ".missing", "hi")).stderr, /ARGUS_ENV_FILE/);
+  assert.equal(srv.calls(), 0);
+  const result = await run(file, "hi");
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.stdout.trim(), "ok");
+  assert.equal(srv.calls(), 1);
+});

@@ -262,3 +262,12 @@ test("Messages requires a model and a positive output ceiling", (t) => {
   process.env.ARGUS_MAX_OUTPUT_TOKENS = "0";
   assert.throws(() => validateConfig(getConfig()), /ARGUS_MAX_OUTPUT_TOKENS/);
 });
+
+test("home gateway credentials cannot fill a different project endpoint", (t) => {
+  clearProviderEnv(t);
+  const dir = tempHome();
+  process.env.ARGUS_BASE_URL = "https://gateway.example/elsewhere/v1";
+  writeFileSync(join(dir, ".env"), "ARGUS_BASE_URL=https://gateway.example/mine/v1\nARGUS_API_KEY=private\n");
+  loadHomeEnv();
+  assert.equal(getConfig().apiKey, "");
+});

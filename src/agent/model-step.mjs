@@ -1,5 +1,6 @@
 import { isAstraResponses } from "../astra.mjs";
-import { abortableDelay, buildRequestBody, streamModel } from "../llm.mjs";
+import { abortableDelay } from "../transport.mjs";
+import { buildRequestBody, streamModel } from "../llm.mjs";
 
 function countdown(remaining) {
   return remaining === 1
@@ -112,7 +113,7 @@ async function streamAssistant(config, body, onEvent, signal) {
     err.partial = { text: partialText, reasoning: partialReasoning };
     throw err;
   }
-  if (!message.content && !(message.tool_calls?.length > 0) && !aborted && !signal?.aborted) {
+  if (finishReason !== "length" && !message.content && !(message.tool_calls?.length > 0) && !aborted && !signal?.aborted) {
     const err = new Error("model returned an empty response");
     err.operational = true;
     err.partial = { text: partialText, reasoning: partialReasoning };

@@ -38,3 +38,10 @@ test("doctor reports invalid configuration without exposing an embedded URL secr
   assert.doesNotMatch(lines.join(""), /bad-secret-endpoint/);
   assert.match(lines.join(""), /FAIL Configuration/);
 });
+
+test("a diagnostic invocation with unrelated flags is never a model prompt", () => {
+  for (const args of [["doctor", "--cwd", "."], ["doctor", "--session", "work"], ["--model", "x", "doctor"]]) {
+    assert.throws(() => parseArgs(args), /doctor by itself/);
+  }
+  assert.equal(parseArgs(["--", "doctor"]).prompt, "doctor");
+});

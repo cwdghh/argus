@@ -19,7 +19,7 @@ function compactLine(tool, result, width) {
   const name = tool.name || "tool";
   const label = tool.label ?? toolLabel(name, tool.args);
   const target = label.replace(/^\S+ → /, "").replace(/[\r\n\t]+/g, " ");
-  const partial = / · … (?:\d+ more lines?|\(truncated\))$| · more at offset \d+$/.test(result.summary);
+  const partial = result.partial || / · … (?:\d+ more lines?|\(truncated\))$| · more at offset \d+$/.test(result.summary);
   const time = result.durationMs == null ? "" : formatDuration(result.durationMs);
   const meta = [partial && "partial", time].filter(Boolean).join(" · ");
   const hint = meta && width >= 26 + dispWidth(meta) ? meta : "";

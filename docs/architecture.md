@@ -18,7 +18,8 @@ Paths are relative to the repository root.
 | `src/usage-report.mjs` / `src/astra.mjs` | Offline request totals, cache attribution, endpoint eligibility and versioned reference rates |
 | `src/agent/` | `context.mjs` (wire projection), `model-step.mjs` (stream retry), `tool-call.mjs` (dispatch), `tool-result.mjs` (bounds/spill), `turn-state.mjs` (protocol/loop guards), `usage.mjs` (accounting), `evidence.mjs` (task checks) |
 | `src/endpoints.mjs` | Route matching, credential selection and endpoint validation |
-| `src/llm.mjs` | Adapter selection, streaming, request retries and timeouts |
+| `src/llm.mjs` | Adapter selection, usage events and reply validation |
+| `src/transport.mjs` | Shared HTTP, SSE pump, retries, timeout and cancellation |
 | `src/messages.mjs` | Anthropic Messages request blocks, streaming and cache accounting |
 | `src/sse.mjs` | Pure SSE framing + chat-delta folding (Chat protocol layer of `llm.mjs`) |
 | `src/responses.mjs` | Pure Responses API translation + event folding (stateless, encrypted reasoning replay) |
@@ -122,8 +123,8 @@ means the model ended normally, not that the task is
 correct. Operational endings return this result; unexpected programming errors
 still throw with completed turn state for the frontends to preserve.
 
-`src/llm.mjs` owns HTTP requests, timeout/retry behavior, provider cache markers,
-and streaming for all wire protocols. `src/sse.mjs` owns pure Chat Completions
+`src/transport.mjs` owns HTTP requests, retry behavior and streaming.
+`src/llm.mjs` selects a protocol and checks the assembled reply before dispatch. `src/sse.mjs` owns pure Chat Completions
 SSE framing and delta assembly; `src/responses.mjs` owns Responses API request
 translation and event folding. Responses requests are stateless (`store: false`)
 and replay each assistant message's recorded `response_items`, including
@@ -138,7 +139,10 @@ have run-scoped local IDs, separate from provider tool-call IDs.
 ### Stream completion
 
 All adapters share the stream reader and cleanup path. Chat accepts
-a normal finish reason or the `[DONE]` sentinel and collects late usage.
+a normal finish reason or the `[DONE]` sentinel for text and collects late usage.
+A Chat tool batch requires `finish_reason: tool_calls`. Every adapter requires
+nonempty call IDs unique within the batch. A refusal is displayed once,
+terminates the turn and cannot trigger tool dispatch or automatic retries.
 Responses needs a terminal response event. Its final output list drives both
 tool dispatch and replay. If the provider omits the list, the adapter uses
 completed output items in order. A final text suffix fills missing deltas
@@ -317,8 +321,8 @@ and `resume.mjs` selects a folder match.
 The format, recovery policy, compatibility, and writer limitations are owned by
 [sessions.md](sessions.md).
 
-Configuration is resolved after dotenv loading: process environment, project
-`.env`, home `.env`, then built-in fallbacks. Paths are resolved lazily.
+[Configuration](../README.md#configuration) is resolved at launch. An explicit
+`ARGUS_ENV_FILE` bypasses both implicit files. Paths are resolved lazily.
 [.env.example](../.env.example) documents variables and defaults.
 
 ## Context and usage

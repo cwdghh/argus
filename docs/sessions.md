@@ -120,6 +120,12 @@ the user to reload that session so the saved prefix and any uncertain effects
 are shown before new work. Headless exits with an error and leaves the prefix
 for explicit continuation.
 
+The first explicit model selection saves the working folder even before
+the first prompt. For a legacy model-only session without a folder, choose
+one with `--cwd` or `--open name=folder`. Retention checks the selected
+file's identity under writer ownership, preserving aliases and skipping
+multiply linked or concurrently updated candidates.
+
 ## Reading and recovery
 
 Turn numbers start at 1 and follow the saved order, including recovered

@@ -32,6 +32,10 @@ read-only mode.
 
 ### Start from any folder
 
+If [installed](#install-as-argus), set `export ARGUS_ENV_FILE="$ARGUS_DIR/.env"`
+in your shell. Then run `argus doctor` and `argus --read-only --session invoice`
+from your project. This keeps model configuration in one place.
+
 In the same shell, change to a trusted project and run the following command.
 In a new shell, set `ARGUS_DIR` to the absolute path of the Argus checkout first.
 
@@ -52,8 +56,10 @@ shorter `argus` command, see [Install as argus](#install-as-argus).
 3. 用 `/exit` 退出，去掉 `--read-only` 并保留会话名重新启动，即可接着修改代码。每个项目和任务使用独立的会话名，例如 `订单修复`。
 4. 先单独输入 `/verify npm test`，再发送任务。请将 `npm test` 换成项目实际的测试命令。完成后用 `/review` 看验收结果、`/diff` 看改动、`/usage` 看用量。
 
-在多个项目间并行工作时，可以在同一条命令中指定会话名和项目路径。使用
-`npm --prefix` 时请传绝对路径。不同会话共用启动时的 API 配置。
+如果已经[安装命令](#install-as-argus)，在 Argus 仓库里执行一次
+`export ARGUS_ENV_FILE="$PWD/.env"`。也可以把带绝对路径的设置写入自己的
+shell 配置。此后在任意项目里运行 `argus doctor` 检查连接，再执行 `argus`。
+多个项目共用启动时的 API 配置。使用 `npm --prefix` 时请传绝对路径。
 
 ```bash
 npm --prefix "$ARGUS_DIR" start -- --open "前端=$HOME/projects/web app" --open "后端=$HOME/projects/api"
@@ -284,12 +290,26 @@ Errors and local limits exit 1. Ctrl-C exits 130 and SIGTERM exits 143 in headle
 
 ## Configuration
 
-Settings load from the shell, the launch folder's `.env`, then
+To use a single trusted file, set `ARGUS_ENV_FILE` **in the shell** before
+starting Argus. With this option the shell still wins, both implicit files
+are skipped, and an unreadable selected file stops startup.
+
+```bash
+export ARGUS_ENV_FILE="$HOME/projects/argus/.env"  # replace with your absolute path
+argus doctor
+```
+
+Run `doctor` alone. Its unauthenticated HEAD probe checks reachability.
+Additional run flags are rejected locally. Use `argus -- doctor` only if you
+want to send that word to the model.
+
+By default settings load from the shell, the launch folder's `.env`, then
 `~/.argus/.env` in descending priority. See [.env.example](.env.example)
 for defaults and compatible Chat Completions servers. `--cwd` selects the
 initial tool directory. Argus rejects an explicit target unrelated to the
 saved working directory. It does not load the target's `.env`
-or relocate a relative `ARGUS_HOME`.
+or relocate a relative `ARGUS_HOME`. A generic key from the home file
+cannot fill a different launch endpoint. Only launch from trusted projects.
 
 Restart after changing configuration. Saved sessions keep their model.
 Override it with `--model <id>` or `/model <id>`. Endpoint and protocol
@@ -297,6 +317,8 @@ remain separately configured. Responses uses `store: false` and local history.
 
 Pick one block in [.env.example](.env.example). The API style selects a
 wire format. All four settings use streaming and the same local tools.
+Chat gateways must mark tool replies with `finish_reason: tool_calls` and
+supply a distinct ID per call. A text-only stop cannot authorize a tool.
 
 | `ARGUS_API_STYLE` | Route appended to `ARGUS_BASE_URL` | Use when |
 | --- | --- | --- |

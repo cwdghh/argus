@@ -8,6 +8,12 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.6.3 · One trusted configuration and validated tool batches
+
+- The independent 0.6.2 trial reproduced accidental model submissions with extra doctor arguments, case alias retention loss, retries on refusals, contradictory terminal text and duplicate tool IDs. Reject diagnostic misuse before configuration, protect selected file identities and validate terminal replies before publishing actions. Extracted the shared SSE transport. Compact reads mark partial groups and expanded views show each path and next offset.
+- A shell-selected `ARGUS_ENV_FILE` bypasses implicit dotenv files in the CLI and evaluation runners. Keep a home gateway key off an unrelated project endpoint. Confirmed the linked CLI and proxy-backed doctor in a separate folder with spaces, Chinese characters and a conflicting local file. No credentials sent during the probe.
+- `npm run verify` passed 554 tests, repository checks and offline installation. The ten-file scripted comparison again took 23 and 14 requests respectively, with exact edits and fresh verification. Workspace integrity passed. Branch CI passed for 0.6.0, 0.6.1 and 0.6.2. No paid inference.
+
 #### 2026-12-13 — ✅ 0.6.2 · Protocol adapters and project-safe session switches
 
 - Added experimental streaming Messages and a reduced Chat request shape. Shared request limits, transport, tool dispatch and per-attempt usage. Reject conflicting routes and unknown styles, refuse HTTP redirects, keep official keys on their HTTPS origins and strip the third provider key from child shells.

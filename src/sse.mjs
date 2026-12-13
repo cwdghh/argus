@@ -2,7 +2,7 @@
  * Minimal SSE (text/event-stream) framing + OpenAI chat-completions delta
  * folding, as pure functions.
  *
- * The network layer (src/llm.mjs) owns retries, timeouts, and fetch; this
+ * The network layer (src/transport.mjs) owns retries, timeouts, and fetch; this
  * module owns only the wire protocol: splitting a decoded byte stream into
  * complete `data:` lines, turning each JSON payload into chat content, and
  * assembling the final assistant message (including streamed tool-call
@@ -59,11 +59,11 @@ export function createChatStreamState() {
 export function foldChatDelta(state, json) {
   if (json.error) throw new Error(`LLM stream error: ${json.error.message ?? json.error.code ?? "unknown error"}`);
   const events = [];
-  let { content, finishReason, toolCalls, usage } = state;
+  let { content, finishReason, toolCalls, usage, refusal } = state;
   if (json.usage) usage = json.usage; // final chunk carries totals when stream_options.include_usage is set
 
   const choice = json.choices?.[0];
-  if (!choice) return { state: { content, finishReason, toolCalls, usage }, events, usageReport: json.usage };
+  if (!choice) return { state: { content, finishReason, toolCalls, usage, refusal }, events, usageReport: json.usage };
   if (finishReason && Object.keys(choice.delta ?? {}).length) throw new Error("LLM stream sent data after finishing");
   if (choice.finish_reason && !["stop", "tool_calls", "length", "function_call"].includes(choice.finish_reason)) {
     throw new Error("LLM stream stopped with an unsupported finish reason");
@@ -71,6 +71,11 @@ export function foldChatDelta(state, json) {
   if (choice.finish_reason) finishReason = choice.finish_reason;
 
   const delta = choice.delta ?? {};
+  if (delta.refusal) {
+    refusal = true;
+    content += delta.refusal;
+    events.push({ type: "text_delta", delta: delta.refusal });
+  }
   if (delta.content) {
     content += delta.content;
     events.push({ type: "text_delta", delta: delta.content });
@@ -83,6 +88,9 @@ export function foldChatDelta(state, json) {
     for (const tc of delta.tool_calls) {
       const idx = tc.index ?? 0;
       const cur = toolCalls.get(idx) ?? { id: "", name: "", arguments: "" };
+      if (tc.id && cur.id && tc.id !== cur.id) {
+        throw Object.assign(new Error("Conflicting tool call IDs for one index"), { nonRetryable: true });
+      }
       if (tc.id) cur.id = tc.id;
       if (tc.function?.name) cur.name = tc.function.name;
       if (tc.function?.arguments) cur.arguments += tc.function.arguments;
@@ -90,7 +98,7 @@ export function foldChatDelta(state, json) {
     }
   }
 
-  return { state: { content, finishReason, toolCalls, usage }, events, usageReport: json.usage };
+  return { state: { content, finishReason, toolCalls, usage, refusal }, events, usageReport: json.usage };
 }
 
 /**

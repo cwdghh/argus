@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
-import { abortableDelay } from "../src/llm.mjs";
+import { abortableDelay } from "../src/transport.mjs";
 import { MinimalTui } from "../src/tui.mjs";
 import { setTheme } from "../src/theme.mjs";
 

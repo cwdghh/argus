@@ -72,13 +72,18 @@ export async function pruneSessions(keep, { exclude } = {}) {
       kept++;
       continue;
     }
-    doomed.push(item.file);
+    doomed.push(item);
   }
-  const removed = await Promise.all(doomed.map(async (file) => {
+  const removed = await Promise.all(doomed.map(async ({ file, name, size, mtime }) => {
     let release;
     try {
       release = await acquireSessionOwnership(file);
-      const metadata = await scanSessionMeta(basename(file, ".jsonl"));
+      // Recheck under ownership. Spelling alone cannot protect a picked
+      // session on a case-insensitive volume or through a hard link.
+      if (exclude && await sameSession(name, exclude)) return false;
+      const info = await stat(file);
+      if (info.nlink > 1 || info.size !== size || info.mtimeMs !== mtime) return false;
+      const metadata = await scanSessionMeta(name);
       await rm(file, { force: true });
       if (metadata.sessionId) await rm(contextDir(metadata.sessionId), { recursive: true, force: true });
       return true;

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { consumeAgentEvent } from "../src/transcript.mjs";
 import { MinimalTui } from "../src/tui.mjs";
 import { detectedTheme, setTheme, themePreference } from "../src/theme.mjs";
 import { summarizeEvidence, verificationPrompt } from "../src/agent/evidence.mjs";
@@ -227,4 +228,17 @@ test("user input, errors and tool messages keep literal paths and configuration 
     assert.ok(blockLines(block, 84).map(stripAnsi).join("").includes(text));
     for (const line of blockLines(block, 26)) assert.ok(dispWidth(stripAnsi(line)) <= 26);
   }
+});
+
+test("compact and expanded batch reads show partial coverage and per-file ranges", () => {
+  const blocks = [];
+  consumeAgentEvent(blocks, { type: "tool_call", id: "one", name: "read", args: { path: "甲", also: ["乙"] } });
+  consumeAgentEvent(blocks, { type: "tool_result", id: "one", ok: true, result: { files: [
+    { path: "/src/甲", startLine: 1, endLine: 3, nextOffset: 4, totalLines: 8 },
+    { path: "/src/乙", startLine: 1, endLine: 2, totalLines: 2 },
+  ] } });
+  const view = (full) => layoutTranscript(blocks, 44, full).lines.map(stripAnsi).join("\n");
+  assert.match(view(false), /◐ read.*甲 \+1.*partial/);
+  assert.match(view(true), /甲.*next 4/);
+  assert.match(view(true), /乙.*2 of 2/);
 });

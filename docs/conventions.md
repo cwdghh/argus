@@ -30,6 +30,9 @@ workflow and documentation ownership.
   frontends for shared persisted behavior.
 - Keep the model-visible tool schemas and runtime argument checks aligned.
   `docs/tools.md` owns behavior; `docs/tool-surface.md` owns design decisions.
+- For a provider change, exercise a complete tool round trip, an interrupted
+  stream, unconfirmed calls, usage and credential selection with a local server.
+  Keep transport behavior shared and report live coverage separately.
 - Resolve environment configuration lazily after dotenv loading. Do not capture
   environment-dependent paths at module import time. Defaults belong in
   `.env.example` and the owning configuration code.

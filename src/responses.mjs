@@ -2,7 +2,7 @@
  * OpenAI Responses API protocol: request translation and stream folding, as
  * pure functions.
  *
- * The network layer (src/llm.mjs) owns fetch, retries, and timeouts; this
+ * The network layer (src/transport.mjs) owns fetch, retries, and timeouts; this
  * module owns only the wire shapes. Requests are stateless by construction:
  * `store: false`, and every step replays the full recorded input — including
  * the reasoning items an earlier step returned (with their encrypted
@@ -106,8 +106,12 @@ export function foldResponsesEvent(state, event) {
   const events = [];
   let { content, finishReason, usage, items, doneItems } = state;
   let usageReport = null;
+  let refusal = state.refusal;
 
   switch (event.type) {
+    case "response.refusal.delta":
+      refusal = true;
+      // Refusal text is visible, but cannot authorize tools.
     case "response.output_text.delta":
       if (event.delta) {
         content += event.delta;
@@ -139,7 +143,12 @@ export function foldResponsesEvent(state, event) {
         throw new Error("LLM response contained an unfinished tool call");
       }
       const finalText = outputText(items);
-      if (finalText.startsWith(content) && finalText.length > content.length) {
+      refusal ||= items.some((item) => item?.type === "message" &&
+        item.content?.some((part) => part?.type === "refusal"));
+      if (finalText && !finalText.startsWith(content)) {
+        throw Object.assign(new Error("Responses final text differs from the stream"), { nonRetryable: true });
+      }
+      if (finalText.length > content.length) {
         events.push({ type: "text_delta", delta: finalText.slice(content.length) });
         content = finalText;
       }
@@ -160,7 +169,7 @@ export function foldResponsesEvent(state, event) {
       break; // created/in_progress/queued/content-part/bookkeeping events
   }
 
-  return { state: { content, finishReason, usage, items, doneItems }, events, usageReport };
+  return { state: { content, finishReason, usage, items, doneItems, refusal }, events, usageReport };
 }
 
 /**
@@ -193,6 +202,7 @@ function outputText(items) {
     if (item?.type !== "message") continue;
     for (const part of item.content ?? []) {
       if (part?.type === "output_text" && part.text) parts.push(part.text);
+      if (part?.type === "refusal" && part.refusal) parts.push(part.refusal);
     }
   }
   return parts.join("");

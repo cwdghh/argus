@@ -5,7 +5,7 @@
  */
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { getConfig, validateConfig, loadHomeEnv } from "./config.mjs";
+import { getConfig, validateConfig, loadEnvironment } from "./config.mjs";
 import { runDoctor } from "./doctor.mjs";
 import { formatReview } from "./review.mjs";
 import { formatUsage } from "./usage-report.mjs";
@@ -35,15 +35,7 @@ async function main() {
     process.stdout.write(USAGE);
     return;
   }
-  try {
-    process.loadEnvFile(".env");
-  } catch (err) {
-    if (err.code !== "ENOENT") throw err;
-  }
-  // Global defaults after the project .env: Node's loader never overrides an
-  // already-set variable, so precedence is env > project .env > ~/.argus/.env
-  // > built-in defaults.
-  loadHomeEnv();
+  loadEnvironment();
   if (options.sessions) {
     const folder = options.directory;
     if (folder && !statSync(folder).isDirectory()) throw new Error("--cwd requires a directory");

@@ -12,10 +12,12 @@ try {
   const files = (await readdir(join(root, "test")))
     .filter((name) => name.endsWith(".test.mjs"))
     .sort().map((name) => join("test", name));
+  const env = { ...process.env, ARGUS_HOME: temporaryHome };
+  for (const key of ["ARGUS_ENV_FILE", "ARGUS_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"]) delete env[key];
   process.exitCode = await new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ["--test", ...process.argv.slice(2), ...files], {
       cwd: root,
-      env: { ...process.env, ARGUS_HOME: temporaryHome },
+      env,
       stdio: "inherit",
     });
     child.once("error", reject);

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runTurn } from "../src/agent.mjs";
-import { getConfig, loadHomeEnv, validateConfig } from "../src/config.mjs";
+import { getConfig, loadEnvironment, validateConfig } from "../src/config.mjs";
 import { toolSurfaceHash } from "../src/session/index.mjs";
 import { codingTasks, createFixture, fixtureHash } from "./coding-tasks.mjs";
 
@@ -145,7 +145,7 @@ export async function runCodingEval({ config, tasks = codingTasks, trials = 3, t
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  loadHomeEnv();
+  loadEnvironment();
   const config = validateConfig(getConfig());
   const tasks = selectTasks(process.env.ARGUS_EVAL_TASKS ?? "");
   const trials = positiveInt(process.env.ARGUS_EVAL_TRIALS, 3, 20);

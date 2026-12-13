@@ -66,7 +66,7 @@ export async function createMockServer(script, { protocol = "chat" } = {}) {
           res.end();
           return;
         }
-        let finishReason = "stop";
+        let finishReason = deltas?.some((d) => d?.tool_calls?.length) ? "tool_calls" : "stop";
         for (const d of deltas ?? []) {
           if (d && d.delay) {
             await sleep(d.delay);

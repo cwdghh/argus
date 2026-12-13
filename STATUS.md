@@ -12,6 +12,10 @@ is public. The npm package remains private.
 
 ## Working state
 
+- Use [one trusted configuration](README.md#configuration) across projects
+  with `ARGUS_ENV_FILE`. Diagnostic flags cannot submit a prompt. Ambiguous
+  tool batches stop before dispatch. Session retention protects file aliases.
+
 - [Provider setup](README.md#configuration) includes minimal Chat and experimental
   Messages. Check the host and protocol with `argus doctor`. Messages has only
   been exercised against scripted servers.

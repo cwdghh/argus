@@ -30,6 +30,7 @@ Usage:
   argus --help                    show this help
   argus doctor                    check Node, configuration, and endpoint reachability
 
+Set ARGUS_ENV_FILE in the shell to use one trusted .env from any directory.
 Headless streams assistant text to stdout; reasoning, tool calls and errors go
 to stderr, so stdout stays clean for piping.
 `;
@@ -71,6 +72,9 @@ export function parseArgs(argv) {
     if (flag === "--") {
       positional.push(...argv.slice(i + 1));
       break;
+    }
+    if (flag === "doctor" && positional.length === 0) {
+      throw new Error("Run argus doctor by itself. For a literal prompt use -- doctor.");
     }
     if (!flag.startsWith("-")) {
       positional.push(flag);

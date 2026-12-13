@@ -70,6 +70,7 @@ export async function runShell(command, { cwd, signal, timeoutMs = 60_000, onOut
   delete env.ARGUS_API_KEY;
   delete env.OPENAI_API_KEY;
   delete env.ANTHROPIC_API_KEY;
+  delete env.ARGUS_ENV_FILE;
   const child = spawn("/bin/sh", ["-c", wrapped], {
     cwd, env, detached: grouped, stdio: ["ignore", "pipe", "pipe"],
   });

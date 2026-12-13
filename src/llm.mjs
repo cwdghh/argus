@@ -1,43 +1,12 @@
-/**
- * Streaming model clients share one network lifecycle. Adapters translate
- * measured requests, usage reports, content deltas and terminal messages.
- * The SSE pump owns fetch, retries, timeouts, framing and cancellation.
- *
- * This is intentionally minimal, but it is the only place that talks to the
- * network, and all turns stream so token usage can be captured.
- *
- * Two DashScope-specific extensions live here, both opt-in via config:
- *   - Explicit context cache (`contextCache`): stamps `cache_control` markers
- *     on the system message and the newest message so the backend creates and
- *     re-reads 5-minute cache blocks (see buildBody). Chat Completions only.
- *   - Quota retries (`quotaRetries`/`quotaRetryDelayMs`): HTTP 429 errors with
- *     code `insufficientquota` get their own, longer backoff because a quota
- *     reset is slower than a rate-limit burst. Applies to both protocols.
- */
-// Timeout defaults (also the .env.example template). Reasoning models can
-// spend a long time "thinking" before the first byte or between chunks, so
-// both are generous; mirror the values in src/config.mjs.
-import { randomUUID } from "node:crypto";
-
-const DEFAULT_REQUEST_TIMEOUT_MS = 600_000;
-const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 300_000;
-const DEFAULT_QUOTA_RETRY_DELAY_MS = 10_000;
-
+/** Select a wire adapter, account for each request and validate completed replies. */
+import { streamSse } from "./transport.mjs";
 import { routes } from "./endpoints.mjs";
 import { messagesAdapter } from "./messages.mjs";
-
-// Units of the messages array that may carry a cache marker (Aliyun docs:
-// system, user, assistant, and tool messages; tool *definitions* cannot be
-// marked, they ride along inside the system message's cache block).
-const CACHEABLE_ROLES = new Set(["system", "user", "assistant", "tool"]);
-const EXHAUSTED_MARKER = /^LLM request failed \(\d+\):/;
 
 import {
   assembleChatMessage,
   createChatStreamState,
-  decodeSseChunk,
   foldChatDelta,
-  ssePayload,
 } from "./sse.mjs";
 import {
   assembleResponsesMessage,
@@ -46,6 +15,11 @@ import {
   foldResponsesEvent,
   toChatUsage,
 } from "./responses.mjs";
+
+// Units of the messages array that may carry a cache marker (Aliyun docs:
+// system, user, assistant, and tool messages; tool *definitions* cannot be
+// marked, they ride along inside the system message's cache block).
+const CACHEABLE_ROLES = new Set(["system", "user", "assistant", "tool"]);
 
 /**
  * Build the chat-completions request body.
@@ -116,217 +90,6 @@ function markNewestMessage(messages) {
   return copy;
 }
 
-/** Pull the machine-readable error code out of a DashScope/OpenAI error body. */
-function errorCode(responseText) {
-  if (!responseText) return null;
-  try {
-    return JSON.parse(responseText)?.error?.code ?? null;
-  } catch {
-    return null;
-  }
-}
-
-function requestError(res, responseText) {
-  const error = new Error(`LLM request failed (${res.status}): ${responseText.slice(0, 500)}`);
-  if ([400, 413, 422].includes(res.status) && errorCode(responseText) === "context_length_exceeded") {
-    error.contextExceeded = true;
-  }
-  return error;
-}
-
-async function request({ baseUrl, path, auth, model, body, signal, requestTimeoutMs, maxRetries, quotaRetries, quotaRetryDelayMs, onEvent }) {
-  const timeoutMs = requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
-  const genericBudget = maxRetries ?? 0;
-  const quotaBudget = quotaRetries ?? 0;
-  const quotaDelayMs = quotaRetryDelayMs ?? DEFAULT_QUOTA_RETRY_DELAY_MS;
-  const url = `${baseUrl.replace(/\/+$/, "")}${path}`;
-
-  for (let generic = 0, quota = 0; ; ) {
-    const attemptId = randomUUID();
-    onEvent?.({ type: "request_attempt", attemptId, model });
-    const timeoutSignal = AbortSignal.timeout(timeoutMs);
-    const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
-    let backoffMs;
-    let retryKind;
-    try {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "content-type": "application/json", ...auth },
-        redirect: "manual",
-        body,
-        signal: requestSignal,
-      });
-      if (res.ok) return { response: res, timeoutSignal, attemptId };
-
-      const responseText = await res.text();
-      // A 429 can mean "slow down" (rate limit) or "you are out of money"
-      // (insufficient quota). Only the latter gets the longer quota backoff —
-      // repeat users of a resetting quota often just need a longer wait than
-      // the generic 250ms-doubling schedule would ever give them.
-      const isQuota = res.status === 429 && errorCode(responseText) === "insufficientquota";
-      if (isQuota) {
-        if (quota >= quotaBudget) throw requestError(res, responseText);
-        retryKind = "quota";
-        quota++;
-        backoffMs = quotaDelayMs * 2 ** (quota - 1);
-      } else {
-        const retryable = res.status === 408 || res.status === 429 || res.status >= 500;
-        if (!retryable || generic >= genericBudget) throw requestError(res, responseText);
-        retryKind = "retry";
-        generic++;
-        backoffMs = 250 * 2 ** (generic - 1);
-      }
-    } catch (err) {
-      if (err.eventCallbackError) throw err;
-      if (signal?.aborted) throw err;
-      if (timeoutSignal.aborted) {
-        if (generic >= genericBudget) throw new Error(`LLM request timed out after ${timeoutMs}ms`);
-        generic++;
-        retryKind = "retry";
-        backoffMs = 250 * 2 ** (generic - 1);
-      } else if (EXHAUSTED_MARKER.test(err.message)) {
-        // Both budgets spent: the error was already wrapped with its status.
-        throw err;
-      } else if (generic >= genericBudget) {
-        throw err;
-      } else {
-        generic++;
-        retryKind = "retry";
-        backoffMs = 250 * 2 ** (generic - 1);
-      }
-    }
-
-    onEvent?.({
-      type: "retrying",
-      reason: retryKind,
-      attempt: retryKind === "quota" ? quota : generic,
-      budget: retryKind === "quota" ? quotaBudget : genericBudget,
-      delayMs: backoffMs,
-    });
-    await abortableDelay(backoffMs, signal);
-  }
-}
-
-export function abortableDelay(ms, signal) {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
-}
-
-/**
- * Race a reader.read() against an idle timeout. Returns `{ done, value }` on
- * success or throws if the idle timeout fires first (without aborting the
- * user's cancellation signal).
- *
- * When the race is lost the reader is cancelled so the underlying connection is
- * torn down; otherwise the pending read() would leak the open body for as long
- * as the server keeps the stream alive.
- */
-async function readWithIdleTimeout(reader, idleTimeoutMs, signal) {
-  if (idleTimeoutMs == null || idleTimeoutMs <= 0) {
-    return reader.read();
-  }
-  const idleSignal = AbortSignal.timeout(idleTimeoutMs);
-  const combined = signal ? AbortSignal.any([signal, idleSignal]) : idleSignal;
-
-  // Race the read against the idle timeout.
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const cleanup = () => {
-      combined.removeEventListener("abort", onAbort);
-    };
-    const settle = (fn, val) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      fn(val);
-    };
-
-    const onAbort = () => {
-      if (settled) return;
-      // Settle the race BEFORE tearing down: cancel() resolves the pending
-      // read() as {done:true}, which would swallow the error below if it
-      // settled first.
-      settled = true;
-      cleanup();
-      if (signal?.aborted) {
-        reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
-      } else {
-        // Idle timeout fired.
-        reject(new Error(`LLM stream idle timeout after ${idleTimeoutMs}ms`));
-      }
-      // Cancel the pending read so the underlying connection is torn down
-      // instead of staying open for however long the server holds the stream.
-      reader.cancel().catch(() => {
-        // the request may already be gone; nothing left to tear down
-      });
-    };
-    combined.addEventListener("abort", onAbort, { once: true });
-
-    reader.read().then(
-      (result) => settle(resolve, result),
-      (err) => settle(reject, err)
-    );
-  });
-}
-
-/** A socket close does not by itself complete a model response. */
-async function* streamSse(options) {
-  const { signal, streamIdleTimeoutMs = DEFAULT_STREAM_IDLE_TIMEOUT_MS } = options;
-  let timeoutSignal;
-  let reader;
-  try {
-    const requested = await request(options);
-    timeoutSignal = requested.timeoutSignal;
-    reader = requested.response.body.getReader();
-    const decoder = new TextDecoder("utf-8", { fatal: true });
-    let buffer = "";
-    while (true) {
-      const { done, value } = await readWithIdleTimeout(reader, streamIdleTimeoutMs, signal);
-      if (done) {
-        if (buffer.trim()) throw new Error("LLM stream closed in a partial frame");
-        return;
-      }
-      const { lines, rest } = decodeSseChunk(buffer, decoder.decode(value, { stream: true }));
-      buffer = rest;
-      for (const line of lines) {
-        const data = ssePayload(line);
-        if (!data) continue;
-        if (data === "[DONE]") {
-          yield { kind: "sentinel" };
-          return;
-        }
-        let json;
-        try { json = JSON.parse(data); }
-        catch { throw new Error("LLM stream contained malformed JSON"); }
-        yield { kind: "json", json, attemptId: requested.attemptId };
-      }
-    }
-  } catch (err) {
-    if (err.eventCallbackError) throw err;
-    if (timeoutSignal?.aborted && !signal?.aborted) {
-      throw new Error(`LLM request timed out after ${options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS}ms`);
-    }
-    if (!signal?.aborted && err?.name !== "AbortError") throw err;
-    yield { kind: "aborted" };
-  } finally {
-    // A provider can leave the socket open after its terminal event.
-    if (reader) {
-      await reader.cancel().catch(() => {});
-      reader.releaseLock();
-    }
-  }
-}
-
 const bearer = (key) => key ? { authorization: `Bearer ${key}` } : {};
 const chat = {
   build: buildBody, start: createChatStreamState, fold: foldChatDelta, assemble: assembleChatMessage,
@@ -383,8 +146,25 @@ export async function* streamModel(config, body, { signal, onEvent }) {
   if (!aborted && !state.finishReason && !(adapter.lateUsage && sentinel)) {
     throw new Error("LLM stream ended without a completion marker");
   }
+  const message = adapter.assemble(state);
+  if (!aborted) validateReply(message, state);
   yield {
     type: "done", attemptId, aborted, finishReason: state.finishReason,
-    usage: state.usage, message: adapter.assemble(state),
+    usage: state.usage, message,
   };
+}
+
+// Reject an ambiguous batch before the first side effect. Every published
+// result must be addressable by one ID within this reply, including on replay.
+function validateReply(message, { finishReason, refusal }) {
+  const calls = message.tool_calls ?? [];
+  let problem;
+  if (refusal) problem = "The provider refused the request";
+  else if (finishReason !== "length" && (finishReason === "tool_calls") !== (calls.length > 0)) {
+    problem = "Tool calls and completion reason disagree";
+  } else if (calls.some(({ id }) => typeof id !== "string" || !id.trim()) ||
+      new Set(calls.map((call) => call.id)).size !== calls.length) {
+    problem = "Missing or duplicate tool call ID";
+  }
+  if (problem) throw Object.assign(new Error(problem), { nonRetryable: true });
 }

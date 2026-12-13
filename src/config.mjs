@@ -3,6 +3,8 @@
  *
  * All wire protocols share limits, storage and the agent prompt.
  */
+import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { COMPACT_DEFAULTS } from "./compact.mjs";
@@ -17,18 +19,36 @@ export function argusHome() {
   return process.env.ARGUS_HOME || join(homedir(), ".argus");
 }
 
-/**
- * Load global defaults from $ARGUS_HOME/.env (or ~/.argus/.env) if present —
- * the same variables and format as the project `.env`. Node's env-file loader
- * never overrides a variable that is already set, so calling this AFTER the
- * project `.env` yields the precedence: process env > project `.env` >
- * home `.env` > built-in defaults.
- */
+// Resolve the path before loading any local file. This lets a developer
+// choose one trusted configuration for every launch folder.
+export function loadEnvironment() {
+  const selected = process.env.ARGUS_ENV_FILE;
+  if (selected != null) {
+    if (!selected.trim()) throw new Error("ARGUS_ENV_FILE must be a path to a trusted configuration file.");
+    try { process.loadEnvFile(selected); }
+    catch (error) { throw new Error("Cannot load ARGUS_ENV_FILE (" + error.code + "). Check the file path and permissions."); }
+    return;
+  }
+  try { process.loadEnvFile(".env"); }
+  catch (error) { if (error.code !== "ENOENT") throw error; }
+  loadHomeEnv();
+}
+
 export function loadHomeEnv() {
-  try {
-    process.loadEnvFile(join(argusHome(), ".env"));
-  } catch (err) {
-    if (err.code !== "ENOENT") throw err;
+  let defaults;
+  try { defaults = parseEnv(readFileSync(join(argusHome(), ".env"), "utf8")); }
+  catch (error) {
+    if (error.code === "ENOENT") return;
+    throw error;
+  }
+  // A project can override the endpoint. Never fill a missing generic key
+  // from home if it belongs to a different base, even on a shared gateway.
+  if (defaults.ARGUS_API_KEY && process.env.ARGUS_BASE_URL != null &&
+      endpointConfig(defaults).baseUrl !== endpointConfig(process.env).baseUrl) {
+    delete defaults.ARGUS_API_KEY;
+  }
+  for (const [key, value] of Object.entries(defaults)) {
+    if (process.env[key] == null && key !== "ARGUS_ENV_FILE") process.env[key] = value;
   }
 }
 

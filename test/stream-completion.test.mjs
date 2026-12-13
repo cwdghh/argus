@@ -17,7 +17,7 @@ const chatText = (content) => ({ choices: [{ delta: { content } }] });
 const message = (text) => ({ type: "message", role: "assistant", content: [{ type: "output_text", text }] });
 const completed = (...output) => ({ type: "response.completed", response: { status: "completed", output } });
 
-async function exercise(t, apiStyle, events, { holdOpen = false } = {}) {
+async function exercise(t, apiStyle, events, { holdOpen = false, maxRetries = 0 } = {}) {
   const cwd = mkdtempSync(join(tmpdir(), "argus-completion-"));
   let calls = 0;
   const server = createServer((req, res) => {
@@ -36,7 +36,7 @@ async function exercise(t, apiStyle, events, { holdOpen = false } = {}) {
   });
   const config = {
     baseUrl: "http://127.0.0.1:" + server.address().port, apiStyle, model: "mock",
-    apiKey: "", systemPrompt: "test", maxRetries: 0, streamIdleTimeoutMs: 500,
+    apiKey: "", systemPrompt: "test", maxRetries, streamIdleTimeoutMs: 500,
   };
   let displayed = "";
   const result = await runTurn(config, [], "local fixture", (ev) => {
@@ -119,5 +119,42 @@ test("Chat errors and filtered endings fail without executing earlier calls", as
     const { result, wrote } = await exercise(t, "chat", [chatCall, terminal, "[DONE]"]);
     assert.equal(wrote, false);
     assert.equal(result.outcome, "failed");
+  }
+});
+
+test("refusals are visible once with actual usage, no tool dispatch or empty-response retry", async (t) => {
+  const refusal = "Request declined.";
+  const response = completed({ type: "message", content: [{ type: "refusal", refusal }] }, tool);
+  response.response.usage = { input_tokens: 30, output_tokens: 5, total_tokens: 35 };
+  for (const events of [[response], [{ type: "response.refusal.delta", delta: "Request " }, response]]) {
+    const { result, calls, displayed, wrote } = await exercise(t, "responses", events, { maxRetries: 2 });
+    assert.equal(displayed, refusal);
+    assert.equal(result.outcome, "failed");
+    assert.equal(result.usage.total_tokens, 35);
+    assert.equal(calls, 1);
+    assert.equal(wrote, false);
+  }
+  const chat = await exercise(t, "chat", [{ choices: [{ delta: { refusal }, finish_reason: "stop" }] }], { maxRetries: 2 });
+  assert.equal(chat.displayed, refusal);
+  assert.equal(chat.result.outcome, "failed");
+  assert.equal(chat.calls, 1);
+});
+
+test("ambiguous tool IDs and inconsistent terminal events cannot commit an effect", async (t) => {
+  const extra = { ...chatCall.choices[0].delta.tool_calls[0], index: 1 };
+  const end = (finish_reason) => ({ choices: [{ finish_reason }] });
+  for (const [style, frames] of [
+    ["chat", [chatCall, { choices: [{ delta: { tool_calls: [extra] } }] }, end("tool_calls")]],
+    ["chat", [chatCall, end("stop")]],
+    ["chat-minimal", [chatCall, "[DONE]"]],
+    ["responses", [completed(tool, tool)]],
+    ["responses", [completed({ ...tool, call_id: "" })]],
+    ["responses", [{ type: "response.output_text.delta", delta: "Yes." }, completed(message("No."), tool)]],
+  ]) {
+    const { result, calls, wrote } = await exercise(t, style, frames, { maxRetries: 2 });
+    assert.equal(result.outcome, "failed");
+    assert.equal(calls, 1);
+    assert.equal(wrote, false);
+    assert.equal(result.toolAttempts.length, 0);
   }
 });

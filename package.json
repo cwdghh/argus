@@ -1,6 +1,6 @@
 {
   "name": "argus-minimal-agent",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "license": "Apache-2.0",
   "private": true,
   "files": [
@@ -18,11 +18,11 @@
   },
   "description": "A minimal, dependency-free terminal coding partner.",
   "scripts": {
-    "start": "node --env-file-if-exists=.env src/main.mjs",
+    "start": "node src/main.mjs",
     "test": "node scripts/test.mjs",
-    "eval:tools": "node --env-file-if-exists=.env eval/tool-choice.mjs",
-    "eval:coding": "node --env-file-if-exists=.env eval/coding.mjs",
-    "eval:context": "node --env-file-if-exists=.env eval/context.mjs",
+    "eval:tools": "node eval/tool-choice.mjs",
+    "eval:coding": "node eval/coding.mjs",
+    "eval:context": "node eval/context.mjs",
     "check": "node scripts/check.mjs",
     "bundle": "node scripts/bundle.mjs",
     "verify": "npm run check && npm test && npm run bundle"
