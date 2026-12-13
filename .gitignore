@@ -2,6 +2,12 @@
 .env
 .env.*
 !.env.example
+.argus/
+*.pem
+*.key
+**/sessions/*.jsonl
+**/sessions/*.jsonl.lock
+**/sessions/*.jsonl.lock.recover
 
 # Local installation archives
 /dist/

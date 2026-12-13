@@ -92,6 +92,9 @@ const docs = [...(await filesUnder("docs")).filter((file) => file.endsWith(".md"
   "AGENTS.md", "README.md", "PROGRESS.md", "GAPS.md", "NEXT_STEPS.md"];
 for (const file of docs) {
   const source = await readFile(join(root, file), "utf8");
+  if (/(?:^|[\s`"'(])\/(?:Users|home)\/[\w.-]+\//m.test(source)) {
+    problems.push(file + ": replace machine-specific home directories with portable paths");
+  }
   for (const [, raw] of source.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)) {
     if (/^[a-z][a-z\d+.-]*:|^#/i.test(raw)) continue;
     const target = decodeURIComponent(raw.split("#")[0]);
@@ -99,6 +102,18 @@ for (const file of docs) {
       await access(resolve(root, dirname(file), target));
     } catch {
       problems.push(`${file}: broken local link ${raw}`);
+    }
+  }
+}
+
+// Check names without printing file contents or opening a developer's dotenv.
+const tracked = spawnSync("git", ["ls-files", "--cached", "-z"], { cwd: root, encoding: "utf8" });
+if (tracked.status === 0) {
+  for (const path of tracked.stdout.split("\0")) {
+    if ((/(?:^|\/)(?:\.env(?:\..+)?|\.netrc|\.git-credentials|\.npmrc|.*\.(?:pem|key))$/i.test(path) &&
+        path !== ".env.example") || /(?:^|\/)(?:\.argus\/|sessions\/[^/]+\.jsonl(?:\.|$))/.test(path)) {
+      problems.push("A private configuration or session file is tracked. Review the Git index.");
+      break;
     }
   }
 }

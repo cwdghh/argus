@@ -64,7 +64,8 @@ Run `npm run verify` for code, configuration, test, build, CI or release changes
 
 1. `npm run check`: syntax checks across source, tests, evaluation, and scripts;
    literal import resolution, built-in-only dependencies, source import cycles,
-   agent/session boundaries, LF/final-newline checks for code, and local Markdown
+   agent/session boundaries, LF/final-newline checks for code, tracked
+   private filenames when Git is available, personal paths in live docs and local Markdown
    file links in living documentation. It is a deliberately small repository
    check, not a complete JavaScript parser or Markdown anchor validator.
 2. `npm test`: Node's offline test suite in a disposable `ARGUS_HOME`. Mock SSE

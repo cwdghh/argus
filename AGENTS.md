@@ -1,7 +1,8 @@
 # Working with argus
 
-Work in the current checkout. Use `/Users/chenwei/Documents/Workspace/AGENTS.md`
-for shared guidance, including from a worktree. See the [README](README.md)
+Work in the current checkout. Follow the original workspace's shared
+`AGENTS.md` when present, including from a worktree. For a checkout under
+`projects/`, that file is two levels above the repository. See the [README](README.md)
 for setup and [STATUS](STATUS.md) when resuming work.
 
 ## Project constraints
