@@ -35,7 +35,7 @@ function tabRow(tab, width, index, active, selected) {
   const prefix = (selected ? "▸ " : "  ") + (index + 1) + (active ? "● " : "  ");
   const time = width >= 64 && tab.activityStartedAt != null
     ? " " + formatDuration(Math.floor((tab.now() - tab.activityStartedAt) / 1000) * 1000) : "";
-  const state = phase + time;
+  const state = (tab.config.readOnlyRoot ? "ro · " : "") + phase + time;
   const available = width - dispWidth(prefix + state) - 1;
   const showPath = available >= 24;
   const nameWidth = showPath ? Math.min(29, Math.floor(available * 0.48)) : Math.max(0, available);
@@ -70,8 +70,8 @@ export function tabFrame({ items, active, selected }, width, height) {
     if (height > 1) rows[top + i - first] = tabRow(items[i], width, i, items[i] === active, i === selected);
   }
   if (height > 3) rows[height - 2] = label(truncateMiddle(current.cwd, width), theme.dim);
-  const keys = width >= 64 ? "↑↓ select   Enter switch   1–9 jump   n new   Esc back"
-    : width >= 38 ? "↑↓ Enter switch · n new · Esc back" : "↑↓ Enter · n · Esc";
+  const keys = width >= 64 ? "↑↓ Enter switch   a attention   1–9 jump   n new   Esc back"
+    : width >= 38 ? "↑↓ Enter · a alerts · n new · Esc" : "↑↓ Enter · n · Esc";
   if (height > 2) rows[height - 1] = label(keys, theme.accent);
   return { rows, editorHeight: 1, inputRow: Math.min(height - 1, top + selected - first), inputCol: 0 };
 }

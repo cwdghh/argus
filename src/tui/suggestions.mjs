@@ -48,7 +48,7 @@ export function computeSuggestion({ buffer, cursor, mode, cwd, sessions, prev, r
 
   // Session names after "/resume " or "/delete ". The token is the text
   // between the space and the caret; an empty token lists every session.
-  const sessionCommand = /^\/(?:open|resume|delete)\s+([^\s]*)$/.exec(before);
+  const sessionCommand = /^\/(?:open|inspect|resume|delete)\s+([^\s]*)$/.exec(before);
   if (sessionCommand && Array.isArray(sessions)) {
     const typed = sessionCommand[1];
     const items = sessions.filter((name) => name.startsWith(typed)).map((name) => ({ label: name }));

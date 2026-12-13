@@ -76,7 +76,7 @@ async function main() {
     throw new Error('interactive mode requires a terminal; pass a prompt, for example: argus "explain this repo"');
   }
   let sessionName;
-  if (options.open) sessionName = options.open[0];
+  if (options.open) sessionName = options.open[0].name;
   else if (name || headless) sessionName = name;
   else if (forceNew || readOnly) sessionName = newSessionName();
   // Default: resume the newest session used in (or below) this folder, so each

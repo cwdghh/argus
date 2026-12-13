@@ -1,5 +1,6 @@
 /** Terminal activity, editable drafts and presentation of conversation events. */
 import { suffix } from "../graphemes.mjs";
+import { suggestContinuation } from "../agent/evidence.mjs";
 import { excludedPrompt } from "../agent/usage.mjs";
 import { consumeAgentEvent } from "../transcript.mjs";
 import { handleSteeringInput } from "./steering.mjs";
@@ -46,7 +47,7 @@ export async function submitTurn(tui, { continueRun = false } = {}) {
   if (tui.transition || (tui.tabs && tui.tabs.active !== tui)) return;
   if (tui.mode !== "idle") {
     const draft = tui.editor.buffer.trim();
-    if (tui.tabs && !tui.pendingConfirm && /^\/(open|tabs)(\s|$)/.test(draft)) {
+    if (tui.tabs && !tui.pendingConfirm && /^\/(open|inspect|tabs)(\s|$)/.test(draft)) {
       tui.editor.buffer = "";
       tui.editor.cursor = 0;
       return tui.runCommand(draft);
@@ -115,7 +116,7 @@ export async function submitTurn(tui, { continueRun = false } = {}) {
       tui.pushBlock({ kind: "result", ok: false, summary: "Press ↑ to edit the rejected prompt." });
       return;
     }
-    if (tui.session && (["limited", "interrupted"].includes(result.outcome) || report.verification === "unmet")) {
+    if (tui.session && suggestContinuation(report)) {
       tui.pushBlock({ kind: "assistant", text: report.verification !== "not_requested"
         ? "Use /continue to resume with required checks in this directory, or /verify to replace them first."
         : "Use /continue to resume from this turn." });

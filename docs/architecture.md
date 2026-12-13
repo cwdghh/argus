@@ -199,7 +199,10 @@ owns labels, previews, durations, and usage formatting.
 The interactive CLI shares a terminal clock and input stream among
 `TerminalTabs`. Each tab owns a `MinimalTui` with its own editor, model
 selection, working directory, history, pending approval and cancellation.
-Only the foreground controller paints or accepts keys. Background turns
+At launch, explicit named folders are resolved before terminal takeover.
+A read-only inspection tab binds its root to the conversation configuration
+and the tab's session loaders. The picker routes attention to a waiting
+approval before other results. Only the foreground controller paints or accepts keys. Background turns
 continue through their own run coordinator. Session-changing commands hold
 typeahead until the target owns its writer, editor and history. One terminal parser owns
 UTF-8 decoding, partial escapes and bracketed paste. A paint cannot release

@@ -99,7 +99,19 @@ the Argus checkout.
 
 ### Work on several projects
 
-From the first project, start Argus with a name such as `argus --session 前端`.
+Launch several projects from one trusted folder. Paths are relative to the
+launch folder. Quote the entire argument if a path contains spaces.
+
+```bash
+argus --open "前端=./web app" --open 后端=./api
+```
+
+`name=folder` creates or resumes a named tab. A bare name requires an existing
+session. The first tab starts in front. Nothing is sent until you submit.
+All tabs use the launch configuration. A project folder's `.env` is not
+loaded by opening a tab. The same name cannot target two folders.
+
+For a single project, start Argus with a name such as `argus --session 前端`.
 During a request you can open a second tab without interrupting the first.
 
 ```text
@@ -109,12 +121,19 @@ During a request you can open a second tab without interrupting the first.
 Send the next prompt in the new tab. Use Ctrl+T to see which conversation
 needs approval or finished in the background. Use ↑/↓ and Enter, a digit
 from 1 to 9, or press Ctrl+T twice to jump to the next tab. In the picker,
+`a` jumps to the tab needing attention, starting with pending approvals.
+The header shows its number. Switching tabs never answers the approval.
 `n` creates a new conversation in the current folder. Esc goes back.
 
 - `/open <name> [folder]` switches to an open tab, resumes a saved session or
   starts a new one. Paths are relative to the current tab, including spaces.
   A new conversation without a folder inherits the current working directory.
   A read-only launch stays in its original project.
+- `/inspect 审阅` opens an independent read-only tab for the current folder.
+  Add a folder to inspect another project from a writable tab. The tab
+  exposes only `read` to the model, even after `/new` or `/resume`. This
+  restriction belongs to the tab. When reopening a session later, use
+  `/inspect` or launch with `--read-only` to keep that restriction.
 - `argus --sessions` lists saved names and directories without loading a
   provider. Use `--cwd <dir>` to filter and `--json` for automation. Reopen
   two saved projects with `argus --open 前端 --open 后端`. This opens the
@@ -198,6 +217,11 @@ to start without requirements. After crash recovery, repeat the checks if
 there was no final record. Saved reviews list earlier file actions in the
 continuation chain separately. A skipped, altered or wrong-directory command cannot
 satisfy a requirement. Later edits invalidate earlier checks.
+
+Freshness requires a bounded Git worktree snapshot. If a successful command
+shows `unknown`, inspect the reported cause before paying for another turn.
+For example, an ordinary folder without Git has no worktree to compare.
+A later shell command can invalidate a check even when it only reads status.
 
 ### Review later
 

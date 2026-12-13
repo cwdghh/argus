@@ -12,6 +12,7 @@
  * its history first) and the working directory is persisted there — even when
  * the turn errors, so the error block is preserved.
  */
+import { suggestContinuation } from "./agent/evidence.mjs";
 import { excludedPrompt } from "./agent/usage.mjs";
 import { openConversation, RecoveryError } from "./core/conversation.mjs";
 import { formatDuration, summarize, toolLabel } from "./format.mjs";
@@ -90,7 +91,7 @@ async function runHeadlessOnce(config, prompt, {
   for (const block of notices) {
     writeErr((block.kind === "error" ? "error: " + block.text : block.summary) + "\n");
   }
-  if (session && !excludedPrompt(timing) && (["limited", "interrupted"].includes(result.outcome) || report.verification === "unmet")) {
+  if (session && !excludedPrompt(timing) && suggestContinuation(report)) {
     writeErr(`Resume with --continue --session ${session.name}` +
       (report.verification !== "not_requested" ? " (required checks carry over in the same directory)" : "") + "\n");
   }

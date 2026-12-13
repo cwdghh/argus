@@ -8,6 +8,11 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.6.1 · Project launch, inspection tabs and verification diagnostics
+
+- Added `--open name=folder`, `/inspect` and an attention shortcut with a numbered header hint. The 0.6.0 independent trial traced ambiguous verification to incomplete Git snapshots. Preserve the specific cause in live notices, saved and JSON reviews, and continuation context. Suppress the routine retry suggestion when a final check lacks usable evidence.
+- `npm run verify` passed 534 tests, checks and offline installation. Added cases for two project roots, session collisions, separate inspection tools after resume, approval focus, missing Git scope and 101 untracked files. A 90-column tmux trial opened two Chinese names including a path with spaces, switched projects and added a read-only tab. The 44-column picker showed all three names and modes.
+
 #### 2026-12-13 — ✅ 0.6.0 · Read related files and continue unmet checks
 
 - The independent Core trial reproduced a final reply that failed required verification but could not continue. Allow explicit continuation with fresh checks, show earlier file actions in saved reviews, and share one bounded read across up to five paths. Retain same-turn range evidence and separate approval for protected paths.

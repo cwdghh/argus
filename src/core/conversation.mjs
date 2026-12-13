@@ -1,18 +1,21 @@
 /** One in-process conversation. No terminal, signal handlers or global current session. */
 import { randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
-import { checksPassed } from "../agent/evidence.mjs";
+import { checksPassed, summarizeEvidence } from "../agent/evidence.mjs";
 import { excludedPrompt, lastRequestUsage } from "../agent/usage.mjs";
 import { turnReview } from "../review.mjs";
 import { Session, checkProject, loadSession } from "../session/index.mjs";
 import { restoreConversation } from "./restore.mjs";
 import { runRecordedTurn } from "./turn.mjs";
 
-function continuationPrompt(decision, prompt) {
+function continuationPrompt(parent, prompt) {
+  const decision = parent.resolution;
+  const checks = summarizeEvidence({ checks: parent.evidence?.checks?.filter((check) => check.required) });
   const note = decision === "retry" ? "The user chose retry. Inspect existing effects before repeating anything."
     : decision === "abandon" ? "The user chose abandon. Do not repeat the uncertain attempt." : "";
   return ["Continue the previous task from recorded progress.",
-    "Inspect the current workspace and do not repeat completed tool actions.", note, prompt].filter(Boolean).join(" ");
+    "Inspect the current workspace and do not repeat completed tool actions.", note,
+    checks && "Prior verification (historical only): " + checks, prompt].filter(Boolean).join(" ");
 }
 
 function requireDirectory(path) {
@@ -150,7 +153,7 @@ export class Conversation {
 
       const followUpIds = new Set(this.pendingSteering.map((item) => item.id));
       const queued = this.pendingSteering.map((item) => item.text).join("\n");
-      const prompt = continueRun ? continuationPrompt(parent.resolution, text) : text;
+      const prompt = continueRun ? continuationPrompt(parent, text) : text;
       const input = queued && !prompt.startsWith(queued) ? queued + "\n" + prompt : prompt;
       const record = await runRecordedTurn(this.config, this.history, input, {
         ...options, session: this.session, cwd: this.cwd, lastUsage: this.lastUsage,

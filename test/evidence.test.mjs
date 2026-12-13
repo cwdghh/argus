@@ -1,3 +1,5 @@
+import { turnReview, formatReview } from "../src/review.mjs";
+import { currentReview } from "../src/history.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { execFileSync } from "node:child_process";
@@ -5,7 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runTurn } from "../src/agent.mjs";
-import { createEvidence, summarizeEvidence } from "../src/agent/evidence.mjs";
+import { createEvidence, summarizeEvidence, suggestContinuation } from "../src/agent/evidence.mjs";
 import { workspaceFingerprint } from "../src/agent/workspace.mjs";
 import { parseArgs } from "../src/cli.mjs";
 import { createMockServer } from "./helpers/mock-llm.mjs";
@@ -114,4 +116,27 @@ test("a timeout that prints success and a non-Git scope remain unknown", async (
     before, attemptId: "timeout" });
   assert.equal(evidence.checks[0].state, "unknown");
   assert.equal(evidence.checks[0].freshness, "unknown");
+});
+
+test("snapshot failures survive CLI, JSON and review without recommending an ineffective retry", async (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "argus-scope-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  for (const [reason, hint] of [["scope_unavailable", /Git worktree/], ["untracked_limit_or_type", /100 files/]]) {
+    if (reason === "untracked_limit_or_type") {
+      execFileSync("git", ["init", "-q"], { cwd });
+      for (let index = 0; index < 101; index++) writeFileSync(join(cwd, String(index)), "");
+    }
+    const initial = await workspaceFingerprint(cwd);
+    const evidence = createEvidence([], initial, cwd, ["npm test"]);
+    await evidence.afterTool({ name: "bash", args: { command: "npm test" }, cwd, before: initial,
+      result: { exitCode: 0, termination: "completed" } });
+    const turn = { outcome: "completed", evidence: await evidence.result() };
+    const report = await currentReview(turnReview(turn), turn, cwd);
+    assert.equal(report.checks[0].reason, reason);
+    assert.equal(report.current.reason, reason);
+    assert.equal(report.verification, "unmet");
+    assert.equal(suggestContinuation(report), false);
+    assert.match(formatReview(report), hint);
+    assert.match(summarizeEvidence(turn.evidence), hint);
+  }
 });

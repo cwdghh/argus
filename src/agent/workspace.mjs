@@ -82,7 +82,7 @@ export async function workspaceFingerprint(cwd) {
 }
 
 export function compareWorkspace(saved, current) {
-  if (!saved?.complete || !saved.hash) return { state: "unknown", reason: "no_complete_snapshot" };
+  if (!saved?.complete || !saved.hash) return { state: "unknown", reason: saved?.reason ?? "no_complete_snapshot" };
   if (!current?.complete || !current.hash) return { state: "unknown", reason: current?.reason ?? "scope_unavailable" };
   if (saved.hash === current.hash) return { state: "same", changes: [] };
   const changes = Object.keys(current.parts ?? {}).filter((key) => saved.parts?.[key] && saved.parts[key] !== current.parts[key]);

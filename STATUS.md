@@ -12,6 +12,10 @@ is public. The npm package remains private.
 
 ## Working state
 
+- [Project tabs](README.md#work-on-several-projects) can launch together,
+  open a read-only review and identify a background approval by number.
+  Verification reports now surface missing Git evidence.
+
 - [Related reads](docs/tools.md#read) share a budget. Explicit continuation can
   retry unmet checks and [saved reviews](README.md#review-later) show earlier edits.
 
@@ -64,6 +68,6 @@ A shared terminal parser keeps split pastes together across tab changes.
 
 ## Next step
 
-Repeat the larger pre-edited repository exercise at a fixed step limit.
-Compare numbered trails and verify that project switches preserve work. See [priorities](NEXT_STEPS.md) and the
+Extend the scripted multi-module comparison to model-selected reads.
+Check protocol and usage consistency after a provider interruption. See [priorities](NEXT_STEPS.md) and the
 [module map](docs/architecture.md#module-map).

@@ -185,7 +185,7 @@ test("a final reply with unmet verification can continue, review both edits and 
     });
     if (i === 2) return [{ content: "One change still needed." }];
     if (i === 3) {
-      assert.match(body.messages.at(-1).content, /node --test verify.mjs/);
+      assert.match(body.messages.at(-1).content, /node --test verify.mjs: not_run/);
       return call("read", { path: paths[1] });
     }
     if (i === 5) return call("bash", { command: check });

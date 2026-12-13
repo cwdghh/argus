@@ -68,7 +68,7 @@ export class TerminalTabs {
     tab.refreshSessionNames();
   }
 
-  async open(source, name = newSessionName(), path = "") {
+  async open(source, name = newSessionName(), path = "", inspect = false) {
     if (this.loading || this.active !== source) return;
     const error = nameError(name);
     if (error) throw new Error(error);
@@ -77,7 +77,11 @@ export class TerminalTabs {
       const target = await targetDirectory(source, path);
       let tab = await this.matching(name);
       if (!tab) {
-        tab = await this.load(name, target, source.cwd);
+        const root = source.config.readOnlyRoot ?? (inspect ? target ?? source.cwd : undefined);
+        tab = await this.load(name, target, source.cwd, root);
+      }
+      if (inspect && !tab.config.readOnlyRoot) {
+        throw new Error("This tab allows changes. Choose a different name for read-only inspection.");
       }
       if (target && tab.cwd !== target) {
         throw new Error("Session " + name + " belongs to " + tab.cwd + ". Choose a different name.");
@@ -115,6 +119,13 @@ export class TerminalTabs {
     return null;
   }
 
+  attention() {
+    const others = this.items.filter((tab) => tab !== this.active);
+    return others.find((tab) => tab.pendingConfirm) ??
+      others.find((tab) => tab.recoveryRequired || ["failed", "unverified", "limited", "interrupted"].includes(tab.unread)) ??
+      others.find((tab) => tab.unread);
+  }
+
   picker() {
     if (this.loading) return;
     this.selected = (this.items.indexOf(this.active) + 1) % this.items.length;
@@ -129,6 +140,10 @@ export class TerminalTabs {
     else if (key === "down" || key === "\t") this.selected = (this.selected + 1) % count;
     else if (key === "\r" || key === "\n" || key === "\x14") this.focus(this.items[this.selected]);
     else if (/^[1-9]$/.test(key) && Number(key) <= count) this.focus(this.items[Number(key) - 1]);
+    else if (key === "a") {
+      const tab = this.attention();
+      if (tab) this.focus(tab);
+    }
     else if (key === "n") {
       this.selected = null;
       void this.active.runCommand("/open");
@@ -147,11 +162,11 @@ export class TerminalTabs {
   badge() {
     const count = this.items.length;
     const prefix = count > 1 ? (this.items.indexOf(this.active) + 1) + "/" + count + " " : "";
-    const others = this.items.filter((t) => t !== this.active);
-    const alert = others.some((t) => t.pendingConfirm) ? "approval"
-      : others.some((t) => t.recoveryRequired || ["failed", "unverified"].includes(t.unread)) ? "error"
-      : others.some((t) => t.unread) ? "updated"
-      : others.some((t) => t.mode !== "idle") ? "running" : "";
+    const tab = this.attention();
+    const state = tab?.pendingConfirm ? "approval"
+      : tab?.recoveryRequired || ["failed", "unverified"].includes(tab?.unread) ? "error" : "updated";
+    const alert = tab ? state + " #" + (this.items.indexOf(tab) + 1)
+      : this.items.some((t) => t !== this.active && t.mode !== "idle") ? "running" : "";
     return prefix + (alert ? alert + " " : "") + "Ctrl+T";
   }
 
@@ -161,13 +176,14 @@ export class TerminalTabs {
 }
 
 export const tabCommands = [
-  {
-    name: "/open", changesSession: true, args: "[name] [folder]", description: "open a separate conversation or project",
+  ...["/open", "/inspect"].map((name) => ({
+    name, changesSession: true, args: "[name] [folder]",
+    description: name === "/inspect" ? "open a read-only project tab" : "open a separate conversation or project",
     async run(tui, args, raw) {
       const path = raw.slice(args[0]?.length ?? 0).trim();
-      await tui.tabs.open(tui, args[0], path);
+      await tui.tabs.open(tui, args[0], path, name === "/inspect");
     },
-  },
+  })),
   { name: "/tabs", changesSession: true, description: "switch conversations (Ctrl+T)", run: (tui) => tui.tabs.picker() },
   { name: "/close", changesSession: true, description: "close this idle tab without deleting its session", run: (tui) => tui.tabs.close(tui) },
 ].map((command) => ({

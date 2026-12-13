@@ -1,13 +1,13 @@
 /** A compact record of observed actions. No arguments, raw outputs or reasoning. */
 import { isAbsolute, relative, sep } from "node:path";
 import { turnTotals } from "./agent/usage.mjs";
-import { checksPassed } from "./agent/evidence.mjs";
+import { checksPassed, checkHint } from "./agent/evidence.mjs";
 import { formatDuration } from "./format.mjs";
 
 export function turnReview(turn, { session = null, model = null, answer = "" } = {}) {
   const evidence = turn.evidence;
-  const checks = (evidence?.checks ?? []).map(({ command, state, freshness, required, attempts = [] }) => ({
-    command, state, freshness, required: !!required, attempts: attempts.length,
+  const checks = (evidence?.checks ?? []).map(({ command, state, freshness, required, reason, attempts = [] }) => ({
+    command, state, freshness, ...(reason && { reason }), required: !!required, attempts: attempts.length,
     exitCode: attempts.at(-1)?.exitCode ?? null,
   }));
   const required = checks.filter((check) => check.required);
@@ -68,6 +68,7 @@ export function formatReview(report, cwd) {
   if (!report.checks.length) lines.push("No designated checks recorded.");
   for (const check of report.checks) {
     lines.push(`- ${check.command}: ${check.state} (${check.freshness} at handoff)`);
+    if (checkHint(check.reason)) lines.push("  " + checkHint(check.reason));
   }
   if (report.verification !== "not_requested") lines.push(`Required verification: ${report.verification}`);
   if (report.current) {
@@ -75,6 +76,7 @@ export function formatReview(report, cwd) {
     const detail = changes?.length ? changes.join(", ") : reason?.replaceAll("_", " ");
     lines.push(`Workspace now: ${state}${detail ? " (" + detail + ")" : ""}`);
     lines.push(`Required verification now: ${verification} (no commands replayed)`);
+    if (verification === "stale") lines.push("For fresh evidence, submit a new prompt with the required checks.");
   }
   const tokens = formatReportedTokens(report.usage);
   if (tokens != null) lines.push(`Reported tokens: ${tokens}`);

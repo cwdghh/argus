@@ -1,3 +1,5 @@
+import { createTerminalTabs } from "../src/tui/start.mjs";
+import { parseArgs } from "../src/cli.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, realpath, rm, writeFile } from "node:fs/promises";
@@ -483,3 +485,67 @@ for (const scenario of ["empty", "existing", "failed", "approval"]) {
     assert.equal(first.editor.buffer, "继续");
   });
 }
+
+test("one launch opens new project tabs, reuses names and rejects accidental relocation", async (t) => {
+  const { a, b } = await fixture(t);
+  const config = { model: "offline" };
+  const launch = (...args) => createTerminalTabs(config, parseArgs(args));
+  const tabs = await launch("--open", "前端=" + a, "--open", "后端=" + b);
+  assert.deepEqual(tabs.items.map((tab) => tab.cwd), [a, b]);
+  assert.equal(tabs.active.sessionName, "前端");
+  assert.equal(await loadSession("前端"), null);
+  await tabs.active.session.setCwd(a);
+  assert.equal((await launch("--open", "后端=" + b, "--open", "前端")).items[1].cwd, a);
+  await assert.rejects(launch("--open", "前端=" + b), /belongs/);
+  await assert.rejects(launch("--open", "missing"), /not found/);
+  await assert.rejects(createTerminalTabs({ ...config, readOnlyRoot: a },
+    parseArgs(["--open", "后端=" + b])), /Read-only/);
+  assert.throws(() => parseArgs(["--open", "bad="]), /directory/);
+  assert.throws(() => parseArgs(["--open", "same=one", "--open", "same=two"]), /Conflicting/);
+  assert.equal(parseArgs(["--open", "name=./a=b"]).open[0].folder, "./a=b");
+});
+
+test("inspect has its own read-only root, preserves it on resume and cannot borrow a writable tab", async (t) => {
+  const requests = [];
+  const server = await createMockServer((index, body) => {
+    requests.push(body.tools.map((tool) => tool.function.name));
+    return [{ content: "ok" }];
+  });
+  t.after(() => server.close());
+  const { a, b } = await fixture(t);
+  const tabs = await createTerminalTabs({ model: "test", baseUrl: server.url, apiKey: "" },
+    { sessionName: "工作", cwd: a });
+  const first = tabs.active;
+  await first.runCommand("/inspect 审查 " + b);
+  const review = tabs.active;
+  assert.notEqual(review, first);
+  assert.equal(review.config.readOnlyRoot, b);
+  assert.equal(first.config.readOnlyRoot, undefined);
+  review.editor.insert("check");
+  await review.submit();
+  await review.runCommand("/resume 审查");
+  assert.equal(review.config.readOnlyRoot, b);
+  await assert.rejects(tabs.open(review, "新", a), /Read-only/);
+  await assert.rejects(tabs.open(review, "工作", "", true), /allows changes/);
+  tabs.focus(first);
+  first.editor.insert("write");
+  await first.submit();
+  assert.deepEqual(requests, [["read"], ["read", "write", "edit", "bash"]]);
+});
+
+test("the attention shortcut reaches the approval first and never accepts it", async (t) => {
+  const { first, tabs } = await fixture(t);
+  await tabs.open(first, "乙");
+  const second = tabs.active;
+  await tabs.open(second, "丙");
+  first.unread = "completed";
+  const decision = second.confirm({ tool: "bash", command: "inspect" });
+  assert.match(tabs.badge(), /approval #2/);
+  tabs.picker();
+  tabs.key("a");
+  assert.equal(tabs.active, second);
+  assert.ok(second.pendingConfirm);
+  second.insertText("n");
+  assert.equal(await decision, false);
+  assert.equal(tabs.attention(), first);
+});

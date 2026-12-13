@@ -8,6 +8,7 @@ Usage:
   argus --version                 show the installed version
   argus --sessions [--cwd dir]    list saved names and project folders offline
   argus --open A --open B         reopen saved conversations in separate tabs
+  argus --open A=dir --open B=dir  start or resume named tabs in project folders
   argus --new                     start a fresh TUI session
   argus --read-only [prompt]      inspect this folder with read only (no shell)
   argus --cwd <dir> [prompt]      work there using the launch folder's config
@@ -107,10 +108,14 @@ export function parseArgs(argv) {
         break;
       }
       case "--open": {
-        const name = sanitizeName(value);
-        if (!name) throw new Error("--open requires a valid saved session name");
+        const split = value?.indexOf("=") ?? -1;
+        const name = sanitizeName(split < 0 ? value : value.slice(0, split));
+        const folder = split < 0 ? undefined : value.slice(split + 1);
+        if (!name || (folder != null && !folder.trim())) throw new Error("--open requires a session name or name=directory");
         out.open ??= [];
-        if (!out.open.includes(name)) out.open.push(name);
+        const prior = out.open.find((tab) => tab.name === name);
+        if (prior && prior.folder !== folder) throw new Error("Conflicting --open targets for " + name);
+        if (!prior) out.open.push({ name, ...(folder && { folder }) });
         break;
       }
       case "--session":
@@ -134,7 +139,7 @@ function validateModes(out) {
     if (out.open && out.sessions || out.forceNew || out.name || prompt || out.continueRun || out.resolution ||
         out.review || out.trail || out.usage || out.current || out.turn || checks || (out.open && (out.json || out.directory)) ||
         (out.sessions && (out.readOnly || out.model || out.maxSteps))) {
-      throw new Error("Use --sessions [--cwd dir] [--json] or --open <name> [--open <name> ...]");
+      throw new Error("Use --sessions [--cwd dir] [--json] or --open <name[=folder]> [--open ...]");
     }
     return;
   }
@@ -147,8 +152,8 @@ function validateModes(out) {
   const modes = ["review", "trail", "usage"].filter((key) => out[key]);
   if (modes.length > 1) throw new Error("choose one of --review, --trail or --usage");
   if (modes.length) {
-    if (!out.name || out.continueRun || prompt || out.model || checks || out.readOnly || out.maxSteps ||
-        (out.directory && !out.current)) {
+    if (out.directory && !out.current) throw new Error("Omit --cwd for saved history. Use --review --current --cwd <dir> to compare a project.");
+    if (!out.name || out.continueRun || prompt || out.model || checks || out.readOnly || out.maxSteps) {
       throw new Error(`--${modes[0]} requires --session <name> and no prompt or run options`);
     }
     return;

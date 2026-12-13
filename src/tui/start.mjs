@@ -1,4 +1,5 @@
 /** Terminal composition. The CLI loads this module only for interactive runs. */
+import { realpath } from "node:fs/promises";
 import { openConversation } from "../core/conversation.mjs";
 import {
   Session, deleteSession, deletionStamp, listSessions, loadSession,
@@ -13,11 +14,17 @@ function checkedName(name) {
   return safe;
 }
 
-export async function startInteractive(config, { sessionName, cwd, modelOverride, open }) {
+export async function startInteractive(config, options) {
+  const tabs = await createTerminalTabs(config, options);
+  tabs.active.start();
+}
+
+/** Resolve all requested tabs before taking over the terminal or sending a prompt. */
+export async function createTerminalTabs(config, { sessionName, cwd, modelOverride, open }) {
   const names = async () => (await listSessions()).map((session) => session.name);
   const sessionNames = await names();
 
-  async function load(name, options) {
+  async function load(config, name, options) {
     const { conversation, blocks, prompts, warnings } = await openConversation(config, { name, ...options });
     return {
       sessionName: name, conversation, cwd: conversation.cwd, prompts,
@@ -25,31 +32,44 @@ export async function startInteractive(config, { sessionName, cwd, modelOverride
     };
   }
 
-  async function createTab(name, options) {
-    const initial = await load(name, { modelOverride, ...options });
-    return new MinimalTui(config, {
+  async function createTab(name, options, readOnlyRoot) {
+    const local = readOnlyRoot ? { ...config, readOnlyRoot } : config;
+    const initial = await load(local, name, { modelOverride, ...options });
+    return new MinimalTui(local, {
       defaultModel: config.model, sessionName: name, conversation: initial.conversation,
       initialBlocks: initial.blocks, initialPrompts: initial.prompts,
       sessionNames, listSessionNames: names, renameSession,
       newSession: async (requested, folder) => {
         const next = requested ? checkedName(requested) : newSessionName();
         if (await loadSession(next)) throw new Error("Session already exists. Use /open " + next);
-        return { sessionName: next, session: new Session(next, config).restoreMetadata(null), cwd: folder };
+        return { sessionName: next, session: new Session(next, local).restoreMetadata(null), cwd: folder };
       },
       listSessions: () => sessionSummaries(20),
       deletionStamp,
       deleteSession: (target, active, expected) => deleteSession(target, {
         exclude: active, expected, isOpen: () => tabs.matching(target),
       }),
-      resumeSession: (next) => load(checkedName(next), { requireExisting: true }),
+      resumeSession: (next) => load(local, checkedName(next), { requireExisting: true }),
     });
   }
 
-  const tui = await createTab(sessionName, { cwd, requireExisting: !!open });
-  const tabs = new TerminalTabs(tui, (name, requested, current) =>
-    createTab(name, { cwd: requested, fallbackCwd: current }));
-  for (const name of open?.slice(1) ?? []) {
-    if (!await tabs.matching(name)) tabs.add(await createTab(name, { requireExisting: true }));
+  async function initial({ name, folder }) {
+    const path = folder ? await realpath(folder) : cwd;
+    if (config.readOnlyRoot && path && path !== config.readOnlyRoot) {
+      throw new Error("Read-only tabs stay in the launch project.");
+    }
+    return createTab(name, { cwd: path, requireExisting: !!open && !folder });
   }
-  tui.start();
+
+  const tui = await initial(open?.[0] ?? { name: sessionName });
+  const tabs = new TerminalTabs(tui, (name, requested, current, root) =>
+    createTab(name, { cwd: requested, fallbackCwd: current }, root));
+  for (const entry of open?.slice(1) ?? []) {
+    const existing = await tabs.matching(entry.name);
+    if (!existing) tabs.add(await initial(entry));
+    else if (entry.folder && existing.cwd !== await realpath(entry.folder)) {
+      throw new Error("Conflicting --open targets for " + entry.name);
+    }
+  }
+  return tabs;
 }

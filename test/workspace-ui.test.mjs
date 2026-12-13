@@ -143,7 +143,7 @@ test("offline discovery scopes projects without displaying their messages or nee
   assert.doesNotMatch(run("--sessions"), /PRIVATE/);
   const found = JSON.parse(run("--sessions", "--cwd", cwd, "--json"));
   assert.deepEqual(found.map((item) => item.name), ["前端"]);
-  assert.deepEqual(parseArgs(["--open", "甲", "--open", "乙", "--open", "甲"]).open, ["甲", "乙"]);
+  assert.deepEqual(parseArgs(["--open", "甲", "--open", "乙", "--open", "甲"]).open, [{ name: "甲" }, { name: "乙" }]);
   for (const args of [["--open", "甲", "prompt"], ["--open", "甲", "--session", "乙"],
     ["--sessions", "--verify", "cmd"], ["--open", "../bad"], ["--sessions", "--continue"]]) {
     assert.throws(() => parseArgs(args));
