@@ -14,7 +14,8 @@ is public. The npm package remains private.
 
 - [Session discovery](docs/sessions.md#session-discovery) distinguishes live
   writers, prefers available work in the current folder and exposes activity
-  in the CLI and JSON. Ctrl+T then `p` filters project history.
+  in the CLI and JSON. Ctrl+T then `p` filters project history. The picker
+  also marks a locally open session when another terminal owns its writer.
 - [Live measurements](eval/results/astra-0.8.6-synthetic.csv) include two
   isolated tool loops with independent checks. Large long-running projects
   and other providers need separate measurements.

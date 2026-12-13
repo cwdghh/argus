@@ -137,6 +137,10 @@ export function insertText(tui, text) {
       offset += key.length;
       if (tui.tabs.selected == null && key === "\x14") tui.tabs.picker();
       else tui.tabs.key(key);
+      if (tui.tabs.menu?.waiting && (key === "\r" || key === "\n")) {
+        keepDraft(tui.tabs.active, text.slice(offset));
+        break;
+      }
       if (tui.tabs.selected == null) {
         if (!tui.tabs.active.transition && text[offset] === "\x14") continue;
         keepDraft(tui.tabs.active, text.slice(offset));

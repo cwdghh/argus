@@ -157,6 +157,11 @@ export class TerminalTabs {
       void this.active.runCommand("/open");
     } else if (key === "\r" || key === "\n" || key === "enter") {
       if (menu.openTab) return this.focus(menu.openTab);
+      if (!menu.pending && menu.otherWriter(menu.current)) {
+        menu.waiting = menu.current;
+        menu.nextRefresh = 0;
+        return;
+      }
       const source = this.active;
       this.menu = null;
       return source.changeSession(async () => {
@@ -169,7 +174,12 @@ export class TerminalTabs {
           if (this.catalog.activitySnapshot) {
             const activity = await this.catalog.activitySnapshot();
             const state = await activity(row.sessionName);
-            if (state !== "saved") throw new Error(row.sessionName + " is " + state + " in another terminal. Wait or open a new tab.");
+            if (state !== "saved") {
+              row.state = state;
+              menu.waiting = row;
+              this.menu = menu;
+              return;
+            }
           }
           await this.open(source, row.sessionName, "", false, row);
         } catch (error) {

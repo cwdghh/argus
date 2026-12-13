@@ -860,12 +860,43 @@ test("picker refreshes another writer without moving the cursor and rechecks bef
   try {
     await tabs.key("enter");
     assert.equal(tabs.active, first);
-    assert.match(first.tabError, /running in another terminal/);
+    assert.equal(tabs.menu.current, row);
+    assert.match(screen(), /Another terminal is writing/);
+    first.onData(Buffer.from("\rn暂存\r"));
+    assert.equal(tabs.active, first);
+    assert.equal(first.editor.history.at(-1), "n暂存");
+    assert.equal(tabs.items.length, 1);
   } finally {
     await finish("second");
   }
-  tabs.picker(true);
-  await tabs.menu.ready;
+  await tabs.menu.refreshActivity(17000);
+  assert.equal(tabs.menu.current, row);
+  assert.doesNotMatch(screen(), /Another terminal is writing/);
   await tabs.key("enter");
   assert.equal(tabs.active.sessionName, "另一个终端");
+});
+
+test("the open tab list shows a live external writer alongside a local draft", async (t) => {
+  const { a } = await fixture(t);
+  const session = new Session("共享", {}).restoreMetadata(null);
+  await session.setCwd(a);
+  const tabs = await createTerminalTabs({ model: "offline" }, { sessionName: "共享", cwd: a });
+  const local = tabs.active;
+  local.editor.insert("待确认");
+  await session.beginRun({ runId: "remote", cwd: a, prompt: "secret", model: "test" });
+  try {
+    tabs.picker();
+    await tabs.menu.ready;
+    const screen = () => tabs.frame(64, 12).rows.map(stripAnsi).join("\n");
+    assert.match(screen(), /running · draft/);
+    assert.doesNotMatch(screen(), /待确认|secret/);
+    await session.endRun("remote", { messages: [], blocks: [] });
+    await tabs.menu.refreshActivity(4000);
+    assert.doesNotMatch(screen(), /running/);
+    assert.match(screen(), /draft/);
+    tabs.key("enter");
+    assert.equal(local.editor.buffer, "待确认");
+  } finally {
+    if (session.activeRun) await session.leaveRunUnfinished();
+  }
 });

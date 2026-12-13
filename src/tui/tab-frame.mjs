@@ -51,12 +51,13 @@ export function sessionLabel(name, width, peers = []) {
   return offset ? truncateEnd("…" + name.slice(offset), width) : short;
 }
 
-function tabRow(tab, width, index, active, selected, peers) {
-  const phase = tabStatus(tab);
+function tabRow(tab, width, index, active, selected, peers, writer) {
+  const phase = writer ?? tabStatus(tab);
   const prefix = (selected ? "▸ " : "  ") + (tab.saved ? "   " : (index + 1) + (active ? "● " : "  "));
   const time = width >= 64 && tab.activityStartedAt != null
     ? " " + formatDuration(Math.floor((tab.now() - tab.activityStartedAt) / 1000) * 1000) : "";
-  const state = (tab.config?.readOnlyRoot ? "ro · " : "") + phase + time;
+  const draft = writer && tab.editor?.buffer && width >= 32 ? " · draft" : "";
+  const state = (tab.config?.readOnlyRoot ? "ro · " : "") + phase + draft + time;
   const available = width - dispWidth(prefix + state) - 1;
   const showPath = available >= 24;
   const nameWidth = showPath ? Math.min(29, Math.floor(available * 0.48)) : Math.max(0, available);
@@ -96,20 +97,20 @@ export function tabFrame({ menu, active, selected }, width, height) {
   if (detailRows) {
     if (detailRows === 2) rows[height - 4] = label(detail[0], theme.text);
     const name = truncateMiddle(detail.slice(detailRows - 1).join(""), width);
-    const suffix = !current.saved ? current.config.model :
-      tabStatus(current) === "saved" ? "Enter to reopen" : "Another writer";
+    const suffix = menu.otherWriter(current) ? "Another terminal" : current.saved ? "Enter to reopen" : current.config.model;
     const extra = roomy && dispWidth(name + suffix) + 5 <= width ? "  ·  " + suffix : "";
     rows[height - 3] = label(name + extra, theme.text);
   }
   const visible = items.slice(first, first + count);
   if (height > 1) visible.forEach((item, i) => {
-    rows[top + i] = tabRow(item, width, first + i, item === active, first + i === selected, visible);
+    rows[top + i] = tabRow(item, width, first + i, item === active, first + i === selected, visible, menu.otherWriter(item));
   });
   if (height > 3) rows[height - 2] = label(truncateMiddle(current.cwd || "Saved project", width), theme.dim);
   const filter = active.config?.readOnlyRoot ? "" : menu.root ? "p all" : "p project";
   const keys = width >= 66 ? ["↑↓ Enter", filter, "s saved", "a alerts", "n new", "Esc back"].filter(Boolean).join("   ")
     : width >= 40 ? ["↑↓ Enter", filter, "s", "a", "n", "Esc"].filter(Boolean).join(" · ")
     : width >= 24 ? "↑↓ Enter  " + (filter ? "p " : "") + "s a n Esc" : "↑↓ Enter · Esc";
-  if (height > 2) rows[height - 1] = label(keys, theme.accent);
+  const waiting = width >= 48 ? "Another terminal is writing · Wait or Esc back" : "In use · Esc back";
+  if (height > 2) rows[height - 1] = menu.waiting ? label(waiting, theme.warning) : label(keys, theme.accent);
   return { rows, editorHeight: 1, inputRow: Math.min(height - 1, top + selected - first), inputCol: 0 };
 }

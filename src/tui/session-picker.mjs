@@ -4,6 +4,8 @@ export class SessionPicker {
     this.tabs = tabs;
     this.rows = [...tabs.items];
     this.openCount = this.rows.length;
+    this.writers = new Map();
+    this.nextRefresh = 0;
     this.index = (this.rows.indexOf(tabs.active) + 1) % this.openCount;
     this.root = tabs.active.config.readOnlyRoot ?? (projectOnly ? tabs.active.cwd : null);
     this.pending = !!tabs.catalog;
@@ -16,7 +18,8 @@ export class SessionPicker {
       const entries = await this.tabs.catalog.list(this.root);
       const open = new Set(this.rows.map((tab) => tab.sessionName));
       for (const { name, cwd, mtime, state } of entries) {
-        if (!open.has(name)) this.rows.push({ sessionName: name, saved: true, cwd, mtime, state });
+        if (open.has(name)) this.writers.set(name, state);
+        else this.rows.push({ sessionName: name, saved: true, cwd, mtime, state });
       }
     } catch {
       this.error = "History unavailable";
@@ -34,16 +37,18 @@ export class SessionPicker {
   // A running task may finish in another terminal while the picker is open.
   // Refresh state only. Never move a user's cursor to a different session.
   async refreshActivity(now) {
-    if (!this.tabs.catalog?.activitySnapshot || this.pending || this.refreshing ||
-        this.rows.length === this.openCount || now < this.nextRefresh) return;
+    if (!this.tabs.catalog?.activitySnapshot || this.pending || this.refreshing || now < this.nextRefresh) return;
     this.nextRefresh = now + 2000;
     this.refreshing = true;
     try {
       const activity = await this.tabs.catalog.activitySnapshot();
-      await Promise.all(this.rows.slice(this.openCount).map(async (row) => {
+      await Promise.all(this.rows.map(async (row) => {
         const state = await activity(row.sessionName);
-        if (state !== row.state && this.tabs.menu === this) {
-          row.state = state;
+        const prior = row.saved ? row.state : this.writers.get(row.sessionName);
+        if (state !== prior && this.tabs.menu === this) {
+          if (row.saved) row.state = state;
+          else this.writers.set(row.sessionName, state);
+          if (this.waiting === row && state === "saved") this.waiting = null;
           this.tabs.active.dirtyRendered = true;
         }
       }));
@@ -52,6 +57,12 @@ export class SessionPicker {
     } finally {
       this.refreshing = false;
     }
+  }
+
+  otherWriter(row) {
+    if (!row.saved && row.mode !== "idle") return null;
+    const state = row.saved ? row.state : this.writers.get(row.sessionName);
+    return state === "running" || state === "busy" ? state : null;
   }
 
   get current() {
@@ -76,6 +87,7 @@ export class SessionPicker {
   }
 
   move(key) {
+    this.waiting = null;
     const count = this.rows.length;
     const page = Math.max(1, this.tabs.active.height - 7);
     if (!["s", "up", "down", "\t", "home", "end", "pageup", "pagedown"].includes(key)) return;

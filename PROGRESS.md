@@ -8,6 +8,11 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.9.1 · Wait in place for another terminal
+
+- The picker shows an external owner beside an open idle tab's draft. Return on an occupied saved row keeps the selection in place, protects batched input and allows retry after completion.
+- `npm run verify` passed 591 tests, checks and offline installation. Verified the package checksum and repeated the two-process terminal check. A fresh independent trial confirmed live updates and draft recovery. It also found that opening the active name directly could mislabel work in progress as crash recovery.
+
 #### 2026-12-13 — ✅ 0.9.0 · Project history and live writers
 
 - Ctrl+T then `p` scopes history to the current folder and descendants. Open tabs remain reachable. Automatic resume skips busy writers and prefers an exact directory match. Session discovery reports running, busy and saved states without publishing lock identities or prompt previews. The picker rechecks ownership on open and polls activity without moving the cursor.
