@@ -77,10 +77,6 @@ export function excludedPrompt(record) {
   return rejectedLocally(record) || record?.reason === "prompt_context_limit";
 }
 
-export function lastContextUsage(blocks) {
-  return lastRequestUsage(blocks.findLast((block) => block.kind === "timing" && !excludedPrompt(block)));
-}
-
 /** For context size use one actual request. Older timing blocks without
  * attempt records only have the legacy display estimate. */
 export function lastRequestUsage(block) {

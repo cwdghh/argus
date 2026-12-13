@@ -244,6 +244,17 @@ test("/model switches the runtime model and persists the override per session", 
   assert.equal(t.blocks.at(-1).kind, "error", "more than one name is a usage error");
 });
 
+test("a failed model save keeps the old model and never reports a successful switch", async () => {
+  const t = new MinimalTui({ model: "current" }, {
+    session: { setModel: async () => { throw new Error("session unavailable"); } },
+  });
+  await t.runCommand("/model different");
+  assert.equal(t.config.model, "current");
+  assert.equal(t.blocks.at(-1).kind, "error");
+  assert.match(t.blocks.at(-1).text, /session unavailable/);
+  assert.equal(t.blocks.some((b) => b.summary?.includes("model switched")), false);
+});
+
 test("/help lists /model as a runtime-switchable command", async () => {
   const t = new MinimalTui({ model: "m" });
   await t.runCommand("/help");

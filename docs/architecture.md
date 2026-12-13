@@ -11,7 +11,9 @@ Paths are relative to the repository root.
 | Path | Purpose |
 |------|---------|
 | `src/main.mjs`, `src/cli.mjs` | Startup and frontend wiring, argument validation and bounded stdin |
-| `src/turn.mjs` | Shared frontend lifecycle, recovery decisions, timing and session publication |
+| `src/core/conversation.mjs` | In-process conversation, resumption, pending instructions and structured results |
+| `src/core/turn.mjs`, `src/core/restore.mjs` | Durable turn publication and replay, including editable drafts |
+| `src/tui/start.mjs` | Interactive launch, project tabs and session commands |
 | `src/agent.mjs` | Turn coordinator (call model → run tools → repeat) |
 | `src/usage-report.mjs` / `src/astra.mjs` | Offline request totals, cache attribution, endpoint eligibility and versioned reference rates |
 | `src/agent/` | `context.mjs` (wire projection), `model-step.mjs` (stream retry), `tool-call.mjs` (dispatch), `tool-result.mjs` (bounds/spill), `turn-state.mjs` (protocol/loop guards), `usage.mjs` (accounting), `evidence.mjs` (task checks) |
@@ -55,24 +57,54 @@ Paths are relative to the repository root.
 | `GAPS.md` | Open design questions |
 | `NEXT_STEPS.md` | Candidate next directions, ranked by impact |
 
-## Turn execution
+## Conversation core
+
+Both CLI modes use the same Node.js interface. The CLI resolves the
+environment, chooses the project and handles process signals. Interactive
+startup loads the terminal modules on demand. The core and its dependencies
+can run without a terminal, a rendering library or a process exit handler.
 
 ```text
-CLI → TUI or headless → runRecordedTurn → runTurn
-                         │
-                         ├─ project bounded prior context with provenance
-                         ├─ build and measure request → model step → HTTP/SSE
-                         ├─ checkpoint → validate → authorize → checkpoint intent
-                         ├─ execute tools sequentially → checkpoint results
-                         └─ apply persisted steering at safe boundaries
+Terminal UI ─┐
+             ├─ Conversation.submit → runRecordedTurn → runTurn → model and tools
+Headless ────┘          │                   │
+                        │                   └─ durable checkpoints and publication
+                        └─ model selection, recovery, queued instructions, review
 ```
 
-`runRecordedTurn` connects the frontends to the agent. It supplies checkpoint
-callbacks, measures tool and turn durations, collects the visible transcript
-and publishes the final turn. Both frontends use the same continuation prompt,
-outcome notices and timing block. Session ownership spans the last metadata
-writes and final publication. On failure the writer releases ownership and
-the saved prefix remains available for inspection.
+Use `openConversation(config, { name, cwd })` from
+`src/core/conversation.mjs` to open a named task. The result contains a
+`conversation` and the restored blocks, editable prompts and warnings.
+Omit the name for an in-memory task. Supply `requireExisting: true` when
+the caller intends only to reopen an existing session.
+
+- Call `conversation.submit(text, { signal, onEvent, authorize })` for one
+  task. Each conversation accepts one active turn. Different conversations
+  can run concurrently. The session writer also detects competing processes.
+- The host owns cancellation and approval UI. Pass an AbortSignal for
+  cancellation and an asynchronous authorization decision for guarded
+  actions. Without a decision callback those actions are blocked.
+- Call `steer(text)` during an active saved turn. A pending instruction is
+  carried into the next prompt by either client. Inspect uncertain effects
+  before calling `resolve("retry")` or `resolve("abandon")`. Use
+  `submit("", { continueRun: true })` to resume.
+- The resolved `report` carries the same outcome, check and usage fields
+  as headless JSON. Internal results also retain raw replay data. Keep
+  config, session objects, tool arguments and provider events within a
+  trusted process. Any future process boundary needs a separate allowlist.
+
+This is an internal interface. [Core tests](../test/core.test.mjs) exercise
+it without an interactive terminal. See [product direction](product-direction.md#current-priority)
+for client scope.
+
+## Turn execution
+
+`runRecordedTurn` installs the persistence callbacks and builds the saved
+transcript independently of client buffers. The TUI uses the same event
+projection for live rendering. Local UI notices cannot become model history
+or saved tool results. Only after publication does the conversation advance
+its replay state. A failure after run start requires reopening the recoverable
+prefix. See [session recovery](sessions.md).
 
 `src/agent.mjs` coordinates the turn. Its supporting modules in `src/agent/`
 own model-step retries, tool dispatch, result bounds/spill files, pure turn
@@ -174,7 +206,7 @@ held input while a paste or escape sequence remains incomplete. Extra input
 is held as a draft or recall entry until the selected tab can show it.
 SIGTERM cancels the group.
 
-`MinimalTui` owns conversation state and wires components together:
+`MinimalTui` owns terminal display state and connects a conversation to these components.
 
 - `tui/input.mjs` decodes raw input and dispatches editor/scrolling actions;
   `keys.mjs` handles terminal escape sequences and `editor.mjs` owns the buffer.

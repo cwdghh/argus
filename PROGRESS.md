@@ -8,6 +8,12 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ CLI-first conversation core and local license selection
+
+- Recorded [D7](docs/product-direction.md#current-priority). Interactive and scripted runs share the [conversation core](docs/architecture.md#conversation-core). Delayed steering survives a switch to headless mode, rejected submissions preserve queued instructions and local display annotations stay out of saved turns. Failed model switches keep the previous model. Partial usage reports show the reconciled request count.
+- Added the unmodified [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt), package metadata, the sponsorship image exclusion and an installed-license comparison. The private package setting and version are unchanged.
+- `npm run verify` passed 526 tests, repository checks and offline installation on Node 24. The archive checksum matched. Blocking renderer imports still allowed the installed core to restore a two-turn task and the CLI to show usage and review. A local scripted provider completed a read-only inspection, edit, `node --test` and current-tree review. An 88-column terminal reopened two Chinese sessions, switched projects and resumed the selected tab. Workspace integrity passed. No paid provider, remote CI, desktop client or public release was part of this check.
+
 #### 2026-12-13 — ✅ Launch from another folder and README sponsorship
 
 - Added a Chinese walkthrough and separate paths for a configured checkout, an npm link and a fixed archive. Kept optional Alipay support at the end of the README. No terminal startup changes.

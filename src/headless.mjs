@@ -12,11 +12,9 @@
  * its history first) and the working directory is persisted there — even when
  * the turn errors, so the error block is preserved.
  */
-import { lastContextUsage, excludedPrompt } from "./agent/usage.mjs";
-import { runRecordedTurn, continuationPrompt, continuationTarget } from "./turn.mjs";
-import { checkProject, loadSession, sessionData } from "./session/index.mjs";
+import { excludedPrompt } from "./agent/usage.mjs";
+import { openConversation, RecoveryError } from "./core/conversation.mjs";
 import { formatDuration, summarize, toolLabel } from "./format.mjs";
-import { turnReview } from "./review.mjs";
 
 export async function runHeadless(config, prompt, options = {}) {
   const controller = new AbortController();
@@ -48,40 +46,15 @@ async function runHeadlessOnce(config, prompt, {
   const writeOut = stdout || ((s) => process.stdout.write(s));
   const writeErr = stderr || ((s) => process.stderr.write(s));
 
-  const loaded = session ? await loadSession(session.name) : null;
-  const { history, turnSizes, contextRevision, cwd: savedCwd, model, blocks, warnings } = sessionData(loaded);
-  const lastUsage = lastContextUsage(blocks);
-  let parentRunId;
-  if (session) {
-    checkProject(cwd, savedCwd);
-    session.restoreMetadata?.(loaded?.meta);
-    if (model && !modelOverride) config = { ...config, model };
-    for (const warning of warnings) writeErr(`warning: ${warning}\n`);
-    const target = continuationTarget(blocks, loaded?.meta?.unfinishedRuns);
-    if (continueRun) {
-      if (!target?.runId) throw new Error("no unfinished run to continue in this session");
-      if (target.uncertainCalls?.length && !target.resolution && !resolution) {
-        throw new Error(`run ${target.runId} has uncertain tool effects; inspect them, then pass --resolve retry or abandon`);
-      }
-      if (resolution) {
-        if (!target.uncertainCalls?.length) throw new Error("--resolve applies only to an uncertain tool attempt");
-        await session.resolveRun(target.runId, resolution);
-      }
-      parentRunId = target.runId;
-      prompt = continuationPrompt(resolution ?? target.resolution, prompt);
-    } else if (target?.uncertainCalls?.length && !target.resolution) {
-      throw new Error(`run ${target.runId} has uncertain tool effects; inspect them before starting another task`);
-    }
-  } else if (continueRun) {
-    throw new Error("continuation requires a named session");
-  }
+  if (continueRun && !session) throw new Error("continuation requires a named session");
+  const { conversation, warnings } = await openConversation(config, { session, cwd, modelOverride });
+  for (const warning of warnings) writeErr(`warning: ${warning}\n`);
 
   let sawText = false;
   let record;
   try {
-    record = await runRecordedTurn(config, history, prompt, {
-      session, signal: termination.signal, cwd: cwd ?? savedCwd ?? process.cwd(),
-      lastUsage, historyTurnSizes: turnSizes, contextRevision, parentRunId, checkCommands, verifyCommands,
+    record = await conversation.submit(prompt, {
+      signal: termination.signal, continueRun, resolution, checkCommands, verifyCommands,
       onEvent(ev) {
         if (ev.type === "user") {
           writeErr(`❯ ${ev.text}\n`);
@@ -105,11 +78,15 @@ async function runHeadlessOnce(config, prompt, {
       },
     });
   } catch (error) {
+    if (error instanceof RecoveryError) {
+      if (conversation.unresolved) error.message += "; inspect effects, then use --continue --resolve retry or abandon";
+      throw error;
+    }
     writeErr(`\nerror: ${error.message}\n`);
     process.exitCode = termination.code ?? 1;
     return;
   }
-  const { result, timing, notices } = record;
+  const { result, timing, notices, report } = record;
   for (const block of notices) {
     writeErr((block.kind === "error" ? "error: " + block.text : block.summary) + "\n");
   }
@@ -117,7 +94,6 @@ async function runHeadlessOnce(config, prompt, {
     writeErr(`Resume with --continue --session ${session.name}` +
       (verifyCommands?.length ? " and repeat --verify for checks you still require" : "") + "\n");
   }
-  const report = turnReview(timing, { session: session?.name, answer: result.finalText });
   if (json) writeOut(JSON.stringify(report) + "\n");
   else if (sawText || result.outcome === "interrupted") writeOut("\n");
   if (report.verification === "unmet") writeErr("required verification unmet; see checks above\n");

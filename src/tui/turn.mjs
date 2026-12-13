@@ -1,8 +1,7 @@
-/** TUI turn lifecycle: agent events, visible timing, and session persistence. */
+/** Terminal activity, editable drafts and presentation of conversation events. */
 import { suffix } from "../graphemes.mjs";
 import { excludedPrompt } from "../agent/usage.mjs";
-import { checksPassed } from "../agent/evidence.mjs";
-import { runRecordedTurn } from "../turn.mjs";
+import { consumeAgentEvent } from "../transcript.mjs";
 import { handleSteeringInput } from "./steering.mjs";
 
 // Agent events whose block projection changes the transcript; only these
@@ -31,7 +30,7 @@ function trackActivity(tui, ev, toolStarted) {
   } else if (ev.type === "text_delta" || ev.type === "tool_result" || ev.type === "compacted" || ev.type === "retrying") {
     if (tui.mode !== "aborting") tui.mode = "working";
   } else if (ev.type === "cwd_change") {
-    tui.cwd = ev.cwd;
+    tui.liveCwd = ev.cwd;
   } else if (ev.type === "usage") {
     tui.turnUsage = ev.usage;
   }
@@ -43,12 +42,7 @@ function trackActivity(tui, ev, toolStarted) {
   tui.dirtyRendered = true;
 }
 
-async function markApplied(tui, item) {
-  await tui.session.settleSteering(item.runId, item.id, "applied");
-  tui.steeringQueue = tui.steeringQueue.filter((queued) => queued.id !== item.id);
-}
-
-export async function submitTurn(tui) {
+export async function submitTurn(tui, { continueRun = false } = {}) {
   if (tui.transition || (tui.tabs && tui.tabs.active !== tui)) return;
   if (tui.mode !== "idle") {
     const draft = tui.editor.buffer.trim();
@@ -62,23 +56,16 @@ export async function submitTurn(tui) {
     return;
   }
   if (tui.pendingConfirm) return; // a confirmation is in flight; Enter submits y/n via insertText
-  let text = tui.editor.buffer.trim();
-  if (!text) return;
+  const text = continueRun ? "" : tui.editor.buffer.trim();
+  if (!text && !continueRun) return;
   if (tui.recoveryRequired && !text.startsWith("/")) {
     tui.pushBlock({ kind: "error", text: `the last run could not be finalized; use /resume ${tui.sessionName ?? "<session>"} to inspect its saved prefix before continuing` });
     return;
   }
-  const uncertain = tui.unfinishedRuns.find((run) => run.uncertainCalls?.length && !run.resolution);
+  const uncertain = tui.conversation.unresolved;
   if (uncertain && !text.startsWith("/")) {
     tui.pushBlock({ kind: "error", text: `run ${uncertain.runId} has uncertain tool effects; inspect them, then use /resolve retry or /resolve abandon` });
     return;
-  }
-  const parentRunId = tui.nextContinuationParent;
-  tui.nextContinuationParent = null;
-  const followUpSteering = text.startsWith("/") ? [] : [...tui.steeringQueue];
-  if (followUpSteering.length) {
-    const queuedText = followUpSteering.map((item) => item.text).join("\n");
-    if (!text.startsWith(queuedText)) text = `${queuedText}\n${text}`;
   }
   const pasteMeta = tui.editor.lastPaste;
   tui.editor.lastPaste = null;
@@ -100,33 +87,27 @@ export async function submitTurn(tui) {
   tui.turnUsage = null;
   tui.dirtyRendered = true;
 
-  if (tui.editor.history[tui.editor.history.length - 1] !== text) tui.editor.history.push(text);
+  if (text && tui.editor.history.at(-1) !== text) tui.editor.history.push(text);
   tui.editor.historyIndex = -1;
   const ac = new AbortController();
   tui.abortController = ac;
   try {
-    const { result, timing } = await runRecordedTurn(tui.config, tui.history, text, {
-      session: tui.session, blocks: tui.blocks, displayPrompt: tui.userPromptText(text, pasteMeta),
-      now: tui.now, startedAt: tui.activityStartedAt, lastUsage: tui.lastTurnUsage,
-      signal: ac.signal, cwd: tui.cwd, parentRunId,
-      historyTurnSizes: tui.historyTurnSizes, contextRevision: tui.contextRevision,
+    const { result, timing, notices, report } = await tui.conversation.submit(text, {
+      continueRun, displayPrompt: tui.userPromptText(text, pasteMeta),
+      now: tui.now, startedAt: tui.activityStartedAt, signal: ac.signal,
       checkCommands: designatedChecks, verifyCommands,
       authorize: (request) => tui.confirm(request),
-      onEvent: (event, toolStarted) => trackActivity(tui, event, toolStarted),
-      onStarted: (runId) => { tui.activeRunId = runId; },
-      followUpIds: followUpSteering.map((item) => item.id),
-      takeSteering: () => tui.steeringQueue.filter((item) => !followUpSteering.includes(item)),
-      markSteeringApplied: (item) => markApplied(tui, item),
+      onEvent: (event, meta) => {
+        if (event.type === "user") tui.blocks.push({ kind: "user", text: meta.displayPrompt });
+        else consumeAgentEvent(tui.blocks, event, meta);
+        trackActivity(tui, event, meta.toolStarted);
+      },
     });
+    tui.blocks.push(...notices, timing);
     if (tui.tabs && tui.tabs.active !== tui) {
-      const required = result.evidence?.checks?.filter((check) => check.required) ?? [];
-      tui.unread = result.outcome === "completed" && required.length && !checksPassed(required)
-        ? "unverified" : result.outcome;
+      tui.unread = report.outcome === "completed" && report.verification === "unmet"
+        ? "unverified" : report.outcome;
     }
-    tui.history.push(...result.messages);
-    if (result.messages.length) tui.historyTurnSizes.push(result.messages.length);
-    if (result.contextRevision) tui.contextRevision = result.contextRevision;
-    tui.cwd = result.cwd;
     tui.lastTurnDurationMs = timing.durationMs;
     if (excludedPrompt(timing)) {
       tui.checkCommands.unshift(...designatedChecks);
@@ -134,10 +115,6 @@ export async function submitTurn(tui) {
       tui.pushBlock({ kind: "result", ok: false, summary: "Press ↑ to edit the rejected prompt." });
       return;
     }
-    tui.steeringQueue = tui.steeringQueue.filter((item) => !followUpSteering.includes(item));
-    const parent = tui.unfinishedRuns.find((run) => run.runId === parentRunId);
-    if (parent) parent.resolution = "continued";
-    tui.lastTurnUsage = timing.usage;
     if (tui.session && ["limited", "interrupted"].includes(result.outcome)) {
       tui.pushBlock({ kind: "assistant", text: verifyCommands.length
         ? "Use /verify again for required checks, then /continue to resume."
@@ -147,8 +124,7 @@ export async function submitTurn(tui) {
     if (tui.tabs && tui.tabs.active !== tui) tui.unread = "failed";
     const stale = error.code === "STALE_SESSION";
     if (stale) tui.unsent = { text, checks: designatedChecks, verify: verifyCommands };
-    if (tui.activeRunId || stale) tui.recoveryRequired = true;
-    else {
+    if (!tui.recoveryRequired) {
       tui.checkCommands.unshift(...designatedChecks);
       tui.verifyCommands.unshift(...verifyCommands);
     }
@@ -160,8 +136,8 @@ export async function submitTurn(tui) {
   } finally {
     tui._renderStamp++;
     tui.turnUsage = null;
+    tui.liveCwd = null;
     tui.abortController = null;
-    tui.activeRunId = null;
     tui.aborting = false;
     tui.activeTool = null;
     tui.activeToolStartedAt = null;

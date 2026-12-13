@@ -1,5 +1,4 @@
 /** One owner for /steer in both idle and active TUI modes. */
-import { randomUUID } from "node:crypto";
 
 function clearActiveDraft(tui, active) {
   if (!active) return;
@@ -25,8 +24,7 @@ export async function handleSteeringInput(tui, rawText, active) {
       return;
     }
     try {
-      await tui.session.settleSteering(item.runId, item.id, "cancelled");
-      tui.steeringQueue = tui.steeringQueue.filter((queued) => queued.id !== item.id);
+      await tui.conversation.cancelSteering(item.id);
       clearActiveDraft(tui, active);
       tui.pushBlock({ kind: "result", ok: true, summary: `steering cancelled (${item.id.slice(0, 8)})` });
     } catch (error) {
@@ -39,17 +37,10 @@ export async function handleSteeringInput(tui, rawText, active) {
     tui.pushBlock({ kind: "error", text: "use /steer <text> while Argus is working" });
     return;
   }
-  if (!instruction || instruction.length > 4_096 || tui.steeringQueue.length >= 8 ||
-      !tui.activeRunId || !tui.session?.queueSteering) {
-    tui.pushBlock({ kind: "error", text: "steering needs an active saved run, 1–4096 characters, and fewer than 8 queued instructions" });
-    return;
-  }
-  const item = { id: randomUUID(), runId: tui.activeRunId, text: instruction };
   try {
-    await tui.session.queueSteering(item.runId, item.id, item.text);
-    tui.steeringQueue.push(item);
+    const id = await tui.conversation.steer(instruction);
     clearActiveDraft(tui, active);
-    tui.pushBlock({ kind: "result", ok: true, summary: `steering queued (${item.id.slice(0, 8)})` });
+    tui.pushBlock({ kind: "result", ok: true, summary: `steering queued (${id.slice(0, 8)})` });
     if (tui.pendingConfirm) tui.resolveConfirm(false);
   } catch (error) {
     tui.pushBlock({ kind: "error", text: `could not save steering: ${error.message}` });

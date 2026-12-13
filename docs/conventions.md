@@ -17,6 +17,10 @@ workflow and documentation ownership.
 - Keep dependencies flowing toward lower-level capabilities. No circular imports.
   The agent coordinator may use the model transport and tools; it must not import
   the TUI, headless frontend, or session persistence.
+- Changes to the [conversation core](architecture.md#conversation-core) must
+  work without a terminal. The repository checker follows imports through
+  its dependencies. Keep process streams, signal handlers, exit status and
+  rendering in the client. Test state transitions with a scripted provider.
 - Import the session package through `src/session/index.mjs` from outside that
   package. Internal helpers are imported directly from their owning modules;
   do not retain obsolete re-exports merely to avoid updating callers.

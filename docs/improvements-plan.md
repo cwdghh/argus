@@ -2,7 +2,7 @@
 
 This index separates implemented contracts from further qualification.
 Actual verification is in [PROGRESS.md](../PROGRESS.md). Read
-[product direction](product-direction.md) for selected D1–D6 decisions and
+[product direction](product-direction.md) for current decisions and
 [conventions](conventions.md) for engineering rules. [NEXT_STEPS.md](../NEXT_STEPS.md)
 owns ordering; [GAPS.md](../GAPS.md) owns current limitations. This index owns stable
 work IDs, dependencies, and session boundaries; linked designs own their details.

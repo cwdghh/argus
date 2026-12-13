@@ -144,7 +144,9 @@ run records and are not safe downgrade writers.
 
 Queued steering is acknowledged only after its record is synced. A steering
 checkpoint also marks it applied if a later applied-state record was lost in a
-crash. Pending instructions are restored on restart. A linked continuation is a
+crash. Pending instructions are restored on restart.
+The next submission in either CLI mode consumes them once. A prompt
+rejected before a usable first request leaves them pending. A linked continuation is a
 new run with `parentRunId`; it does not change the earlier run's outcome.
 
 ## Private artifacts and lifecycle

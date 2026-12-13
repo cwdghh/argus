@@ -9,6 +9,7 @@
  * the TUI and headless can never drift apart on tool calls, results,
  * approvals, retries, or compaction.
  */
+import { checksPassed, summarizeEvidence } from "./agent/evidence.mjs";
 import { formatDuration, previewResult, summarize, toolLabel } from "./format.mjs";
 
 /**
@@ -91,4 +92,26 @@ export function consumeAgentEvent(blocks, ev, { durationMs } = {}) {
     }
   }
   return blocks;
+}
+
+export function outcomeBlocks(result) {
+  const blocks = [];
+  const { outcome, message, evidence } = result;
+  if (outcome !== "completed") {
+    const detail = message ?? (outcome === "truncated" ? "model output reached its limit" : outcome);
+    if (outcome === "failed") blocks.push({ kind: "error", text: detail });
+    else blocks.push({ kind: "result", ok: false,
+      summary: outcome === "interrupted" ? "⏹ interrupted" : `${outcome}: ${detail}` });
+  }
+  const checks = summarizeEvidence(evidence);
+  if (checks) blocks.push({ kind: "result", ok: checksPassed(evidence.checks), summary: "checks: " + checks });
+  return blocks;
+}
+
+export function timingBlock(result, model, durationMs) {
+  const { runId, outcome, reason, partial, usage, requestUsage, toolAttempts, evidence } = result;
+  return {
+    kind: "timing", summary: `${outcome} in ${formatDuration(durationMs)}`,
+    runId, outcome, reason, partial, model, durationMs, usage, requestUsage, toolAttempts, evidence,
+  };
 }

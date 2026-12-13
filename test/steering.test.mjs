@@ -162,7 +162,7 @@ test("a steering save failure is reported and never acknowledged", async () => {
     session: { queueSteering: async () => { throw new Error("simulated steering write failure"); } },
   });
   tui.mode = "working";
-  tui.activeRunId = "run-1";
+  tui.conversation.activeRunId = "run-1";
   tui.editor.buffer = "/steer Keep the existing file";
   await tui.submit();
   assert.ok(tui.blocks.some((block) => /could not save steering: simulated steering write failure/.test(block.text ?? "")));

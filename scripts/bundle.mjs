@@ -12,6 +12,8 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
 const lock = JSON.parse(await readFile(join(root, "package-lock.json"), "utf8"));
+assert.equal(pkg.license, "Apache-2.0");
+assert.equal(lock.packages[""].license, pkg.license);
 assert.equal(lock.version, pkg.version);
 assert.equal(lock.packages[""].version, pkg.version);
 const scratch = await mkdtemp(join(tmpdir(), "argus-install-"));
@@ -34,6 +36,8 @@ try {
   assert.equal(allowed.size, 0, "missing package files: " + [...allowed]);
   const file = join(scratch, artifact.filename);
   npm("install", "--prefix", scratch, "--no-package-lock", file);
+  const installed = join(scratch, "node_modules", pkg.name);
+  assert.deepEqual(await readFile(join(installed, "LICENSE")), await readFile(join(root, "LICENSE")));
   const bin = join(scratch, "node_modules", ".bin", "argus");
   assert.equal(run(bin, ["--version"]), pkg.version);
   assert.match(run(bin, ["--help"]), /--session/);

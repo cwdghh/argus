@@ -157,6 +157,11 @@ to keep a preference between launches.
 
 ## Headless
 
+A named session carries pending `/steer` corrections into its next prompt,
+including when switching from the terminal UI to headless mode. Use
+`/steer list` and `/steer cancel <id>` before switching if a queued
+instruction no longer applies.
+
 A prompt runs one turn. Assistant text goes to stdout and diagnostics to
 stderr. Use `--json` for one result and npm's silent flag to omit its banner.
 Startup and persistence failures can leave stdout empty.
@@ -194,7 +199,8 @@ satisfy a requirement. Later edits invalidate earlier checks.
 The footer's arrows show the latest reported request input and output.
 `/status` separates that context from the sum of all reported requests.
 Cache reads (`≡`) and writes (`✚`) are input details. Reasoning tokens (`✶`) are included in
-output. A partial count means the provider reports could not be reconciled.
+output. For partial usage, the report shows how many recorded requests have
+reconciled counts. Missing turns and damaged logs are flagged separately.
 
 Use `argus --usage --session invoice` or add `--turn 2 --json` for a local
 breakdown without prompts, commands or answers. `/usage 2` and `--turn 2`
@@ -366,6 +372,13 @@ and disposable state. Start with [AGENTS.md](AGENTS.md), the
 Argus grew from studying [pi](https://github.com/earendil-works/pi) as a
 conceptual reference. Its own [tool contract](docs/tool-surface.md) keeps
 the model interface to `read`, `write`, `edit` and `bash`.
+
+## License
+
+The Argus source code and documentation are licensed under the
+[Apache License 2.0](LICENSE). The personal Alipay image
+(`docs/assets/alipay-qr.jpg`) is excluded. If you fork Argus, remove the
+sponsorship section and image or replace them with your own.
 
 ## Support Argus
 

@@ -65,6 +65,24 @@ function visit(file, stack = []) {
 }
 for (const file of graph.keys()) visit(file);
 
+// Walk the full dependency closure. A presentation helper imported indirectly
+// through a session or formatting module is still a frontend dependency.
+const core = new Set();
+function checkCore(file) {
+  if (core.has(file)) return;
+  core.add(file);
+  if (/^src\/(?:main|cli|headless|doctor|theme|tui)(?:[/.])/.test(file)) {
+    problems.push(`${file}: the conversation core must not load a frontend`);
+    return;
+  }
+  const source = sources.get(file) ?? "";
+  if (/\bprocess\.(?:std(?:in|out|err)|exitCode|exit|chdir|on|once)\b|\bconsole\.(?:log|error|warn)\s*\(/.test(source)) {
+    problems.push(`${file}: process I/O and signal handlers belong to the CLI`);
+  }
+  for (const dependency of graph.get(file) ?? []) checkCore(dependency);
+}
+for (const file of graph.keys()) if (file.startsWith("src/core/")) checkCore(file);
+
 const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
 for (const key of ["dependencies", "devDependencies", "optionalDependencies"]) {
   if (Object.keys(pkg[key] ?? {}).length) problems.push(`package.json: ${key} must stay empty`);

@@ -18,7 +18,6 @@ import { contextUsage } from "./frames.mjs";
 import { handleSteeringInput } from "./steering.mjs";
 import { formatReportedTokens } from "../review.mjs";
 import { reviewCommands } from "./review.mjs";
-import { continuationPrompt, continuationTarget } from "../turn.mjs";
 import { tabCommands } from "./tabs.mjs";
 import { setTheme } from "../theme.mjs";
 
@@ -134,15 +133,9 @@ export const COMMANDS = [
         tui.pushBlock({ kind: "error", text: "usage: /resolve <retry|abandon>" });
         return;
       }
-      const pending = [...tui.unfinishedRuns].reverse().find((run) => run.uncertainCalls?.length && !run.resolution);
-      if (!pending || !tui.session?.resolveRun) {
-        tui.pushBlock({ kind: "error", text: "no unresolved tool attempt in this session" });
-        return;
-      }
       await tui.withLocalTask(async () => {
-        await tui.session.resolveRun(pending.runId, args[0]);
-        pending.resolution = args[0];
-        tui.pushBlock({ kind: "result", ok: true, summary: `recorded ${args[0]} for run ${pending.runId}; use /continue to proceed` });
+        const runId = await tui.conversation.resolve(args[0]);
+        tui.pushBlock({ kind: "result", ok: true, summary: `recorded ${args[0]} for run ${runId}; use /continue to proceed` });
       });
     },
   },
@@ -164,7 +157,7 @@ export const COMMANDS = [
         tui.pushBlock({ kind: "error", text: "/continue does not take arguments" });
         return;
       }
-      const target = continuationTarget(tui.blocks, tui.unfinishedRuns);
+      const target = tui.conversation.continuation;
       if (!target?.runId) {
         tui.pushBlock({ kind: "error", text: "no unfinished run to continue" });
         return;
@@ -173,10 +166,7 @@ export const COMMANDS = [
         tui.pushBlock({ kind: "error", text: `run ${target.runId} has uncertain tool effects; inspect them, then use /resolve retry or /resolve abandon` });
         return;
       }
-      tui.nextContinuationParent = target.runId;
-      tui.editor.buffer = continuationPrompt(target.resolution);
-      tui.editor.cursor = tui.editor.buffer.length;
-      await tui.submit();
+      await tui.submit({ continueRun: true });
     },
   },
   {
@@ -224,13 +214,10 @@ export const COMMANDS = [
         } else if (model === tui.config.model) {
           tui.pushBlock({ kind: "result", ok: true, summary: `model is already ${model}` });
         } else {
-          tui.config.model = model;
-          if (tui.session) {
-            await tui.session.setModel(model).catch((err) => {
-              tui.pushBlock({ kind: "error", text: `could not save the model to this session: ${err.message}` });
-            });
-          }
-          tui.pushBlock({ kind: "result", ok: true, summary: `model switched to ${model}` });
+          await tui.withLocalTask(async () => {
+            await tui.conversation.setModel(model);
+            tui.pushBlock({ kind: "result", ok: true, summary: `model switched to ${model}` });
+          });
         }
       }
     },

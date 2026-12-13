@@ -4,7 +4,8 @@ import { MinimalTui } from "../src/tui.mjs";
 import { detectedTheme, setTheme, themePreference } from "../src/theme.mjs";
 import { summarizeEvidence, verificationPrompt } from "../src/agent/evidence.mjs";
 import { buildFrame } from "../src/tui/layout.mjs";
-import { interactiveSessionData, layoutTranscript } from "../src/tui/transcript.mjs";
+import { restoreConversation } from "../src/core/restore.mjs";
+import { layoutTranscript } from "../src/tui/transcript.mjs";
 import { dispWidth, stripAnsi } from "../src/tui/renderers.mjs";
 import { markdownLines } from "../src/tui/markdown.mjs";
 
@@ -180,13 +181,13 @@ test("recall removes only a generated verification note and preserves exact repl
   const blocks = [{ kind: "user", text: content }, { kind: "timing", evidence: { checks } }];
   const data = { turns: [{ messages, blocks }] };
   const initial = structuredClone(data);
-  const session = interactiveSessionData(data);
+  const session = restoreConversation(data);
   assert.deepEqual(session.prompts, ["修复折扣", "redirect"]);
   assert.equal(session.blocks[0].text, "修复折扣");
   assert.equal(session.history[0].content, content);
   assert.deepEqual(data, initial);
   checks[0].command = "npm run check";
-  assert.equal(interactiveSessionData(data).prompts[0], content);
+  assert.equal(restoreConversation(data).prompts[0], content);
 });
 
 test("soft wraps support vertical movement, hard breaks and resize without changing text", () => {

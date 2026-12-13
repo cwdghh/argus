@@ -1,9 +1,11 @@
 {
   "name": "argus-minimal-agent",
   "version": "0.5.6",
+  "license": "Apache-2.0",
   "private": true,
   "files": [
     "src/**/*.mjs",
+    "LICENSE",
     ".env.example",
     "docs/architecture.md",
     "docs/sessions.md",

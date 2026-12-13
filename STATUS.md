@@ -4,6 +4,7 @@ Updated 2026-12-13
 
 ## Current objective
 
+Follow the [current CLI priority](docs/product-direction.md#current-priority).
 Keep a terminal coding task easy to inspect, interrupt, continue and verify.
 The [product decisions](docs/product-direction.md) and [tool contract](docs/tool-surface.md)
 define the scope. This checkout runs directly on Node. The source repository
@@ -11,9 +12,11 @@ is public. The npm package remains private.
 
 ## Working state
 
-- [Interactive and scripted use](README.md#interactive-use) share a single
-  execution and session publication path. A failed save leaves the synced
-  prefix available for recovery.
+- The [conversation core](docs/architecture.md#conversation-core) now owns
+  recovery, steering, model selection and publication for both CLI modes.
+  The [license](README.md#license) is included in the private install archive.
+- [Interactive and scripted use](README.md#interactive-use) preserve a synced
+  recovery prefix if a turn fails to save.
 - The [context budget](README.md#context-budget) is shared by live and
   resumed sessions. Rejected first prompts can be edited without losing
   pending steering or earlier continuation decisions. A malformed explicit

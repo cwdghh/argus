@@ -51,6 +51,7 @@ test("missing, unsupported and inconsistent reports never imply free usage", () 
   assert.equal(report.totals.complete, false);
   assert.equal(report.cacheReadPercent, null);
   assert.match(formatUsage(report), /partial/);
+  assert.match(formatUsage(report), /Reconciled usage · 2\/3 requests/);
   assert.equal(usageSummary([turn(ok)], { damaged: true }).cost.complete, false);
 });
 

@@ -295,7 +295,7 @@ test("headless: later request failure preserves completed tools and cwd", async 
 });
 
 test("provider context refusal remains auditable without contaminating the next request", async (t) => {
-  const { interactiveSessionData } = await import("../src/tui/transcript.mjs");
+  const { restoreConversation } = await import("../src/core/restore.mjs");
   const { readUsage, readTrail } = await import("../src/history.mjs");
   const bodies = [];
   const srv = await createMockServer((i, body) => {
@@ -312,7 +312,7 @@ test("provider context refusal remains auditable without contaminating the next 
   const refusal = await runHeadless(config, rejected, opts);
   assert.equal(refusal.reason, "prompt_context_limit");
   assert.equal(srv.calls(), 2);
-  const replay = interactiveSessionData(await loadSession(session.name));
+  const replay = restoreConversation(await loadSession(session.name));
   assert.equal(replay.prompts.at(-1), rejected);
   assert.equal(replay.history.length, 2);
   await runHeadless(config, "z", opts);

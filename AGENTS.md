@@ -6,6 +6,8 @@ for setup and [STATUS](STATUS.md) when resuming work.
 
 ## Project constraints
 
+- Follow the [current product priority](docs/product-direction.md#current-priority)
+  when choosing between CLI work and another frontend.
 - Keep the terminal agent easy to read, with clear boundaries and descriptive
   names. Prefer another focused module when squeezing code together would hurt clarity.
 - Keep the runtime dependency-free and the default tools limited to `read`,

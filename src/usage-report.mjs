@@ -97,6 +97,7 @@ export function formatUsage(report) {
   const { number, turns, requests, totals, cacheReadPercent, cost } = report;
   const scope = number != null ? "Turn #" + number : turns + (turns === 1 ? " turn" : " turns");
   const lines = [scope + " · " + requests + (requests === 1 ? " request" : " requests")];
+  if (requests && !totals.complete) lines.push("Reconciled usage · " + report.reconciled + "/" + requests + " requests");
   if (report.unsent) lines.push("Local stops before sending · " + report.unsent);
   if (report.unknownTurns) lines.push("Turns without a ledger · " + report.unknownTurns);
   if (report.damaged) lines.push("Incomplete session log");

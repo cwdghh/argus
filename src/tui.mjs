@@ -33,7 +33,7 @@
  *   /help             show local commands
  *   @ / slash        live suggestions; Up/Down + Tab to pick, Esc to dismiss
  */
-import { lastContextUsage } from "./agent/usage.mjs";
+import { Conversation } from "./core/conversation.mjs";
 import { appendBlock } from "./transcript.mjs";
 import { themeRevision, detectedTheme, themePreference } from "./theme.mjs";
 import { Editor } from "./tui/editor.mjs";
@@ -53,8 +53,26 @@ function userPrompts(history) {
 }
 
 export class MinimalTui {
+  get config() { return this.conversation.config; }
+  get session() { return this.conversation.session; }
+  get activeRunId() { return this.conversation.activeRunId; }
+  get recoveryRequired() { return this.conversation.recoveryRequired; }
+  set recoveryRequired(value) { this.conversation.recoveryRequired = value; }
+  get cwd() { return this.liveCwd ?? this.conversation.cwd; }
+  set cwd(value) { this.conversation.cwd = value; }
+  get history() { return this.conversation.history; }
+  set history(value) { this.conversation.history = value; }
+  get lastTurnUsage() { return this.conversation.lastUsage; }
+  set lastTurnUsage(value) { this.conversation.lastUsage = value; }
+  get unfinishedRuns() { return this.conversation.unfinishedRuns; }
+  get steeringQueue() { return this.conversation.pendingSteering; }
+
   constructor(config, opts = {}) {
-    this.config = config;
+    this.conversation = opts.conversation ?? new Conversation(config, {
+      cwd: opts.initialCwd, session: opts.session, blocks: opts.initialBlocks, history: opts.initialHistory,
+      turnSizes: opts.initialHistoryTurnSizes, contextRevision: opts.initialContextRevision,
+      unfinishedRuns: opts.unfinishedRuns, pendingSteering: opts.pendingSteering,
+    });
     this.themeMode = themePreference(process.env);
     this.background = detectedTheme(null, process.env.COLORFGBG);
     this.fullView = process.env.ARGUS_VIEW === "full";
@@ -63,18 +81,9 @@ export class MinimalTui {
     if (this.blocks.length > 0) {
       this.blocks.unshift({ kind: "result", ok: true, summary: `resumed session${opts.sessionName ? ` ${opts.sessionName}` : ""}` });
     }
-    this.history = opts.initialHistory ?? [];
-    this.historyTurnSizes = opts.initialHistoryTurnSizes ?? [];
-    this.contextRevision = opts.initialContextRevision ?? null;
-    this.unfinishedRuns = opts.unfinishedRuns ?? [];
-    this.recoveryRequired = false;
-    this.nextContinuationParent = null;
-    this.steeringQueue = opts.pendingSteering ?? [];
-    this.activeRunId = null;
     this.checkCommands = [];
     this.verifyCommands = [];
     this.sessionName = opts.sessionName ?? null;
-    this.session = opts.session ?? null;
     this.newSession = opts.newSession ?? null;
     this.listSessions = opts.listSessions ?? null;
     this.deletionStamp = opts.deletionStamp;
@@ -85,7 +94,6 @@ export class MinimalTui {
     // any session change via refreshSessionNames().
     this.sessionNames = opts.sessionNames ?? [];
     this.listSessionNames = opts.listSessionNames ?? (async () => []);
-    this.cwd = opts.initialCwd ?? process.cwd();
     // The multiline prompt editor is a separate pure widget (src/tui/editor.mjs)
     // and is the single owner of all input state: buffer, caret, recall
     // history, and the history walk index. The TUI reads and writes
@@ -121,7 +129,6 @@ export class MinimalTui {
     this.now = opts.now ?? Date.now;
     this.activityStartedAt = null;
     this.lastTurnDurationMs = [...this.blocks].reverse().find((block) => block.kind === "timing")?.durationMs ?? null;
-    this.lastTurnUsage = lastContextUsage(this.blocks);
     this.lastClockTick = -1;
     // The tool currently running (undefined when none), for the footer's
     // active-tool line — separate from the turn-level spinner timer.
@@ -247,7 +254,7 @@ export class MinimalTui {
     this.dirtyRendered = true;
   }
 
-  submit() { return submitTurn(this); }
+  submit(options) { return submitTurn(this, options); }
 
   async runCommand(text) {
     this.editor.historyIndex = -1;
@@ -306,24 +313,16 @@ export class MinimalTui {
     const retry = reloading ? this.unsent : null;
     this.unsent = null;
     this.sessionName = next.sessionName;
-    this.session = next.session;
-    this.cwd = next.cwd ?? process.cwd();
-    this.config = { ...this.config, model: next.model ?? this.defaultModel };
-    this.history = next.history ?? [];
-    this.historyTurnSizes = next.turnSizes ?? [];
-    this.contextRevision = next.contextRevision ?? null;
-    this.unfinishedRuns = next.unfinishedRuns ?? [];
-    this.recoveryRequired = false;
-    this.nextContinuationParent = null;
-    this.steeringQueue = next.pendingSteering ?? [];
-    this.activeRunId = null;
+    this.conversation = next.conversation ?? new Conversation(
+      { ...this.config, model: next.model ?? this.defaultModel }, next
+    );
+    this.liveCwd = null;
     this.checkCommands = reloading ? [...new Set([...(retry?.checks ?? []), ...this.checkCommands])] : [];
     this.verifyCommands = reloading ? [...new Set([...(retry?.verify ?? []), ...this.verifyCommands])] : [];
     this.blocks = [...(next.blocks ?? []), { kind: "result", ok: true, summary }];
     this._renderStamp++;
     this.turnUsage = null;
     this.lastTurnDurationMs = [...(next.blocks ?? [])].reverse().find((block) => block.kind === "timing")?.durationMs ?? null;
-    this.lastTurnUsage = lastContextUsage(this.blocks);
     this.editor.history = next.prompts ?? userPrompts(this.history);
     if (retry) this.editor.history.push(retry.text);
     this.editor.historyIndex = -1;

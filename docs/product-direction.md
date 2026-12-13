@@ -1,12 +1,25 @@
 # Product direction and decision ledger
 
-Status: **D1–D3 selected on 2026-09-24; D4–D6 selected on 2026-09-26**. The owner delegated
-the first three choices with a requirement that Argus stay minimal and easy to
+D1–D3 date to 2026-09-24, D4–D6 to 2026-09-26 and D7 to 2026-12-13.
+The owner delegated the first three choices with a requirement that Argus stay minimal and easy to
 use, and that tool clarity be addressed first. This document owns product
 identity and decision status. It does not authorize every proposed feature or
 change the constraints in [AGENTS.md](../AGENTS.md). Implemented limitations
 belong in [GAPS.md](../GAPS.md); implementation briefs are indexed in
 [improvements-plan.md](improvements-plan.md).
+
+## Current priority
+
+**D7 · Finish the CLI first.** The owner's daily workflow includes running
+several conversations across local projects. Prioritize reliable project
+switching, Chinese input and display, interruption and recovery, verifiable
+edits, and understandable costs in both interactive and scripted use.
+
+Defer desktop prototyping and packaging until the CLI optimization work is
+complete and the owner revisits that decision. Design for reuse through
+the [conversation core](architecture.md#conversation-core). Expand this
+boundary as the two CLI clients need it. Keep desktop frameworks, servers
+and speculative public APIs out of the runtime.
 
 ## Chosen identity
 
@@ -14,7 +27,7 @@ Argus should be a small terminal coding partner whose work a human can steer,
 recover, and verify. Its understandable implementation is part of its value:
 someone should be able to trace a request, a tool execution, and a saved result
 without learning a framework. The intended primary user is a developer working
-inside one local repository, often with an existing dirty working tree.
+across local repositories, often with existing uncommitted work.
 
 Three intended distinguishing characteristics:
 
@@ -44,8 +57,9 @@ rather than repeating their contracts.
 | D4 | How should users trust completion? | **Chosen:** recorded verification evidence and its limits, with optional exact task checks (2026-09-26). | Mandatory gates for every task add friction. |
 | D5 | How broad should provider support become? | **Chosen:** test named compatible-chat targets before expanding support (2026-09-26). | Native adapters need independently tested message, cancellation, tool, and usage mappings. |
 | D6 | How far should the tiny core grow? | **Chosen:** add a concept only for a recurring measured task that the four tools and current primitives cannot handle (2026-09-26). | A plugin/platform direction needs a separate public API, compatibility policy, and ownership model. |
+| D7 | When to consider another frontend? | [Current priority](#current-priority) | An early desktop prototype adds another release and testing surface during CLI development. |
 
-These choices follow the owner's 2026-09-26 instruction to finish the pending
+D1–D6 follow the owner's 2026-09-26 instruction to finish the pending
 terminal-agent improvements while keeping Argus minimal and easy to use. They
 do not claim live-provider compatibility or admit fallback without evidence.
 
