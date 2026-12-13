@@ -1,5 +1,5 @@
 /**
- * Folder-scoped default session resolution: pick the newest saved session
+ * Folder-scoped default session resolution: prefer an available session
  * whose working directory sits inside the current folder, so re-running in
  * a repo picks the session that worked there — without ever auto-resuming
  * a session from an unrelated folder.
@@ -38,7 +38,7 @@ export function checkProject(target, saved, tabName) {
 }
 
 /**
- * Newest saved session whose working directory is the given folder or one of
+ * Prefer the newest available exact directory match, then the newest in one of
  * its subfolders (e.g. running in the repo root also matches sessions that
  * ended inside it), scanning the newest `limit` sessions. Returns null when
  * nothing recent relates to this folder.
@@ -46,7 +46,9 @@ export function checkProject(target, saved, tabName) {
 export async function latestSessionForCwd(cwd, { limit = RESUME_SCAN_LIMIT } = {}) {
   const listed = await listSessions();
   const bounded = limit > 0 ? listed.slice(0, limit) : listed;
+  let nested = null;
   for (const item of bounded) {
+    if (item.state !== "saved") continue;
     let meta;
     try {
       // Scan metadata through the entire file to honor later cwd changes,
@@ -57,26 +59,26 @@ export async function latestSessionForCwd(cwd, { limit = RESUME_SCAN_LIMIT } = {
       continue;
     }
     const sessionCwd = meta.cwd;
-    if (typeof sessionCwd === "string" && withinFolder(sessionCwd, cwd)) return item.name;
+    if (typeof sessionCwd !== "string" || !withinFolder(sessionCwd, cwd)) continue;
+    if (resolve(sessionCwd) === resolve(cwd)) return item.name;
+    nested ??= item.name;
   }
-  return null;
+  return nested;
 }
 
 /** Discovery uses only metadata and never includes prompts, config or credentials. */
 export async function savedProjects(folder = null) {
   const roots = folder ? [resolve(folder), realpathSync(folder)] : [];
   const results = [];
-  for (const { name, mtime } of await listSessions()) {
+  for (const { name, mtime, state } of await listSessions()) {
     const meta = await scanSessionMeta(name);
     const cwd = typeof meta.cwd === "string" ? meta.cwd : null;
-    if (!folder || (cwd && roots.some((root) => withinFolder(cwd, root)))) results.push({ name, cwd, mtime });
+    if (!folder || (cwd && roots.some((root) => withinFolder(cwd, root)))) results.push({ name, cwd, mtime, state });
   }
   return results;
 }
 
-/** Default session name when none is forced or named: the newest session for
- *  `cwd`, or a fresh name when nothing relates to it (so an unrelated folder's
- *  session is never auto-resumed). */
+/** A fresh session is safer than silently borrowing a busy or unrelated one. */
 export async function defaultSessionName(cwd) {
   return (await latestSessionForCwd(cwd)) ?? newSessionName();
 }

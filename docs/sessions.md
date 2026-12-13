@@ -168,8 +168,18 @@ content. A malformed tail yields the earlier valid prefix; an interior gap
 marks the active run damaged and prevents later records from being trusted for
 that run. Legacy malformed lines are skipped with line-number warnings.
 
-Folder-scoped startup considers the newest 20 sessions and selects the newest
-matching cwd. Metadata discovery scans the file without retaining turn payloads.
+## Session discovery
+
+Folder-scoped startup considers the newest 20 sessions, skips known writers,
+then prefers the newest exact folder match over any child folder match.
+Metadata discovery scans the file without retaining turn payloads.
+The local ownership sidecar marks a turn with `run: true`. A live local
+owner with this marker yields `running`. A foreign owner, an older lock
+without the marker or a malformed record yields `busy`. A missing lock
+or a dead local owner yields `saved`. Discovery never removes a lock.
+PID reuse can keep a session looking occupied. The writer still checks
+ownership and the session revision before submitting a prompt.
+
 Explicit resume loads the transcript and warnings. The writer separates a torn
 last line before appending; it does not rewrite historical bytes. Unknown record
 types are ignored for additive compatibility, but older binaries may omit newer

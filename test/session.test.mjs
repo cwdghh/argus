@@ -492,3 +492,38 @@ test("retention protects the selected session by identity, including a different
   assert.equal(await pruneSessions(1, { exclude: "oldtask" }), 0);
   assert.equal((await loadSession("OldTask")).turns[0].messages[0].content, "original");
 });
+
+test("folder resume prefers an available exact match and never claims a running writer", async () => {
+  await withSessionHome(async (dir) => {
+    await mkSession(dir, "nested", "/repo/sub", 2000);
+    await mkSession(dir, "root", "/repo", 1000);
+    const active = new Session("newest", config).restoreMetadata(null);
+    await active.beginRun({ runId: "current", cwd: "/repo", prompt: "private", model: "test" });
+    try {
+      const rows = await listSessions();
+      assert.equal(rows[0].state, "running");
+      assert.equal(await latestSessionForCwd("/repo"), "root");
+      assert.equal(await latestSessionForCwd("/repo", { limit: 1 }), null);
+      assert.ok(existsSync(active.file + ".lock"));
+    } finally {
+      await active.leaveRunUnfinished();
+    }
+    assert.equal((await listSessions())[0].state, "saved");
+    assert.equal(await latestSessionForCwd("/repo"), "newest");
+  });
+});
+
+test("session listings distinguish foreign or malformed locks without modifying them", async () => {
+  await withSessionHome(async (dir) => {
+    await mkSession(dir, "shared", "/repo", 3000);
+    const lock = join(dir, "shared.jsonl.lock");
+    for (const marker of ["{", JSON.stringify({ host: "foreign", pid: 1, token: "private", run: true })]) {
+      writeFileSync(lock, marker);
+      const rows = await listSessions();
+      assert.equal(rows[0].state, "busy");
+      assert.equal(await latestSessionForCwd("/repo"), null);
+      assert.equal(readFileSync(lock, "utf8"), marker);
+      assert.doesNotMatch(JSON.stringify(rows), /foreign|private|token|pid/);
+    }
+  });
+});

@@ -73,7 +73,7 @@ export const KEY_HELP = `## Keyboard shortcuts
 - Ctrl-C — abort a turn, clear a draft or quit when empty and idle
 - Ctrl-D — delete under the cursor, or quit when idle and the prompt is empty
 - Ctrl-L — clear and redraw the screen
-- Ctrl-T — ↑/↓ and Enter to switch, s for saved, a for alerts, n for new, Esc to return
+- Ctrl-T — ↑/↓ and Enter to switch, p for project history, s for saved, a for alerts, n for new, Esc to return
 - Ctrl-O — expand or fold successful tool results
 
 ### Browse the transcript

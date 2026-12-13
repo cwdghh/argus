@@ -41,7 +41,7 @@ async function main() {
     const folder = options.directory;
     if (folder && !statSync(folder).isDirectory()) throw new Error("--cwd requires a directory");
     const sessions = await savedProjects(folder);
-    const rows = sessions.map(({ name, cwd }) => name + "  " + (cwd ?? "—").replace(/[\x00-\x1f\x7f-\x9f]/g, "�"));
+    const rows = sessions.map(({ name, cwd, state }) => "[" + state + "] " + name + "  " + (cwd ?? "—").replace(/[\x00-\x1f\x7f-\x9f]/g, "�"));
     process.stdout.write((options.json ? JSON.stringify(sessions) : rows.join("\n") || "No saved sessions.") + "\n");
     return;
   }
@@ -73,8 +73,7 @@ async function main() {
   if (options.open) sessionName = options.open[0].name;
   else if (name || headless) sessionName = name;
   else if (forceNew || readOnly) sessionName = newSessionName();
-  // Default: resume the newest session used in (or below) this folder, so each
-  // project picks up its own work instead of another repo's latest session.
+  // Prefer an available session here before considering nested folders.
   else sessionName = await defaultSessionName(target);
 
   // Validate the same snapshot the client is about to use. Preserve a

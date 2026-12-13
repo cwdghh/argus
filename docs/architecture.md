@@ -273,7 +273,9 @@ A read-only inspection tab binds its root to the conversation configuration
 and the tab's session loaders. The picker routes attention to a waiting
 approval before other results. Each visit owns a cursor and a catalog snapshot.
 A writable tab lists names by modification time and scans the selected folder
-on demand. A read-only tab filters saved projects by root. Opening a saved row
+on demand. The project filter scopes saved history while keeping all open tabs
+reachable. A read-only tab filters saved projects by root. [Activity snapshots](sessions.md#session-discovery)
+refresh the status column without reordering results. Opening a saved row
 requires the session to still exist. The picker never previews prompt text.
 Only the foreground controller paints or accepts keys. Background turns
 continue through their own run coordinator. Session-changing commands hold

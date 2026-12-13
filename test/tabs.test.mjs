@@ -807,3 +807,65 @@ test("narrow headers reveal the first different character, including supplementa
   }
   assert.equal(first.editor.buffer, "");
 });
+
+test("project filter keeps live tabs, scopes saved history and preserves the source draft", async (t) => {
+  const { a, b } = await fixture(t);
+  const nested = join(a, "组件");
+  await mkdir(nested);
+  for (const [name, cwd] of [["保留", nested], ["其他", b]]) {
+    await new Session(name, {}).restoreMetadata(null).setCwd(cwd);
+  }
+  const tabs = await createTerminalTabs({ model: "mock" }, {
+    cwd: a, open: [{ name: "开发", folder: a }, { name: "运行", folder: b }],
+  });
+  const first = tabs.active;
+  first.editor.insert("未发送");
+  tabs.items[1].mode = "working";
+  assert.match(tabs.badge(), /1 running/);
+  tabs.picker();
+  const prior = tabs.menu;
+  tabs.key("p");
+  await Promise.all([prior.ready, tabs.menu.ready]);
+  assert.equal(tabs.menu.root, a);
+  assert.deepEqual(tabs.menu.rows.map((r) => r.sessionName), ["开发", "运行", "保留"]);
+  assert.equal(tabs.menu.current.sessionName, "保留");
+  tabs.key("p");
+  await tabs.menu.ready;
+  assert.equal(tabs.menu.rows.length, 4);
+  tabs.key("escape");
+  assert.equal(first.editor.buffer, "未发送");
+  assert.equal(first.history.length, 0);
+});
+
+test("picker refreshes another writer without moving the cursor and rechecks before opening", async (t) => {
+  const { a } = await fixture(t);
+  const saved = new Session("另一个终端", {}).restoreMetadata(null);
+  await saved.setCwd(a);
+  const tabs = await createTerminalTabs({ model: "mock" }, { sessionName: "当前", cwd: a });
+  const first = tabs.active;
+  const start = (runId) => saved.beginRun({ runId, cwd: a, prompt: "private", model: "test" });
+  const finish = (runId) => saved.endRun(runId, { messages: [], blocks: [] });
+  await start("first");
+  tabs.picker(true);
+  await tabs.menu.ready;
+  const row = tabs.menu.current;
+  const screen = () => tabs.frame(65, 12).rows.map(stripAnsi).join("\n");
+  assert.match(screen(), /running/);
+  assert.doesNotMatch(screen(), /private|pid|\.lock/);
+  await finish("first");
+  await tabs.menu.refreshActivity(13000);
+  assert.equal(tabs.menu.current, row);
+  assert.equal(row.state, "saved");
+  await start("second");
+  try {
+    await tabs.key("enter");
+    assert.equal(tabs.active, first);
+    assert.match(first.tabError, /running in another terminal/);
+  } finally {
+    await finish("second");
+  }
+  tabs.picker(true);
+  await tabs.menu.ready;
+  await tabs.key("enter");
+  assert.equal(tabs.active.sessionName, "另一个终端");
+});

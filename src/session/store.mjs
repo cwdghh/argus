@@ -217,7 +217,7 @@ export class Session {
     try {
       await this.writeQueue;
       await ensureDir();
-      this.ownerRelease = await acquireSessionOwnership(this.file);
+      this.ownerRelease = await acquireSessionOwnership(this.file, { run: true });
       await this.assertCurrent();
       await this.enqueue(async () => {
         await this.ensureMeta();

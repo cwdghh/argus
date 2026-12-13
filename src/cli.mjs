@@ -4,9 +4,9 @@ import { sanitizeName, nameError } from "./session/index.mjs";
 export const USAGE = `argus — minimal coding agent
 
 Usage:
-  argus                           start the TUI (resume latest session)
+  argus                           start the TUI (resume available project session)
   argus --version                 show the installed version
-  argus --sessions [--cwd dir]    list saved names and project folders offline
+  argus --sessions [--cwd dir]    list session states and folders offline
   argus --open A --open B         reopen saved conversations in separate tabs
   argus --open A=dir --open B=dir  start or resume named tabs in project folders
   argus --new                     start a fresh TUI session

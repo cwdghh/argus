@@ -2,7 +2,7 @@
 import { basename, dirname, join } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import { hostname } from "node:os";
-import { open, readFile, rm } from "node:fs/promises";
+import { open, readFile, rm, lstat } from "node:fs/promises";
 
 function processIsAlive(pid) {
   if (!Number.isInteger(pid) || pid < 1) return true;
@@ -48,9 +48,26 @@ async function recoverDeadOwner(path, observed) {
   }
 }
 
-export async function acquireSessionOwnership(file) {
+/** Advisory snapshot only. Never remove a lock or expose its owner to a picker.
+ * A stale local owner can be recovered by the next normal writer. */
+export async function sessionActivity(file, lockNames) {
   const path = sidecar(file, ".lock");
-  const identity = { pid: process.pid, host: hostname(), token: randomUUID() };
+  if (lockNames && !lockNames.has(basename(path).toLowerCase())) return "saved";
+  try {
+    const info = await lstat(path);
+    if (!info.isFile() || info.size > 4096) return "busy";
+    const owner = JSON.parse(await readFile(path, "utf8"));
+    if (owner.host !== hostname() || !Number.isInteger(owner.pid) || owner.pid <= 0) return "busy";
+    if (!processIsAlive(owner.pid)) return "saved";
+    return owner.run === true ? "running" : "busy";
+  } catch (error) {
+    return error.code === "ENOENT" ? "saved" : "busy";
+  }
+}
+
+export async function acquireSessionOwnership(file, { run = false } = {}) {
+  const path = sidecar(file, ".lock");
+  const identity = { pid: process.pid, host: hostname(), token: randomUUID(), run };
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       await createLock(path, identity);

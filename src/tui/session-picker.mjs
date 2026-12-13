@@ -1,10 +1,11 @@
 /** A picker lives for one visit. Late directory reads belong to that visit only. */
 export class SessionPicker {
-  constructor(tabs, preferSaved) {
+  constructor(tabs, preferSaved, projectOnly) {
     this.tabs = tabs;
     this.rows = [...tabs.items];
     this.openCount = this.rows.length;
     this.index = (this.rows.indexOf(tabs.active) + 1) % this.openCount;
+    this.root = tabs.active.config.readOnlyRoot ?? (projectOnly ? tabs.active.cwd : null);
     this.pending = !!tabs.catalog;
     this.queued = preferSaved && this.pending ? ["s"] : [];
     if (this.pending) this.ready = this.populate();
@@ -12,10 +13,10 @@ export class SessionPicker {
 
   async populate() {
     try {
-      const entries = await this.tabs.catalog.list(this.tabs.active.config.readOnlyRoot);
+      const entries = await this.tabs.catalog.list(this.root);
       const open = new Set(this.rows.map((tab) => tab.sessionName));
-      for (const { name, cwd, mtime } of entries) {
-        if (!open.has(name)) this.rows.push({ sessionName: name, saved: true, cwd, mtime });
+      for (const { name, cwd, mtime, state } of entries) {
+        if (!open.has(name)) this.rows.push({ sessionName: name, saved: true, cwd, mtime, state });
       }
     } catch {
       this.error = "History unavailable";
@@ -27,6 +28,29 @@ export class SessionPicker {
         this.preview();
         this.tabs.active.dirtyRendered = true;
       }
+    }
+  }
+
+  // A running task may finish in another terminal while the picker is open.
+  // Refresh state only. Never move a user's cursor to a different session.
+  async refreshActivity(now) {
+    if (!this.tabs.catalog?.activitySnapshot || this.pending || this.refreshing ||
+        this.rows.length === this.openCount || now < this.nextRefresh) return;
+    this.nextRefresh = now + 2000;
+    this.refreshing = true;
+    try {
+      const activity = await this.tabs.catalog.activitySnapshot();
+      await Promise.all(this.rows.slice(this.openCount).map(async (row) => {
+        const state = await activity(row.sessionName);
+        if (state !== row.state && this.tabs.menu === this) {
+          row.state = state;
+          this.tabs.active.dirtyRendered = true;
+        }
+      }));
+    } catch {
+      // A transient catalog error must not dismiss the picker. Recheck on open.
+    } finally {
+      this.refreshing = false;
     }
   }
 

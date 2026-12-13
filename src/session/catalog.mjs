@@ -4,9 +4,17 @@ import { readdir, stat, rm, access, rename, open } from "node:fs/promises";
 import { join, basename } from "node:path";
 import { contextDir, ensureDir, nameError, sanitizeName, sessionFilePath, sessionsDir } from "./paths.mjs";
 import { loadSession, scanSessionMeta, sessionStamp } from "./reader.mjs";
-import { acquireSessionOwnership } from "./ownership.mjs";
+import { acquireSessionOwnership, sessionActivity } from "./ownership.mjs";
 
-/** List sessions (name, file, mtime, size), newest first. Stats run
+/** Poll writer activity without loading any transcript or reordering the list. */
+export async function activitySnapshot(entries) {
+  const names = entries ? entries.map((entry) => entry.name) : await readdir(sessionsDir());
+  const locks = new Set(names.filter((name) => name.endsWith(".lock")).map((name) => name.toLowerCase()));
+  if (!locks.size) return () => "saved";
+  return (name) => sessionActivity(sessionFilePath(name), locks);
+}
+
+/** List sessions (name, file, mtime, size, state), newest first. Stats run
  *  concurrently — startup calls this a few times in a row and a directory with
  *  hundreds of sessions used to serialize one stat() at a time. */
 export async function listSessions() {
@@ -17,6 +25,7 @@ export async function listSessions() {
     if (error.code === "ENOENT") return [];
     throw error;
   }
+  const activity = await activitySnapshot(files);
   const entries = files.filter((entry) => entry.isFile() && entry.name.endsWith(".jsonl"));
   const sessions = (
     await Promise.all(
@@ -24,7 +33,7 @@ export async function listSessions() {
         try {
           const st = await stat(join(dir, e.name));
           const name = sanitizeName(basename(e.name, ".jsonl"));
-          return name ? { name, file: join(dir, e.name), mtime: st.mtimeMs, size: st.size } : null;
+          return name ? { name, file: join(dir, e.name), mtime: st.mtimeMs, size: st.size, state: await activity(name) } : null;
         } catch {
           return null; // ignore unreadable entries
         }

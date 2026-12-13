@@ -12,6 +12,13 @@ is public. The npm package remains private.
 
 ## Working state
 
+- [Session discovery](docs/sessions.md#session-discovery) distinguishes live
+  writers, prefers available work in the current folder and exposes activity
+  in the CLI and JSON. Ctrl+T then `p` filters project history.
+- [Live measurements](eval/results/astra-0.8.6-synthetic.csv) include two
+  isolated tool loops with independent checks. Large long-running projects
+  and other providers need separate measurements.
+
 - [Ctrl+T](README.md#work-on-several-projects) includes live and saved
   conversations. The composer yields its lower rule on short screens.
   Turn boundaries follow the original log numbering after rewind. The

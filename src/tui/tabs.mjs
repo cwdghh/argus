@@ -135,9 +135,9 @@ export class TerminalTabs {
     return this.menu?.index ?? null;
   }
 
-  picker(preferSaved = false) {
+  picker(preferSaved = false, projectOnly = false) {
     if (this.loading) return;
-    this.menu = new SessionPicker(this, preferSaved);
+    this.menu = new SessionPicker(this, preferSaved, projectOnly);
     this.active.dirtyRendered = true;
   }
 
@@ -148,6 +148,7 @@ export class TerminalTabs {
     if (key === "escape" || key === "\x03") this.menu = null;
     else if (key === "\x14") this.focus(this.items[(this.items.indexOf(this.active) + 1) % this.items.length]);
     else if (/^[1-9]$/.test(key) && Number(key) <= this.items.length) this.focus(this.items[Number(key) - 1]);
+    else if (key === "p" && this.catalog && !this.active.config.readOnlyRoot) this.picker(true, !menu.root);
     else if (key === "a") {
       const tab = this.attention();
       if (tab) this.focus(tab);
@@ -165,6 +166,11 @@ export class TerminalTabs {
           if (menu.error) throw new Error(menu.error);
           if (menu.openTab) return this.focus(menu.openTab);
           const row = menu.current;
+          if (this.catalog.activitySnapshot) {
+            const activity = await this.catalog.activitySnapshot();
+            const state = await activity(row.sessionName);
+            if (state !== "saved") throw new Error(row.sessionName + " is " + state + " in another terminal. Wait or open a new tab.");
+          }
           await this.open(source, row.sessionName, "", false, row);
         } catch (error) {
           source.pushBlock({ kind: "error", text: error.message });
@@ -175,7 +181,9 @@ export class TerminalTabs {
 
   /** Only repaint the foreground when a background status actually changes. */
   tick() {
-    const clock = this.selected == null ? "" : Math.floor(this.active.now() / 1000);
+    const now = this.active.now();
+    if (this.menu) void this.menu.refreshActivity(now);
+    const clock = this.selected == null ? "" : Math.floor(now / 1000);
     const signature = clock + this.items.map((t) => tabStatus(t) + ":" + t.sessionName).join("|");
     if (signature !== this.signature) this.active.dirtyRendered = true;
     this.signature = signature;
@@ -188,8 +196,9 @@ export class TerminalTabs {
     if (compact) return tab ? "!#" + (this.items.indexOf(tab) + 1) + " Ctrl+T" : prefix + "Ctrl+T";
     const state = tab?.pendingConfirm ? "approval"
       : tab?.recoveryRequired || ["failed", "unverified"].includes(tab?.unread) ? "error" : "updated";
+    const running = this.items.filter((t) => t !== this.active && t.mode !== "idle").length;
     const alert = tab ? state + " #" + (this.items.indexOf(tab) + 1)
-      : this.items.some((t) => t !== this.active && t.mode !== "idle") ? "running" : "";
+      : running ? running + " running" : "";
     return prefix + (alert ? alert + " " : "") + "Ctrl+T";
   }
 

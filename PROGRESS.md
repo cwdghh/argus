@@ -8,6 +8,11 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.9.0 · Project history and live writers
+
+- Ctrl+T then `p` scopes history to the current folder and descendants. Open tabs remain reachable. Automatic resume skips busy writers and prefers an exact directory match. Session discovery reports running, busy and saved states without publishing lock identities or prompt previews. The picker rechecks ownership on open and polls activity without moving the cursor.
+- `npm run verify` passed 590 tests, checks and offline installation. A two-process tmux exercise with a local scripted provider confirmed filtering, conflict rejection, completion and draft retention with exactly one request. A fresh independent trial confirmed those paths and found that a locally open idle tab could hide a second terminal's writer. It also suggested keeping a waiting row selected.
+
 #### 2026-12-13 — ✅ 0.8.6 · Release review and two live tool loops
 
 - Replaced a workstation-specific path in project guidance. Added checks for local home paths in live documents and private files in Git, plus ignore patterns for local state. Reviewed the reachable repository history and proposed files offline. The history was not rewritten.

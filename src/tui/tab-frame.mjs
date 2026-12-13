@@ -10,7 +10,7 @@ export function queuedChecks(tab) {
 }
 
 export function tabStatus(tab) {
-  if (tab.saved) return "saved";
+  if (tab.saved) return tab.state ?? "saved";
   if (tab.pendingConfirm) return "approve?";
   if (tab.mode !== "idle") return tab.mode;
   if (tab.recoveryRequired) return "recover";
@@ -61,7 +61,7 @@ function tabRow(tab, width, index, active, selected, peers) {
   const showPath = available >= 24;
   const nameWidth = showPath ? Math.min(29, Math.floor(available * 0.48)) : Math.max(0, available);
   const name = pad(sessionLabel(tab.sessionName, nameWidth, peers), nameWidth);
-  const project = tab.saved ? new Date(tab.mtime).toLocaleDateString() : basename(tab.cwd) || tab.cwd;
+  const project = tab.cwd ? basename(tab.cwd) || tab.cwd : new Date(tab.mtime).toLocaleDateString();
   const folder = showPath ? truncateMiddle(project, available - nameWidth - 2) : "";
   const title = pad(prefix + name + (folder ? "  " + folder : ""), width - dispWidth(state));
   if (available < 1) return styleText(truncateEnd(prefix + phase, width), { fg: statusInk(phase) });
@@ -83,8 +83,9 @@ export function tabFrame({ menu, active, selected }, width, height) {
   const first = Math.max(0, Math.min(selected - Math.floor(count / 2), items.length - count));
   const label = (text, fg) => styleText(truncateEnd(text, width), { fg, bold: true });
   const saved = error ?? (pending ? "loading…" : menu.emptyHistory ? "no other history" : (items.length - openCount) + " saved");
+  const scope = menu.root ? (roomy ? "◉ History here  ·  " : "Here · ") : (roomy ? "◉ Conversations  ·  " : "");
   const heading = !roomy && (menu.emptyHistory || error) ? saved
-    : (roomy ? "◉ Conversations  ·  " : "") + openCount + " open  ·  " + saved;
+    : scope + openCount + " open  ·  " + saved;
   const hint = width >= 56 ? "● current" : "";
   rows[0] = label(roomy ? pad(heading, width - hint.length) + hint : heading, theme.accent);
   if (roomy) {
@@ -95,7 +96,8 @@ export function tabFrame({ menu, active, selected }, width, height) {
   if (detailRows) {
     if (detailRows === 2) rows[height - 4] = label(detail[0], theme.text);
     const name = truncateMiddle(detail.slice(detailRows - 1).join(""), width);
-    const suffix = current.saved ? "Enter to reopen" : current.config.model;
+    const suffix = !current.saved ? current.config.model :
+      tabStatus(current) === "saved" ? "Enter to reopen" : "Another writer";
     const extra = roomy && dispWidth(name + suffix) + 5 <= width ? "  ·  " + suffix : "";
     rows[height - 3] = label(name + extra, theme.text);
   }
@@ -104,9 +106,10 @@ export function tabFrame({ menu, active, selected }, width, height) {
     rows[top + i] = tabRow(item, width, first + i, item === active, first + i === selected, visible);
   });
   if (height > 3) rows[height - 2] = label(truncateMiddle(current.cwd || "Saved project", width), theme.dim);
-  const keys = width >= 68 ? "↑↓ Enter switch   s saved   a alerts   1–9 jump   n new   Esc back"
-    : width >= 43 ? "↑↓ Enter · s saved · a alerts · n new · Esc"
-    : width >= 26 ? "↑↓ Enter · s · a · n · Esc" : "↑↓ Enter · Esc";
+  const filter = active.config?.readOnlyRoot ? "" : menu.root ? "p all" : "p project";
+  const keys = width >= 66 ? ["↑↓ Enter", filter, "s saved", "a alerts", "n new", "Esc back"].filter(Boolean).join("   ")
+    : width >= 40 ? ["↑↓ Enter", filter, "s", "a", "n", "Esc"].filter(Boolean).join(" · ")
+    : width >= 24 ? "↑↓ Enter  " + (filter ? "p " : "") + "s a n Esc" : "↑↓ Enter · Esc";
   if (height > 2) rows[height - 1] = label(keys, theme.accent);
   return { rows, editorHeight: 1, inputRow: Math.min(height - 1, top + selected - first), inputCol: 0 };
 }

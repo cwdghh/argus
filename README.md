@@ -91,7 +91,8 @@ npm --prefix "$ARGUS_DIR" start -- --open "前端=$HOME/projects/web app" --open
 
 用 `/usage` 查看请求命中率、输入 token 复用比例和估算费用。官方 Astra 默认启用[缓存优化](#prompt-caching)。
 
-按 **Ctrl+T**，用 **↑ / ↓** 选中会话，回车切换。按 `s` 跳到最近保存的会话，按 `a` 找到等待批准的任务，Esc 返回。
+按 **Ctrl+T**，用 **↑ / ↓** 选中会话，回车切换。在选择器里按 `p` 只看当前项目的历史，按 `s` 跳到历史区，按 `a` 找到等待批准的任务，Esc 返回。
+已打开的标签始终保留。`argus --sessions --cwd "$PWD"` 可在终端里查看本项目的会话和运行状态。
 输入 `/resume` 可直接浏览历史。原会话的草稿、检查和后台任务都会保留。用 `/inspect 审阅` 在当前目录另开一个只读会话。参阅[模型配置](#configuration)。
 
 ## Interactive use
@@ -134,7 +135,8 @@ untracked names. Neither command sends the result to the model.
 | Inspect limits and usage | `/status` for context, `/usage` for the session, `/usage 2` for turn 2 |
 | More commands and shortcuts | `/help`, `/keys`, `/exit` |
 
-Without flags, Argus resumes a recent session for the folder. Use `--new`
+Without flags, Argus prefers an available session in this folder, then a recent
+subfolder match. See [discovery](docs/sessions.md#session-discovery). Use `--new`
 for a fresh TUI. Read-only starts fresh unless you name a session. See
 [session recovery](docs/sessions.md) for interruption and storage details.
 The examples below use `argus` after installation or `npm start -- …` from
@@ -195,6 +197,7 @@ begin to differ. The selected name has up to two lines above its folder.
 
 | In the picker | Action |
 | --- | --- |
+| `p` | Filter saved history to the current folder and descendants. Press again for all projects. Read-only history stays in its launch root. |
 | `s` | Jump to saved conversations. `/sessions` or `/resume` without a name opens here directly. |
 | Home / End, PgUp / PgDn | Move to the ends or through a long list |
 | `a` | Go to a waiting approval first, then other updates. `!#2 Ctrl+T` in the header points to tab 2. |
@@ -204,6 +207,19 @@ begin to differ. The selected name has up to two lines above its folder.
 A rule with a turn number separates prompts. Use that number with
 `/review` or `/usage`. On shorter screens or with tall drafts the editor
 drops the lower line to leave room for the answer.
+
+The filter leaves every live tab visible, including background approvals.
+The header counts busy background tabs when space permits. The picker updates
+other terminals' existing rows every two seconds. Close and reopen the picker
+to discover newly created sessions.
+
+`argus --sessions --cwd "$PWD"` lists saved work below the current folder.
+Add `--json` for `name`, `cwd`, `mtime` and `state`. A `running` session has
+an active local turn. A `busy` session has another writer or a lock whose
+owner cannot be confirmed. Wait or use a new tab. A `saved` session has no
+known live writer. An interrupted task can still require recovery.
+Names remain unique across the same Argus home. Use distinct names such as
+`web-tests` and `api-tests` to work in two projects.
 
 - `/open <name> [folder]` switches to an open tab, resumes a saved session or
   starts a new one. Paths are relative to the current tab, including spaces.
