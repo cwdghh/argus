@@ -47,8 +47,10 @@ npm --prefix "$ARGUS_DIR" start -- --cwd "$PWD" --read-only --session invoice
 selects the folder the tools start in. This works even when your project
 has no `package.json`. Type `/status` to check **Cwd** before sending a task.
 Use a different session name for each project and task. A fresh prompt with
-`--session` checks that the saved directory is in the current project before
-sending anything. To work elsewhere, pass `--cwd` with that project's path.
+`--session` accepts the launch folder or a saved subdirectory of it.
+It checks this before sending anything. From a parent folder the saved
+subdirectory remains active. To work elsewhere, pass `--cwd` with that
+project's path.
 `--open <name>` and `--continue --session <name>` explicitly return to a
 saved folder. Inspect `argus --sessions` first. To install the
 shorter `argus` command, see [Install as argus](#install-as-argus).
@@ -119,7 +121,8 @@ the Argus checkout.
 ### Work on several projects
 
 Launch several projects from one trusted folder. Paths are relative to the
-launch folder. Quote the entire argument if a path contains spaces.
+launch folder. With `npm --prefix` this is the Argus checkout, so use
+absolute paths for the projects. Quote arguments containing spaces.
 
 ```bash
 argus --open "前端=./web app" --open 后端=./api
@@ -127,6 +130,8 @@ argus --open "前端=./web app" --open 后端=./api
 
 `name=folder` creates or resumes a named tab. A bare name requires an existing
 session. The first tab starts in front. Nothing is sent until you submit.
+A new tab is saved when you submit a prompt or change its model. Opening
+an empty tab or running `/status` alone does not create a saved session.
 All tabs use the launch configuration. A project folder's `.env` is not
 loaded by opening a tab. The same name cannot target two folders.
 
@@ -170,9 +175,10 @@ The header shows its number. Switching tabs never answers the approval.
   conversation in the same folder.
 
 When a switch and more typing arrive together, review the held draft
-before sending it. If the switch fails, the original tab stays selected
-and the held text is available through ↑. If the destination already has a draft or is waiting
-for approval, use ↑ to recall the extra text after leaving that state.
+before sending it. A failed switch keeps the original tab selected and
+shows the full error in its transcript. Use ↑ to recall the held text.
+If the destination already has a draft or is waiting for approval, use ↑
+after leaving that state.
 Ctrl+C on an idle draft clears it and ↑ brings it back.
 
 Concurrent turns share the launch provider and can incur concurrent charges.

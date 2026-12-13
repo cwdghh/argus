@@ -8,6 +8,11 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.6.5 · Keep switch failures readable in a narrow terminal
+
+- The independent 0.6.4 trial confirmed separate project histories, deliberate recovery and safe rejection of mismatched folders. It found the 80-column divider could hide a path and its recovery hint. Use the existing local error block to wrap the message and retain the short switch indicator. Document first-save timing, subdirectory resume and npm path resolution.
+- `npm run verify` passed 556 tests, checks and offline installation. The 80-column regression confirms the full path and recovery hint stay visible without adding model history or creating a saved session. GitHub branch and main CI passed for 0.6.4. Its package passed SHA-256 and offline Chat-to-Messages continuation checks.
+
 #### 2026-12-13 — ✅ 0.6.4 · Check the project before a named launch
 
 - The 0.6.3 reviewer opened two sibling projects with the same name and reproduced a write in the wrong directory. Check the loaded session against the launch directory before a new task, terminal takeover or pruning. Preserve subdirectory resumes and deliberate `--open`, `--continue` and `--cwd` paths.

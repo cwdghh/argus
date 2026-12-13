@@ -13,6 +13,7 @@ is public. The npm package remains private.
 ## Working state
 
 - Named launches check the selected project before sending new prompts.
+  Tab switch errors keep their full path and recovery hint in the local view.
   See [starting from any folder](README.md#start-from-any-folder) for how to
   explicitly return to a project.
 

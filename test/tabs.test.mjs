@@ -566,3 +566,16 @@ test("the attention shortcut reaches the approval first and never accepts it", a
   assert.equal(await decision, false);
   assert.equal(tabs.attention(), first);
 });
+
+test("an 80-column switch error keeps both the project path and recovery hint locally", async (t) => {
+  const { first, tabs, b } = await fixture(t);
+  first.width = 80;
+  first.height = 18;
+  await first.runCommand("/open 甲 " + b);
+  assert.equal(tabs.active, first);
+  const view = first.buildFrame().map(stripAnsi).join("").replace(/\s/g, "");
+  assert.ok(view.includes(first.cwd.replace(/\s/g, "")));
+  assert.match(view, /Chooseadifferentname/);
+  assert.equal(first.history.length, 0);
+  assert.equal(await loadSession("甲"), null);
+});

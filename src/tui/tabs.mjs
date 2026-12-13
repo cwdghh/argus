@@ -193,9 +193,7 @@ export const tabCommands = [
       if (!tui.tabs) throw new Error("Tabs are available in the interactive CLI.");
       await command.run(tui, ...args);
     } catch (error) {
-      if (tui.transition) tui.transition.error = error.message;
-      tui.tabError = error.message;
-      tui.dirtyRendered = true;
+      tui.pushBlock({ kind: "error", text: error.message });
     }
   },
 }));
