@@ -1,15 +1,13 @@
 /**
  * Runtime configuration, read from environment variables (and `.env`).
  *
- * OpenAI Responses and OpenAI-compatible Chat Completions share this config.
+ * All wire protocols share limits, storage and the agent prompt.
  */
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { COMPACT_DEFAULTS } from "./compact.mjs";
 
-import { ASTRA_MODEL, OPENAI_URL } from "./astra.mjs";
-
-const DASHSCOPE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1";
+import { endpointConfig, validateEndpoint } from "./endpoints.mjs";
 
 /**
  * Root directory for argus state (sessions, the home config file). Resolved
@@ -49,7 +47,7 @@ function envIsOn(value) {
   return /^(1|true|on|yes)$/i.test(String(value ?? "").trim());
 }
 
-// Both protocols use the same effort names. Support depends on the model.
+// Chat and Responses use the same effort names. Support depends on the model.
 const REASONING_EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
 
 function reasoningEffort(value) {
@@ -58,27 +56,12 @@ function reasoningEffort(value) {
 }
 
 export function getConfig() {
-  // A bare ARGUS_API_KEY previously went to DashScope. Never redirect it to
-  // OpenAI just because a user upgraded without setting ARGUS_BASE_URL.
-  const defaultUrl = process.env.ARGUS_API_KEY ? DASHSCOPE_URL : OPENAI_URL;
-  const baseUrl = (process.env.ARGUS_BASE_URL ?? defaultUrl).replace(/\/+$/, "");
-  let hostname = "";
-  try {
-    hostname = new URL(baseUrl).hostname;
-  } catch {
-    // validateConfig reports the useful error after the config is assembled.
-  }
-  const openAI = hostname === "api.openai.com";
-  const model = process.env.ARGUS_MODEL ?? (openAI ? ASTRA_MODEL : "deepseek-v4-flash-0731");
-  const style = String(process.env.ARGUS_API_STYLE ?? "").trim().toLowerCase();
-  const defaultStyle = model === ASTRA_MODEL ? "responses" : "chat";
+  const endpoint = endpointConfig(process.env);
   return {
-    baseUrl,
-    // Never send an OpenAI credential to a custom provider by accident.
-    // Local servers can leave this empty; other providers use ARGUS_API_KEY.
-    apiKey: process.env.ARGUS_API_KEY ?? (openAI ? process.env.OPENAI_API_KEY : "") ?? "",
-    model,
-    apiStyle: style === "chat" || style === "responses" ? style : defaultStyle,
+    ...endpoint,
+    ...(endpoint.apiStyle === "messages" && {
+      maxOutputTokens: process.env.ARGUS_MAX_OUTPUT_TOKENS == null ? 8192 : positiveInt(process.env.ARGUS_MAX_OUTPUT_TOKENS, 0),
+    }),
     // Bound network stalls and runaway tool-call loops. Reasoning models can
     // think for a long time before the first byte arrives and between chunks,
     // so both defaults are deliberately generous; tune down for local models.
@@ -92,7 +75,7 @@ export function getConfig() {
     // content-block message shapes and model-side support (Aliyun Model Studio
     // "explicit cache"), so plain OpenAI-compatible servers keep the old shape.
     contextCache: envIsOn(process.env.ARGUS_CONTEXT_CACHE),
-    // Null omits effort on both protocols.
+    // Null omits effort. Messages does not use this option.
     reasoningEffort: reasoningEffort(process.env.ARGUS_REASONING_EFFORT),
     // Dedicated retry budget for HTTP 429 "insufficient quota" errors. A quota
     // reset is slower than a rate-limit burst, so these retries use their own
@@ -131,30 +114,9 @@ export function validateConfig(config) {
     throw new Error("ARGUS_MAX_REQUEST_CHARS must be a safe integer of at least 500. " +
       "Remove the setting to inherit ARGUS_COMPACT_AT.");
   }
-  if (!String(config.model ?? "").trim()) throw new Error("ARGUS_MODEL must not be empty");
-  let url;
-  try {
-    url = new URL(config.baseUrl);
-  } catch {
-    throw new Error(`ARGUS_BASE_URL is not a valid URL: ${config.baseUrl}`);
-  }
-  if (!/^https?:$/.test(url.protocol)) {
-    throw new Error(`ARGUS_BASE_URL must use http or https: ${config.baseUrl}`);
-  }
-  const missingKey = !config.apiKey || config.apiKey === "sk-your-key-here";
-  if (url.hostname === "api.openai.com") {
-    if (missingKey) {
-      throw new Error("Set OPENAI_API_KEY or ARGUS_API_KEY for the OpenAI endpoint in .env or your environment");
-    }
-    if (config.model === ASTRA_MODEL && ["none", "minimal"].includes(config.reasoningEffort)) {
-      throw new Error(
-        `${ASTRA_MODEL} does not support ARGUS_REASONING_EFFORT=${config.reasoningEffort}. ` +
-        "Use low, medium, high, xhigh or max, or unset it."
-      );
-    }
-  }
-  if (url.hostname.endsWith("aliyuncs.com") && missingKey) {
-    throw new Error("ARGUS_API_KEY is required for the configured Alibaba Cloud endpoint; set it in .env or your environment");
+  validateEndpoint(config);
+  if (config.apiStyle === "messages" && config.maxOutputTokens === 0) {
+    throw new Error("ARGUS_MAX_OUTPUT_TOKENS must be a positive integer");
   }
   return config;
 }

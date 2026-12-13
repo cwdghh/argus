@@ -41,7 +41,7 @@ export async function createMockServer(script, { protocol = "chat" } = {}) {
       try {
         let deltas;
         try {
-          deltas = await script(idx, reqBody);
+          deltas = await script(idx, reqBody, { path: req.url, headers: req.headers });
         } catch (err) {
           res.writeHead(500, { "content-type": "application/json" });
           res.end(JSON.stringify({ error: { message: err?.message ?? "mock script error" } }));
@@ -55,7 +55,7 @@ export async function createMockServer(script, { protocol = "chat" } = {}) {
           return;
         }
         res.writeHead(200, { "content-type": "text/event-stream" });
-        if (protocol === "responses") {
+        if (protocol === "responses" || protocol === "messages") {
           for (const event of deltas ?? []) {
             if (event && event.delay) {
               await sleep(event.delay);

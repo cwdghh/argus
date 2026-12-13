@@ -196,6 +196,7 @@ test("locally rejected prompts stay out of subsequent requests after a limit cha
 
 test("headless: a session's stored model override is used for the request", async (t) => {
   const session = new Session("hs-model", { model: "base", systemPrompt: "s" });
+  await session.setCwd(process.cwd());
   await session.setModel("deepseek-chat");
   let seenModel = null;
   const srv = await createMockServer((i, body) => {

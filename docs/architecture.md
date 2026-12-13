@@ -17,7 +17,9 @@ Paths are relative to the repository root.
 | `src/agent.mjs` | Turn coordinator (call model → run tools → repeat) |
 | `src/usage-report.mjs` / `src/astra.mjs` | Offline request totals, cache attribution, endpoint eligibility and versioned reference rates |
 | `src/agent/` | `context.mjs` (wire projection), `model-step.mjs` (stream retry), `tool-call.mjs` (dispatch), `tool-result.mjs` (bounds/spill), `turn-state.mjs` (protocol/loop guards), `usage.mjs` (accounting), `evidence.mjs` (task checks) |
-| `src/llm.mjs` | Streaming model client (Chat Completions + Responses): network, retries, timeouts |
+| `src/endpoints.mjs` | Route matching, credential selection and endpoint validation |
+| `src/llm.mjs` | Adapter selection, streaming, request retries and timeouts |
+| `src/messages.mjs` | Anthropic Messages request blocks, streaming and cache accounting |
 | `src/sse.mjs` | Pure SSE framing + chat-delta folding (Chat protocol layer of `llm.mjs`) |
 | `src/responses.mjs` | Pure Responses API translation + event folding (stateless, encrypted reasoning replay) |
 | `src/tools.mjs` | Model-visible tool registry and file-tool adapters |
@@ -121,7 +123,7 @@ correct. Operational endings return this result; unexpected programming errors
 still throw with completed turn state for the frontends to preserve.
 
 `src/llm.mjs` owns HTTP requests, timeout/retry behavior, provider cache markers,
-and streaming for both wire protocols. `src/sse.mjs` owns pure Chat Completions
+and streaming for all wire protocols. `src/sse.mjs` owns pure Chat Completions
 SSE framing and delta assembly; `src/responses.mjs` owns Responses API request
 translation and event folding. Responses requests are stateless (`store: false`)
 and replay each assistant message's recorded `response_items`, including
@@ -135,12 +137,22 @@ have run-scoped local IDs, separate from provider tool-call IDs.
 
 ### Stream completion
 
-Both protocols share the same stream reader and cleanup path. Chat accepts
+All adapters share the stream reader and cleanup path. Chat accepts
 a normal finish reason or the `[DONE]` sentinel and collects late usage.
 Responses needs a terminal response event. Its final output list drives both
 tool dispatch and replay. If the provider omits the list, the adapter uses
 completed output items in order. A final text suffix fills missing deltas
 without repeating text already displayed.
+
+The Messages adapter uses the [versioned Messages API](https://platform.claude.com/docs/en/api/messages/create)
+with `anthropic-version: 2023-06-01` and `x-api-key`. It translates text
+and client tool blocks, grouping results into the adjacent user message.
+A tool requires closed blocks, a matching stop reason, valid JSON objects
+and [message_stop](https://platform.claude.com/docs/en/build-with-claude/streaming).
+Unconfirmed calls do not run. Initial output is provisional. The cumulative
+output replaces earlier counts. [Input](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)
+includes normal tokens, cache writes and reads once each. No price schedule is
+assumed. The adapter has local protocol tests only.
 
 Malformed data frames and an unmarked connection close fail the step.
 Visible text is retained as partial and unconfirmed calls never execute.

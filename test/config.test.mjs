@@ -9,7 +9,7 @@ import { getConfig, validateConfig, argusHome, loadHomeEnv } from "../src/config
 // Every test file runs in its own process under `node --test`, but keep the
 // shared environment tidy anyway.
 const SAVED = new Map();
-const providerKeys = ["ARGUS_MODEL", "ARGUS_API_KEY", "OPENAI_API_KEY", "ARGUS_BASE_URL", "ARGUS_REASONING_EFFORT", "ARGUS_API_STYLE"];
+const providerKeys = ["ANTHROPIC_API_KEY", "ARGUS_MAX_OUTPUT_TOKENS", "ARGUS_MODEL", "ARGUS_API_KEY", "OPENAI_API_KEY", "ARGUS_BASE_URL", "ARGUS_REASONING_EFFORT", "ARGUS_API_STYLE"];
 for (const key of ["ARGUS_HOME", "ARGUS_SYSTEM_PROMPT", ...providerKeys]) {
   SAVED.set(key, process.env[key]);
 }
@@ -187,7 +187,7 @@ test("other models default to chat and honor an explicit Responses override", ()
     process.env.ARGUS_API_STYLE = " RESPONSES ";
     assert.equal(getConfig().apiStyle, "responses", "trimmed and case-insensitive");
     process.env.ARGUS_API_STYLE = "bogus";
-    assert.equal(getConfig().apiStyle, "chat", "unknown styles fall back to chat");
+    assert.throws(() => validateConfig(getConfig()), /ARGUS_API_STYLE/);
   } finally {
     restoreEnv();
   }
@@ -223,4 +223,42 @@ test("home .env can supply the API key for a DashScope base URL", () => {
   } finally {
     restoreEnv();
   }
+});
+
+test("key selection is tied to a matching HTTPS origin and full routes are normalized", (t) => {
+  clearProviderEnv(t);
+  process.env.OPENAI_API_KEY = "openai-only";
+  process.env.ANTHROPIC_API_KEY = "anthropic-only";
+  process.env.ARGUS_MODEL = "chosen";
+  for (const [url, style, key] of [
+    ["https://api.anthropic.com/v1/messages", "messages", "anthropic-only"],
+    ["https://api.openai.com/v1/responses", "responses", "openai-only"],
+    ["https://gateway.example/v1/chat/completions", "chat", ""],
+    ["https://gateway.example/v1/messages", "messages", ""],
+  ]) {
+    process.env.ARGUS_BASE_URL = url + "/";
+    const config = validateConfig(getConfig());
+    assert.equal(config.apiStyle, style);
+    assert.equal(config.apiKey, key);
+    assert.ok(config.baseUrl.endsWith("/v1"));
+  }
+  process.env.ARGUS_API_STYLE = "chat";
+  assert.throws(() => validateConfig(getConfig()), /conflicts/);
+  for (const url of ["https://api.openai.com:444/v1", "http://api.anthropic.com/v1",
+    "https://example.org/v1?key=hidden", "https://u:secret@example.org/v1"]) {
+    process.env.ARGUS_BASE_URL = url;
+    assert.equal(getConfig().apiKey, "");
+    assert.throws(() => validateConfig(getConfig()), (err) => !/secret|hidden/.test(err.message));
+  }
+});
+
+test("Messages requires a model and a positive output ceiling", (t) => {
+  clearProviderEnv(t);
+  process.env.ARGUS_BASE_URL = "http://127.0.0.1:8080/v1";
+  process.env.ARGUS_API_STYLE = "messages";
+  assert.throws(() => validateConfig(getConfig()), /ARGUS_MODEL/);
+  process.env.ARGUS_MODEL = "fixture";
+  assert.equal(validateConfig(getConfig()).maxOutputTokens, 8192);
+  process.env.ARGUS_MAX_OUTPUT_TOKENS = "0";
+  assert.throws(() => validateConfig(getConfig()), /ARGUS_MAX_OUTPUT_TOKENS/);
 });

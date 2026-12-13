@@ -24,15 +24,15 @@ async function fixture(t, settings = {}) {
   const a = join(root, "甲");
   const b = join(root, "项目 乙");
   for (const cwd of [a, b]) await mkdir(cwd);
-  const make = (name, cwd) => {
-    const cfg = { model: "mock", maxRetries: 0, ...settings };
+  const make = (name, cwd, readOnlyRoot) => {
+    const cfg = { model: "mock", maxRetries: 0, ...settings, readOnlyRoot };
     const session = new Session(name, cfg).restoreMetadata(null);
     const tab = new MinimalTui(cfg, { session, sessionName: name, initialCwd: cwd });
     tab.refreshGitStatus = () => {};
     return tab;
   };
   const first = make("甲", a);
-  const tabs = new TerminalTabs(first, async (name, path, current) => make(name, path ?? current));
+  const tabs = new TerminalTabs(first, async (name, path, current, root) => make(name, path ?? current, root));
   return { tabs, first, a, b };
 }
 
@@ -494,7 +494,19 @@ test("one launch opens new project tabs, reuses names and rejects accidental rel
   assert.deepEqual(tabs.items.map((tab) => tab.cwd), [a, b]);
   assert.equal(tabs.active.sessionName, "前端");
   assert.equal(await loadSession("前端"), null);
+  await tabs.active.runCommand("/verify npm test");
+  await tabs.active.runCommand("/new 替代");
+  assert.equal(tabs.active.sessionName, "前端");
+  assert.match(tabs.active.blocks.at(-1).text, /verify clear/);
+  await tabs.active.runCommand("/verify clear");
   await tabs.active.session.setCwd(a);
+  await tabs.open(tabs.active, "仅模型", b);
+  await tabs.active.runCommand("/model other");
+  tabs.close(tabs.active);
+  await tabs.open(tabs.active, "仅模型");
+  assert.equal(tabs.active.cwd, b);
+  assert.equal(tabs.active.config.model, "other");
+  tabs.close(tabs.active);
   assert.equal((await launch("--open", "后端=" + b, "--open", "前端")).items[1].cwd, a);
   await assert.rejects(launch("--open", "前端=" + b), /belongs/);
   await assert.rejects(launch("--open", "missing"), /not found/);
@@ -527,6 +539,11 @@ test("inspect has its own read-only root, preserves it on resume and cannot borr
   assert.equal(review.config.readOnlyRoot, b);
   await assert.rejects(tabs.open(review, "新", a), /Read-only/);
   await assert.rejects(tabs.open(review, "工作", "", true), /allows changes/);
+  await review.runCommand("/resume 工作");
+  assert.equal(tabs.active, review);
+  assert.match(review.blocks.at(-1).text, /Ctrl\+T/);
+  await review.runCommand("/open 工作");
+  assert.equal(tabs.active, review);
   tabs.focus(first);
   first.editor.insert("write");
   await first.submit();

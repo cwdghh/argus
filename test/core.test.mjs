@@ -222,3 +222,15 @@ test("explicit checks replace old requirements, and no implicit check crosses a 
   assert.deepEqual(report.checks.map((c) => c.command), ["new"]);
   assert.equal((await conversation.submit("unrelated")).report.verification, "not_requested");
 });
+
+test("choosing a model before the first prompt persists the project", async (t) => {
+  const { config, cwd } = await fixture(t, () => assert.fail("offline"));
+  const { conversation } = await openConversation(config, { name: "backend", cwd });
+  await conversation.setModel("local");
+  const restored = await openConversation(config, { name: "backend", fallbackCwd: tmpdir() });
+  assert.equal(restored.conversation.cwd, cwd);
+  assert.equal(restored.conversation.config.model, "local");
+  await new Session("legacy", config).setModel("old");
+  await assert.rejects(openConversation(config, { name: "legacy", fallbackCwd: tmpdir() }), /--cwd/);
+  assert.equal((await openConversation(config, { name: "legacy", cwd })).conversation.cwd, cwd);
+});

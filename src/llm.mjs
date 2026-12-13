@@ -1,12 +1,7 @@
 /**
- * Streaming model clients built on fetch: OpenAI-compatible Chat Completions
- * and the OpenAI Responses API share one stream lifecycle.
- *
- * Both adapters yield `text_delta` / `thinking_delta` events and finally a
- * `done` event with the assembled assistant message, and accept an optional
- * `signal` (AbortSignal) so a long-running turn can be cancelled (e.g. when
- * the user interrupts from the TUI). A shared SSE pump (`streamSse`) owns the
- * network: fetch, retries, timeouts, framing, and abort-to-done mapping.
+ * Streaming model clients share one network lifecycle. Adapters translate
+ * measured requests, usage reports, content deltas and terminal messages.
+ * The SSE pump owns fetch, retries, timeouts, framing and cancellation.
  *
  * This is intentionally minimal, but it is the only place that talks to the
  * network, and all turns stream so token usage can be captured.
@@ -28,8 +23,8 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 600_000;
 const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 300_000;
 const DEFAULT_QUOTA_RETRY_DELAY_MS = 10_000;
 
-const CHAT_PATH = "/chat/completions";
-const RESPONSES_PATH = "/responses";
+import { routes } from "./endpoints.mjs";
+import { messagesAdapter } from "./messages.mjs";
 
 // Units of the messages array that may carry a cache marker (Aliyun docs:
 // system, user, assistant, and tool messages; tool *definitions* cannot be
@@ -70,7 +65,7 @@ import {
  * content-block message shapes, so only the marked message is rewritten to an
  * array; everything else keeps the plain string form.
  */
-export function buildBody({ model, systemPrompt, messages, tools, contextCache, reasoningEffort }) {
+export function buildBody({ model, apiStyle, systemPrompt, messages, tools, contextCache, reasoningEffort }) {
   const system = contextCache
     ? { role: "system", content: [{ type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } }] }
     : { role: "system", content: systemPrompt };
@@ -89,11 +84,10 @@ export function buildBody({ model, systemPrompt, messages, tools, contextCache, 
         parameters: t.parameters,
       },
     })),
-    tool_choice: "auto",
-    // Ask for one call; agent.mjs executes provider batches sequentially.
-    parallel_tool_calls: false,
     stream: true,
-    stream_options: { include_usage: true },
+    ...(apiStyle !== "chat-minimal" && {
+      tool_choice: "auto", parallel_tool_calls: false, stream_options: { include_usage: true },
+    }),
     ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
   };
 }
@@ -140,7 +134,7 @@ function requestError(res, responseText) {
   return error;
 }
 
-async function request({ baseUrl, path, apiKey, model, body, signal, requestTimeoutMs, maxRetries, quotaRetries, quotaRetryDelayMs, onEvent }) {
+async function request({ baseUrl, path, auth, model, body, signal, requestTimeoutMs, maxRetries, quotaRetries, quotaRetryDelayMs, onEvent }) {
   const timeoutMs = requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   const genericBudget = maxRetries ?? 0;
   const quotaBudget = quotaRetries ?? 0;
@@ -157,10 +151,8 @@ async function request({ baseUrl, path, apiKey, model, body, signal, requestTime
     try {
       const res = await fetch(url, {
         method: "POST",
-        headers: {
-          "content-type": "application/json",
-          ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
-        },
+        headers: { "content-type": "application/json", ...auth },
+        redirect: "manual",
         body,
         signal: requestSignal,
       });
@@ -335,16 +327,20 @@ async function* streamSse(options) {
   }
 }
 
+const bearer = (key) => key ? { authorization: `Bearer ${key}` } : {};
 const chat = {
-  path: CHAT_PATH, build: buildBody, start: createChatStreamState, fold: foldChatDelta, assemble: assembleChatMessage,
+  build: buildBody, start: createChatStreamState, fold: foldChatDelta, assemble: assembleChatMessage,
+  headers: bearer, report: (_, event) => event.usage, lateUsage: true,
 };
 const responses = {
-  path: RESPONSES_PATH, build: buildResponsesBody, start: createResponsesStreamState,
-  fold: foldResponsesEvent, assemble: assembleResponsesMessage,
+  build: buildResponsesBody, start: createResponsesStreamState, fold: foldResponsesEvent,
+  assemble: assembleResponsesMessage, headers: bearer, report: (_, event) => toChatUsage(event.response?.usage),
 };
+const protocols = { chat, "chat-minimal": chat, responses, messages: messagesAdapter };
 
-function protocol(config) {
-  return config.apiStyle === "responses" ? responses : chat;
+function protocol({ apiStyle = "chat" }) {
+  if (!Object.hasOwn(protocols, apiStyle)) throw new Error("Unsupported ARGUS_API_STYLE");
+  return protocols[apiStyle];
 }
 
 export function buildRequestBody(config, messages, tools) {
@@ -358,12 +354,14 @@ export async function* streamModel(config, body, { signal, onEvent }) {
   let attemptId = null;
   let aborted = false;
   let sentinel = false;
-  for await (const item of streamSse({ ...config, path: adapter.path, body, signal, onEvent })) {
+  const path = routes[config.apiStyle ?? "chat"];
+  const auth = adapter.headers(config.apiKey);
+  for await (const item of streamSse({ ...config, path, auth, body, signal, onEvent })) {
     if (item.kind === "aborted") { aborted = true; break; }
     if (item.kind === "sentinel") { sentinel = true; break; }
     attemptId = item.attemptId;
     // Preserve usage even when this very frame fails protocol validation.
-    const report = adapter === responses ? toChatUsage(item.json.response?.usage) : item.json.usage;
+    const report = adapter.report(state, item.json);
     if (report) yield {
       type: "usage_report", attemptId, usage: report,
       serviceTier: item.json.response?.service_tier, responseModel: item.json.response?.model,
@@ -377,11 +375,12 @@ export async function* streamModel(config, body, { signal, onEvent }) {
     }
     const folded = adapter.fold(state, item.json);
     state = folded.state;
+    if (report) state.usage = report;
     yield* folded.events;
     // Chat can send a final usage chunk after finish_reason.
-    if (adapter === responses && state.finishReason) break;
+    if (!adapter.lateUsage && state.finishReason) break;
   }
-  if (!aborted && !state.finishReason && !(adapter === chat && sentinel)) {
+  if (!aborted && !state.finishReason && !(adapter.lateUsage && sentinel)) {
     throw new Error("LLM stream ended without a completion marker");
   }
   yield {

@@ -310,6 +310,9 @@ export class MinimalTui {
 
   applySession(next, summary, { carryUnsent = false } = {}) {
     const reloading = (next.sessionName === this.sessionName || (carryUnsent && this.unsent)) && next.cwd === this.cwd;
+    if (!reloading && this.tabs && (this.verifyCommands.length || this.checkCommands.length)) {
+      throw new Error(this.tabs.checkNotice(this) + " · use /open to keep this tab");
+    }
     const retry = reloading ? this.unsent : null;
     this.unsent = null;
     this.sessionName = next.sessionName;

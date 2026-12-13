@@ -68,9 +68,9 @@ avoids retaining turns. See [sessions](docs/sessions.md) and the
 
 ## 6. Provider abstraction
 
-OpenAI-compatible chat completions is the implemented protocol. Open: whether a
-native provider adapter adds enough value to justify another message/tool/usage
-mapping. Mid-turn fallback among compatible model names is a separate proposal.
+[Chat Completions, Responses and experimental Messages](README.md#configuration)
+share the transport. Live Messages performance, proxy differences and
+cross-provider continuation remain unverified. Mid-turn fallback among compatible model names is a separate proposal.
 See [P1](docs/design/providers.md). Observed 2026-12-05: OpenAI reasoning models
 (GPT-5.5, GPT-5.6 Sol, GPT-6.2 Sol) reject function tools combined with a
 non-`none` `reasoning_effort` on Chat Completions (HTTP 400, directing clients

@@ -64,7 +64,7 @@ export async function runModelStep(config, body, { onEvent, signal, stepRetries 
       // already streamed visible text, or a request that *already* exhausted
       // its in-`request()` retry budget (`LLM request …` errors) all fail the
       // step — re-running those would duplicate text or multiply the retries.
-      if (err.contextExceeded || err.eventCallbackError || signal?.aborted || sawContent || err?.message?.startsWith("LLM request ") || attempt >= stepRetries) throw err;
+      if (err.nonRetryable || err.contextExceeded || err.eventCallbackError || signal?.aborted || sawContent || err?.message?.startsWith("LLM request ") || attempt >= stepRetries) throw err;
       const delayMs = 250 * 2 ** attempt;
       onEvent({ type: "retrying", reason: "step", attempt: attempt + 1, budget: stepRetries, delayMs });
       await abortableDelay(delayMs, signal);

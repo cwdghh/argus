@@ -32,6 +32,9 @@ export async function openConversation(config, {
   const data = session ? await loadSession(session.name) : null;
   if (requireExisting && !data) throw new Error("session not found: " + name);
   const saved = restoreConversation(data);
+  if (data && !saved.cwd && saved.model && !cwd && !config.readOnlyRoot) {
+    throw new Error("No saved project for " + session.name + ". Use --cwd or --open " + session.name + "=folder.");
+  }
   const target = cwd ?? config.readOnlyRoot ?? saved.cwd ?? fallbackCwd ?? process.cwd();
   if (config.readOnlyRoot) checkProject(config.readOnlyRoot, target);
   if (cwd || config.readOnlyRoot) checkProject(target, saved.cwd);
@@ -84,6 +87,7 @@ export class Conversation {
     if (!model?.trim()) throw new Error("model name required");
     this.#running = true;
     try {
+      await this.session?.setCwd?.(this.cwd);
       await this.session?.setModel(model);
       this.config.model = model;
     } finally {

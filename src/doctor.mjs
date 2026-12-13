@@ -26,14 +26,14 @@ export async function runDoctor(config, { fetchImpl = fetch, write = (line) => p
   const safeError = configError && config.baseUrl
     ? configError.replaceAll(String(config.baseUrl), "[endpoint]")
     : configError;
-  checks.push({ name: "Configuration", ok: configError === null, detail: safeError ?? `${config.model} (credential value hidden)` });
+  checks.push({ name: "Configuration", ok: configError === null, detail: safeError ?? `${config.model} · ${config.apiStyle ?? "chat"} (credential value hidden)` });
 
   let endpoint = "skipped due to configuration error";
   let reachable = false;
   if (!configError || configError.includes("API_KEY")) {
     try {
       endpoint = new URL(config.baseUrl).host;
-      const response = await fetchImpl(config.baseUrl, { method: "HEAD", signal: AbortSignal.timeout(3_000) });
+      const response = await fetchImpl(config.baseUrl, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(3_000) });
       reachable = Boolean(response);
     } catch (error) {
       endpoint = `${endpoint}: ${error.name === "TimeoutError" ? "timed out" : "unreachable"}`;

@@ -297,12 +297,15 @@ export const COMMANDS = [
         tui.pushBlock({ kind: "error", text: "usage: /resume <name>" });
       } else if (!tui.resumeSession) {
         tui.pushBlock({ kind: "error", text: "session switching is unavailable in this frontend" });
-      } else if (args[0] !== tui.sessionName && tui.tabs?.find(args[0])) {
-        tui.tabs.focus(tui.tabs.find(args[0]));
       } else {
         await tui.withLocalTask(async () => {
           const open = await tui.tabs?.matching(args[0]);
-          if (open && open !== tui) return tui.tabs.focus(open);
+          if (open && open !== tui) {
+            if (tui.config.readOnlyRoot && !open.config.readOnlyRoot) {
+              throw new Error("This tab allows changes. Use Ctrl+T to switch explicitly.");
+            }
+            return tui.tabs.focus(open);
+          }
           const next = await tui.resumeSession(args[0]);
           if (tui.unsent && (next.sessionName !== tui.sessionName || next.cwd !== tui.cwd)) {
             throw new Error("Unsent draft belongs to " + tui.cwd + ". Use /open to keep it separate.");

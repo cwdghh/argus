@@ -80,8 +80,8 @@ export class TerminalTabs {
         const root = source.config.readOnlyRoot ?? (inspect ? target ?? source.cwd : undefined);
         tab = await this.load(name, target, source.cwd, root);
       }
-      if (inspect && !tab.config.readOnlyRoot) {
-        throw new Error("This tab allows changes. Choose a different name for read-only inspection.");
+      if ((inspect || source.config.readOnlyRoot) && !tab.config.readOnlyRoot) {
+        throw new Error("This tab allows changes. Use Ctrl+T to switch or choose a different inspection name.");
       }
       if (target && tab.cwd !== target) {
         throw new Error("Session " + name + " belongs to " + tab.cwd + ". Choose a different name.");
@@ -114,7 +114,7 @@ export class TerminalTabs {
     const queued = this.items.find((tab) => queuedChecks(tab));
     if (queued) return (queued === this.active ? "" : "Ctrl+T · ") + this.checkNotice(queued);
     const busy = this.items.find((t) => t.unsent || (t !== this.active && (t.mode !== "idle" || t.editor.buffer)));
-    if (busy) return busy.unsent ? "Unsent draft. Switch to " + busy.sessionName + " and /resume " + busy.sessionName
+    if (busy) return busy.unsent ? "Unsent draft. Switch to " + busy.sessionName + " and /resume " + busy.sessionName + " or /new <unused-name>"
       : "Tab " + busy.sessionName + " has work or a draft. Ctrl+T to switch, /close to close this tab.";
     return null;
   }

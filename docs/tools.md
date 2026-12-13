@@ -209,7 +209,7 @@ remains available on those paths. A successfully extracted final cwd is returned
 only after ordinary process completion and becomes the base directory for later
 tools. Children start with `PWD` set to the tool directory to prevent an
 inherited alias from changing the recorded path. Shell children omit
-`ARGUS_API_KEY` and `OPENAI_API_KEY` from their
+`ARGUS_API_KEY`, `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` from their
 environment. Other environment variables and on-disk credentials remain
 accessible to ordinary shell commands. `bash` owns search, recursive listing, builds,
 tests, and other open-ended CLI work; it does not replace

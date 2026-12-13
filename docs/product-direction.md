@@ -55,11 +55,11 @@ rather than repeating their contracts.
 | D2 | What wins when priorities conflict: recoverability, interaction speed, or experimentation? | **Chosen:** recoverability, with responsiveness measured (2026-09-24). | Speed favors lighter persistence; experimentation favors replaceable components and broader extension points. |
 | D3 | Human-directed execution, step-by-step approval, or long-running autonomy? | **Chosen:** human-directed execution within a clear task (2026-09-24). | Step approval requires a plan/approval lifecycle; unattended work needs leases, escalation, and durable scheduling. |
 | D4 | How should users trust completion? | **Chosen:** recorded verification evidence and its limits, with optional exact task checks (2026-09-26). | Mandatory gates for every task add friction. |
-| D5 | How broad should provider support become? | **Chosen:** test named compatible-chat targets before expanding support (2026-09-26). | Native adapters need independently tested message, cancellation, tool, and usage mappings. |
+| D5 | How broad should provider support become? | **Updated 2026-12-13** · Keep Chat and Responses, allow a scoped [Messages trial](architecture.md#stream-completion). | A chat flag cannot express a Messages-only server's tool blocks. Require separate protocol, cancellation, tool and usage tests. No automatic fallback. |
 | D6 | How far should the tiny core grow? | **Chosen:** add a concept only for a recurring measured task that the four tools and current primitives cannot handle (2026-09-26). | A plugin/platform direction needs a separate public API, compatibility policy, and ownership model. |
 | D7 | When to consider another frontend? | [Current priority](#current-priority) | An early desktop prototype adds another release and testing surface during CLI development. |
 
-D1–D6 follow the owner's 2026-09-26 instruction to finish the pending
+The original D1–D6 follow the owner's 2026-09-26 instruction to finish the pending
 terminal-agent improvements while keeping Argus minimal and easy to use. They
 do not claim live-provider compatibility or admit fallback without evidence.
 

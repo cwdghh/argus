@@ -12,6 +12,10 @@ is public. The npm package remains private.
 
 ## Working state
 
+- [Provider setup](README.md#configuration) includes minimal Chat and experimental
+  Messages. Check the host and protocol with `argus doctor`. Messages has only
+  been exercised against scripted servers.
+
 - [Project tabs](README.md#work-on-several-projects) can launch together,
   open a read-only review and identify a background approval by number.
   Verification reports now surface missing Git evidence.

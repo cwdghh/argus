@@ -52,6 +52,15 @@ shorter `argus` command, see [Install as argus](#install-as-argus).
 3. 用 `/exit` 退出，去掉 `--read-only` 并保留会话名重新启动，即可接着修改代码。每个项目和任务使用独立的会话名，例如 `订单修复`。
 4. 先单独输入 `/verify npm test`，再发送任务。请将 `npm test` 换成项目实际的测试命令。完成后用 `/review` 看验收结果、`/diff` 看改动、`/usage` 看用量。
 
+在多个项目间并行工作时，可以在同一条命令中指定会话名和项目路径。使用
+`npm --prefix` 时请传绝对路径。不同会话共用启动时的 API 配置。
+
+```bash
+npm --prefix "$ARGUS_DIR" start -- --open "前端=$HOME/projects/web app" --open "后端=$HOME/projects/api"
+```
+
+用 Ctrl+T 选择会话，再按 `a` 跳到需要处理的标签页。输入 `/inspect 审阅` 可在当前目录另开一个只读会话。参阅[模型配置](#configuration)。
+
 ## Interactive use
 
 In the read-only session, try `Find the entry point and the test command.`
@@ -132,7 +141,7 @@ The header shows its number. Switching tabs never answers the approval.
 - `/inspect 审阅` opens an independent read-only tab for the current folder.
   Add a folder to inspect another project from a writable tab. The tab
   exposes only `read` to the model, even after `/new` or `/resume`. This
-  restriction belongs to the tab. When reopening a session later, use
+  restriction belongs to the tab. Use Ctrl+T to switch to an open writable tab. When reopening a session later, use
   `/inspect` or launch with `--read-only` to keep that restriction.
 - `argus --sessions` lists saved names and directories without loading a
   provider. Use `--cwd <dir>` to filter and `--json` for automation. Reopen
@@ -141,6 +150,7 @@ The header shows its number. Switching tabs never answers the approval.
 - `/tabs` opens the same picker. `/close` closes the current idle tab.
   `/exit` waits for you to settle other tabs and queued checks. Use
   `/verify clear` or `/check clear` to discard an unused check in its tab.
+  `/new` and `/resume` protect pending checks before replacing a tab.
   Drafts and the open tab list live in memory. Reopen saved work by name.
 - `/new` and `/resume` replace the current conversation. Use a distinct name
   per task. If another terminal committed first, use `/resume <name>`.
@@ -284,6 +294,42 @@ or relocate a relative `ARGUS_HOME`.
 Restart after changing configuration. Saved sessions keep their model.
 Override it with `--model <id>` or `/model <id>`. Endpoint and protocol
 remain separately configured. Responses uses `store: false` and local history.
+
+Pick one block in [.env.example](.env.example). The API style selects a
+wire format. All four settings use streaming and the same local tools.
+
+| `ARGUS_API_STYLE` | Route appended to `ARGUS_BASE_URL` | Use when |
+| --- | --- | --- |
+| `responses` | `/responses` | OpenAI Responses with stateless tool replay |
+| `chat` | `/chat/completions` | Chat Completions with usage reporting |
+| `chat-minimal` | `/chat/completions` | A gateway rejects optional tool-choice or usage flags. Counts may be missing |
+| `messages` | `/messages` | Experimental Anthropic Messages with text and client tools |
+
+A matching full route also works. A mismatched route or unknown style fails
+before the first model request. No redirects or provider switching. When
+changing providers, use a fresh session to avoid sending prior history.
+A saved model overrides the configuration until changed explicitly.
+
+For OpenAI, edit the following values in the launch folder's `.env`.
+
+```dotenv
+OPENAI_API_KEY=sk-your-key-here
+ARGUS_BASE_URL=https://api.openai.com/v1
+ARGUS_MODEL=gpt-6.3-astra
+ARGUS_API_STYLE=responses
+ARGUS_REASONING_EFFORT=xhigh
+```
+
+Use `ANTHROPIC_API_KEY` only for the official Anthropic endpoint. Set
+`ARGUS_MODEL` explicitly. Messages uses `ARGUS_MAX_OUTPUT_TOKENS` (default
+8192). Its [tested scope](docs/architecture.md#stream-completion) covers
+scripted streams. Extended thinking and server tools are outside this scope.
+
+Use a dedicated `ARGUS_API_KEY` for a trusted gateway. It overrides provider
+keys and can go to any configured endpoint. Avoid exporting it globally.
+Remove incompatible reasoning and cache settings when changing providers.
+Run `argus doctor` to confirm the selected model, protocol and host before
+sending project content. Never commit a populated `.env`.
 
 For an HTTP proxy on Node 24, export settings before starting Node.
 

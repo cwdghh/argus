@@ -97,14 +97,14 @@ test("switching inspection mode records the actual tool surface on journaled run
   }
 });
 
-test("shell children do not inherit the two provider keys", async (t) => {
+test("shell children do not inherit provider keys", async (t) => {
   const cwd = fixture(t);
-  for (const key of ["OPENAI_API_KEY", "ARGUS_API_KEY"]) {
+  for (const key of ["OPENAI_API_KEY", "ARGUS_API_KEY", "ANTHROPIC_API_KEY"]) {
     const prior = process.env[key];
     t.after(() => { if (prior == null) delete process.env[key]; else process.env[key] = prior; });
     process.env[key] = "fixture-only";
   }
-  const result = await findTool("bash").execute({ command: 'test -z "$OPENAI_API_KEY$ARGUS_API_KEY" && echo clean' }, { cwd });
+  const result = await findTool("bash").execute({ command: 'test -z "$OPENAI_API_KEY$ARGUS_API_KEY$ANTHROPIC_API_KEY" && echo clean' }, { cwd });
   assert.equal(result.stdout.trim(), "clean");
   assert.equal(process.env.OPENAI_API_KEY, "fixture-only");
 });

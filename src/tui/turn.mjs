@@ -130,7 +130,7 @@ export async function submitTurn(tui, { continueRun = false } = {}) {
       tui.verifyCommands.unshift(...verifyCommands);
     }
     tui.pushBlock({ kind: "error", text: stale
-      ? error.message + " to recover your unsent prompt in the same folder."
+      ? error.message + " to recover your unsent prompt in the same folder, or /new <unused-name> to keep it here."
       : tui.recoveryRequired
       ? `could not save session: ${error.message}. Use /resume ${tui.sessionName} before continuing.`
       : error.message });

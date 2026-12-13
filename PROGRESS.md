@@ -8,6 +8,12 @@ See the [archive index](docs/archive/README.md) for provenance.
 
 ---
 
+#### 2026-12-13 — ✅ 0.6.2 · Protocol adapters and project-safe session switches
+
+- Added experimental streaming Messages and a reduced Chat request shape. Shared request limits, transport, tool dispatch and per-attempt usage. Reject conflicting routes and unknown styles, refuse HTTP redirects, keep official keys on their HTTPS origins and strip the third provider key from child shells.
+- The 0.6.1 reviewer reproduced an incorrect project after a model-only session, a read-only switch to a writable tab, and loss of queued checks on a tab replacement. Persist the folder before a model override, require an explicit project for legacy model-only saves, require the picker for a writable switch and protect pending checks. Improved the recovery hint for a stale name.
+- `npm run verify` passed 547 tests, checks and offline installation. Scripted Messages covered split JSON, grouped results, cancellation, malformed streams, truncation and cache accounting. Chat-minimal sent the reduced body. The local linked binary reported 0.6.2 and doctor reached the configured OpenAI endpoint through the proxy without authenticating. No live Messages request or paid task was part of these tests.
+
 #### 2026-12-13 — ✅ 0.6.1 · Project launch, inspection tabs and verification diagnostics
 
 - Added `--open name=folder`, `/inspect` and an attention shortcut with a numbered header hint. The 0.6.0 independent trial traced ambiguous verification to incomplete Git snapshots. Preserve the specific cause in live notices, saved and JSON reviews, and continuation context. Suppress the routine retry suggestion when a final check lacks usable evidence.
